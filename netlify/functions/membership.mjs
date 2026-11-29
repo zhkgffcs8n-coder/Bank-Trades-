@@ -21,7 +21,7 @@ export default async(req)=>{
   if(body.action==='revoke'){await owner();return json(await revokeCode(db,body.codeHash));}
   if(body.action==='checkout'){
    if(!squareReady())fail(503,'Square checkout is awaiting activation.');
-   return withCheckoutLock(db,user.id,async()=>{
+   return await withCheckoutLock(db,user.id,async()=>{
     if((await entitlement(user)).active)fail(409,'You already have active access.');
     return json(await createCheckout(db,user,body.plan,req.url));
    });
