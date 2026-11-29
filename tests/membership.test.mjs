@@ -68,6 +68,38 @@ test('parallel Checkout attempts are serialized and lock is released after error
  await assert.rejects(withCheckoutLock(db,'checkout-user',async()=>{throw Error('upstream failed');}),/upstream failed/);
  assert.equal(await withCheckoutLock(db,'checkout-user',async()=> 'retry'),'retry');
 });
+test('Square checkout failures return a membership response and permit a retry',async t=>{
+ const previous={};
+ for(const key of ['SQUARE_ACCESS_TOKEN','SQUARE_LOCATION_ID','SQUARE_WEBHOOK_SIGNATURE_KEY']){
+  previous[key]=process.env[key];
+  process.env[key]='test';
+ }
+ t.after(()=>{
+  for(const [key,value] of Object.entries(previous)){
+   if(value===undefined)delete process.env[key];else process.env[key]=value;
+  }
+ });
+ const buyer={...user,id:'square-checkout-test'};
+ session(buyer);
+ const variations={gold:'weekly-plan',diamond:'monthly-plan',platinum:'yearly-plan'};
+ await db.setJSON('square/plans-v1',variations);
+ const paths=[];
+ t.mock.method(globalThis,'fetch',async(url,options)=>{
+  assert.equal(url,'https://connect.squareup.com/v2/online-checkout/payment-links');
+  paths.push(JSON.parse(options.body));
+  if(paths.length===1)return Response.json({errors:[{detail:'Invalid location id.'}]},{status:400});
+  return Response.json({payment_link:{url:'https://square.link/u/test',order_id:'order-test'}});
+ });
+ const rejected=await membership(request({action:'checkout',plan:'diamond'}));
+ assert.equal(rejected.status,400);
+ assert.deepEqual(await rejected.json(),{error:'Invalid location id.'});
+ const accepted=await membership(request({action:'checkout',plan:'diamond'}));
+ assert.equal(accepted.status,200);
+ assert.deepEqual(await accepted.json(),{url:'https://square.link/u/test'});
+ assert.deepEqual(paths[1].quick_pay.price_money,{amount:8000,currency:'USD'});
+ assert.equal(paths[1].checkout_options.subscription_plan_id,variations.diamond);
+ assert.equal((await db.get('square/pending-order/order-test')).userId,buyer.id);
+});
 test('owner can issue and revoke; member receives private no-store data only after grant',async()=>{
  session({...user,roles:['owner']});let r=await membership(request({action:'issue',email:user.email,days:3}));assert.equal(r.status,200);const d=await r.json();
  session(user);await codes.redeemCode(db,user,d.code);let calls=0;

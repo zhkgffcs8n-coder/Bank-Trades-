@@ -9,9 +9,9 @@ export const squarePlans={
  platinum:{label:'👑 PLATINUM',amount:80000,cadence:'ANNUAL',interval:'year'}
 };
 export function squareReady(){return !!(process.env.SQUARE_ACCESS_TOKEN&&process.env.SQUARE_LOCATION_ID&&process.env.SQUARE_WEBHOOK_SIGNATURE_KEY);}
-export async function square(path,{method='GET',body}={}){
+export async function square(path,{method='GET',body,signal}={}){
  if(!process.env.SQUARE_ACCESS_TOKEN)fail(503,'Square membership setup is pending.');
- const r=await fetch(BASE+path,{method,headers:{Authorization:'Bearer '+process.env.SQUARE_ACCESS_TOKEN,'Square-Version':VERSION,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
+ const r=await fetch(BASE+path,{method,headers:{Authorization:'Bearer '+process.env.SQUARE_ACCESS_TOKEN,'Square-Version':VERSION,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined,signal});
  const data=await r.json().catch(()=>({}));
  if(!r.ok)fail(r.status>=500?503:400,data.errors?.[0]?.detail||'Square request failed.');
  return data;
