@@ -135,5 +135,15 @@ async function fetchSpotCandles(asset,signal,granularity=60){
  return d.candles.filter(p=>[p.t,p.open,p.high,p.low,p.close].every(Number.isFinite)&&p.low>0&&p.high>=p.low&&p.open>=p.low&&p.open<=p.high&&p.close>=p.low&&p.close<=p.high&&(p.t+granularity)*1000<=Date.now()).sort((a,b)=>a.t-b.t);
 }
 window.bankTradesSpotEvidence=async(asset,signal)=>spotAnalysis(await fetchSpotCandles(asset,signal),asset)?.evidence;
-let busy=false;async function update(){if(busy||document.hidden)return;busy=true;const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);try{candles=await fetchSpotCandles('BTC',controller.signal);if(!candles.length)throw Error('No completed candles');status.textContent=candles.length+' completed BTCUSD 1m candles · last '+new Date(candles[candles.length-1].t*1000).toLocaleTimeString()+' · updated '+new Date().toLocaleTimeString();render();if(frame!==1)refreshFrame();const result=spotAnalysis(candles,'BTC');window.__BANK_TRADES_BTC_EVIDENCE__=result?.evidence;window.dispatchEvent(new CustomEvent('banktrades:btc-analysis',{detail:result?.evidence}));analysis.textContent=result?.summary||'Insufficient completed candles for multi-indicator analysis'}catch(e){status.textContent='BTC spot chart unavailable: '+e.message;window.__BANK_TRADES_BTC_EVIDENCE__=null;window.dispatchEvent(new CustomEvent('banktrades:btc-analysis',{detail:null}));analysis.textContent='No current independent BTC confirmation available'}finally{clearTimeout(timer);busy=false}}
+function publishVoiceCandles(candles){
+ const recent=candles.slice(-3);
+ const consecutive=recent.length===3&&recent.slice(1).every((candle,i)=>candle.t-recent[i].t===60);
+ const detail=consecutive?{
+  closedAt:(recent.at(-1).t+60)*1000,
+  green:recent.filter(candle=>candle.close>candle.open).length,
+  red:recent.filter(candle=>candle.close<candle.open).length
+ }:null;
+ window.dispatchEvent(new CustomEvent('banktrades:btc-voice-candles',{detail}));
+}
+let busy=false;async function update(){if(busy||document.hidden)return;busy=true;const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);try{candles=await fetchSpotCandles('BTC',controller.signal);if(!candles.length)throw Error('No completed candles');publishVoiceCandles(candles);status.textContent=candles.length+' completed BTCUSD 1m candles · last '+new Date(candles[candles.length-1].t*1000).toLocaleTimeString()+' · updated '+new Date().toLocaleTimeString();render();if(frame!==1)refreshFrame();const result=spotAnalysis(candles,'BTC');window.__BANK_TRADES_BTC_EVIDENCE__=result?.evidence;window.dispatchEvent(new CustomEvent('banktrades:btc-analysis',{detail:result?.evidence}));analysis.textContent=result?.summary||'Insufficient completed candles for multi-indicator analysis'}catch(e){status.textContent='BTC spot chart unavailable: '+e.message;window.__BANK_TRADES_BTC_EVIDENCE__=null;publishVoiceCandles([]);window.dispatchEvent(new CustomEvent('banktrades:btc-analysis',{detail:null}));analysis.textContent='No current independent BTC confirmation available'}finally{clearTimeout(timer);busy=false}}
 window.addEventListener('resize',render);update();setInterval(update,30000)})();

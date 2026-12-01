@@ -442,7 +442,7 @@ const voiceTracks=new Map(),voiceBooks=new Map();
 const holdJokes=['Diamond hands, indoor voice.','This candle is doing cardio.','Hands off the panic button. It needs a lunch break.'];
 const profitJokes=['The chart can keep the change.','That candle paid rent.','Put that one in the piggy bank.'];
 const sellJokes=['This candle has lost aux privileges.','That candle can find its own ride home.','The chart is on timeout.'];
-let spokenUpdate,holdCount=0,exitCount=0,voiceTradingView;
+let spokenUpdate,holdCount=0,exitCount=0,voiceTradingView,voiceBtcCandles;
 function stopVoiceUpdate(){
  if(!spokenUpdate)return;
  spokenUpdate=null;
@@ -506,6 +506,20 @@ window.addEventListener('banktrades:scalper-voice',({detail:d})=>{
 window.addEventListener('banktrades:shared-signals',({detail:rows})=>{
  voiceTradingView=Array.isArray(rows)?rows.find(row=>row?.asset==='BTC')?.tradingView:null;
 });
+window.addEventListener('banktrades:btc-voice-candles',({detail})=>{voiceBtcCandles=detail});
+function voiceCandleContext(track,now){
+ if(track.asset!=='BTC')return {line:'',against:false};
+ const sample=voiceBtcCandles;
+ if(!sample||!(now>=sample.closedAt&&now-sample.closedAt<=90000)){
+  return {line:' Fresh Bitcoin candle evidence unavailable.',against:false};
+ }
+ const side=sample.green>=2?'up':sample.red>=2?'down':null;
+ if(!side)return {line:' The last three closed one-minute Bitcoin candles are mixed.',against:false};
+ const against=track.side!==side;
+ const count=side==='up'?sample.green:sample.red;
+ const color=side==='up'?'green':'red';
+ return {line:' '+count+' of the last 3 closed one-minute Bitcoin candles were '+color+'. That '+(against?'works against ':'supports ')+track.side.toUpperCase()+'.',against};
+}
 function voiceQuoteSide(m,side){
  const bid=val(m,side+'_bid'),ask=val(m,side+'_ask');
  if(!Number.isFinite(bid)||!Number.isFinite(ask)||bid<0||ask>1||ask<bid)return null;
@@ -515,7 +529,7 @@ function voiceHold(track,message,band,now,urgent=false){
  if(!voiceEnabled())return;
  const last=track.lastSpoken;
  const changed=last?.band!==band;
- if(last&&!urgent&&now-last.at<(changed?8000:25000))return;
+ if(last&&!urgent&&now-last.at<(changed?8000:12000))return;
  const synth=window.speechSynthesis;
  if(synth.pending||synth.speaking&&!(urgent&&spokenUpdate))return;
  if(urgent)stopVoiceUpdate();
@@ -524,6 +538,7 @@ function voiceHold(track,message,band,now,urgent=false){
 }
 function voiceClose(track,action,bid,details=''){
  track.closed=true;
+ track.lastSpoken={band:'after-exit',at:Date.now()};
  saveVoiceTracks();
  if(!voiceEnabled())return;
  stopVoiceUpdate();
@@ -555,6 +570,19 @@ function evaluateVoiceTrack(track,book,now){
  // This score measures opposing price pressure. It has no probability calibration.
  const score=Math.round(Math.max(1,Math.min(99,(other.bid+other.ask)/2-pressure-tvSupport)));
  const band=score>=65?'high':score>=40?'watch':'low';
+ const riskLine=' Flip risk score '+score+' percent.';
+ const motionLine=momentum===null?' Momentum still forming.'
+  :Math.abs(momentum)<.5?' Tracked bid is steady.'
+  :' Tracked bid '+(momentum>0?'rising ':'falling ')+Math.abs(momentum).toFixed(1)+' points.';
+ const bidLine=' Live '+track.side.toUpperCase()+' bid '+voicePercent(bid)+'.';
+ const candle=voiceCandleContext(track,now);
+ if(track.closed){
+  track.lastQuoteAt=book.at;
+  const warning=band==='high'?' High flip risk.':'';
+  voiceHold(track,voicePrefix(track.asset)+'After the exit alert.'+warning+riskLine+bidLine+motionLine+candle.line
+   +' '+secondsLeft+' seconds left.','after-exit',now);
+  return;
+ }
  const flipCandidate=other.bid>=50&&(move<=-2||tvSide===opposite);
  if(!flipCandidate)track.flipSince=null;
  else if(track.flipSince==null||book.at-track.lastQuoteAt>5000)track.flipSince=book.at;
@@ -578,10 +606,6 @@ function evaluateVoiceTrack(track,book,now){
  }
  const profitExit=bid-track.entry>=5;
  const canTakeProfit=track.target!==null&&bid>=track.target;
- const riskLine=' Flip risk score '+score+' percent.';
- const motionLine=momentum===null?' Momentum still forming.'
-  :Math.abs(momentum)<.5?' Held bid is steady.'
-  :' Held bid '+(momentum>0?'rising ':'falling ')+Math.abs(momentum).toFixed(1)+' points.';
  const oppositeTarget=other.ask>=35&&other.ask<=80&&other.ask-other.bid<=3?voicePriceTarget(other.ask):null;
  const oppositeLine=' '+opposite.toUpperCase()+' watch ask '+voicePercent(other.ask)+'. No new buy call.'
   +(oppositeTarget===null?'':' If entered there, voice target '+oppositeTarget+' percent bid.');
@@ -596,8 +620,10 @@ function evaluateVoiceTrack(track,book,now){
 
  const action=band==='high'?'HIGH FLIP RISK on ':(band==='watch'?'Flip watch. ':'')+'HOLD ';
  const target=track.target===null||band==='high'?'':(track.extensionPending?' Momentum supports raising the hold target to ':' Hold target ')+track.target+' percent bid, if reached.';
+ const holdRead=band==='high'?'':band==='low'&&!candle.against&&bid>=track.entry&&(momentum??0)>=-.5&&tvSide!==opposite
+  ?' The live bid still supports holding.':' Hold with caution.';
  let message=voicePrefix(track.asset)+action+track.side.toUpperCase()+'.'+riskLine
-  +' Live bid '+voicePercent(bid)+'.'+motionLine+target+' '+secondsLeft+' seconds left.';
+  +bidLine+motionLine+holdRead+candle.line+target+' '+secondsLeft+' seconds left.';
  if(tvSide)message+=' TradingView '+tvSide+'.';
  if(band!=='low')message+=oppositeLine;
  if(band==='low'&&holdCount%2===0)message+=' '+holdJokes[Math.floor(holdCount/2)%holdJokes.length];
@@ -621,7 +647,7 @@ window.addEventListener('banktrades:kalshi-quote',({detail:row})=>{
  const book={ticker:m.ticker,at,expiresAt,up,down};
  voiceBooks.set(asset,book);
  const track=voiceTracks.get(asset);
- if(track&&!track.closed&&track.ticker===book.ticker)evaluateVoiceTrack(track,book,now);
+ if(track&&track.ticker===book.ticker)evaluateVoiceTrack(track,book,now);
 });
 setInterval(()=>{
  const now=Date.now();
@@ -629,7 +655,7 @@ setInterval(()=>{
   if(track.expiresAt<=now){
    if(!track.closed)voiceClose(track,'ROUND CLOSED',null,' No fresh bid available for an exit call.');
    voiceTracks.delete(asset);
-  }else if(!track.closed&&now-(track.lastQuoteAt??now-6000)>5000){
+  }else if(now-(track.lastQuoteAt??now-6000)>5000){
    voiceHold(track,voicePrefix(asset)+'Quote stale. Waiting for a live bid. Flip risk and momentum unavailable.','stale',now,track.lastSpoken?.band!=='stale');
   }
  }
@@ -1015,7 +1041,7 @@ const desk=document.getElementById('signalDesk'),grid=document.getElementById('l
 if(desk&&grid){desk.classList.add('terminal-analysis');grid.append(desk)}
 document.querySelectorAll('[data-open-tab]').forEach(link=>link.addEventListener('click',()=>{const button=document.querySelector('[data-protab="'+link.dataset.openTab+'"]');if(button)button.click()}));
 })();
-</script><script defer src="/kaibot.js?v=paper-modes-5"></script><script defer src="/kaibot-command.js?v=live-state-6"></script><script defer src="/paper-monitor.js?v=1"></script><script defer src="/arcade-crew.js?v=1"></script><script defer src="/premium.js?v=nov23-live-bids"></script><script defer src="/terminal-enhancements.js?v=1"></script><script defer src="/spot-timeframes.js?v=1"></script><script defer src="/btc-spot-chart.js?v=radar-context-1"></script><script defer src="/btc-lock-radar.js?v=scalper-voice-levels"></script><script defer src="/command-layout.js?v=radar-context-3"></script><script defer src="/btc-market-intel.js?v=1"></script><script defer src="/dashboard-session.js"></script><script defer src="/learning-lab.js"></script><script defer src="/upgrade-status.js?v=kai-reconcile-fix"></script><script defer src="/coinbase-direct.js?v=market-desk-4"></script><script>
+</script><script defer src="/kaibot.js?v=paper-modes-5"></script><script defer src="/kaibot-command.js?v=live-state-6"></script><script defer src="/paper-monitor.js?v=1"></script><script defer src="/arcade-crew.js?v=1"></script><script defer src="/premium.js?v=nov23-live-bids"></script><script defer src="/terminal-enhancements.js?v=1"></script><script defer src="/spot-timeframes.js?v=1"></script><script defer src="/btc-spot-chart.js?v=voice-candle-evidence"></script><script defer src="/btc-lock-radar.js?v=scalper-voice-levels"></script><script defer src="/command-layout.js?v=radar-context-3"></script><script defer src="/btc-market-intel.js?v=1"></script><script defer src="/dashboard-session.js"></script><script defer src="/learning-lab.js"></script><script defer src="/upgrade-status.js?v=kai-reconcile-fix"></script><script defer src="/coinbase-direct.js?v=market-desk-4"></script><script>
 (()=>{'use strict';
 const tbody=document.getElementById('premiumRows'),strip=document.getElementById('premiumStrip'),badge=document.getElementById('premiumHealth');if(!tbody||!strip||!badge)return;
 const feedKey='banktrades:verified-alert-feed-v1';
