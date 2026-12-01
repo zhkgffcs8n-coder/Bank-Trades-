@@ -1,8 +1,9 @@
 import { timingSafeEqual } from 'node:crypto';
 import { getStore } from '@netlify/blobs';
 import { feedStore, parseAlert, recordAlert } from './lib/tradingview-btc.mjs';
+import { sampleBtcCall } from './lib/btc-scalper-call.mjs';
 
-export default async function handler(request) {
+export default async function handler(request, context) {
   if (request.method !== 'POST') return new Response(null, { status: 405 });
   const receivedAt = Date.now();
   const secret = process.env.TRADINGVIEW_BTC_WEBHOOK_KEY;
@@ -38,7 +39,15 @@ export default async function handler(request) {
 
   try {
     const store = getStore({ name: feedStore, consistency: 'strong' });
-    return new Response(null, { status: await recordAlert(store, alert) ? 201 : 204 });
+    const recorded = await recordAlert(store, alert);
+    if (recorded) {
+      const sample = sampleBtcCall(alert).catch(error => {
+        console.error('BTC Pro Scalper sample failed', error.name);
+      });
+      if (context?.waitUntil) context.waitUntil(sample);
+      else await sample;
+    }
+    return new Response(null, { status: recorded ? 201 : 204 });
   } catch {
     return new Response(null, { status: 503 });
   }

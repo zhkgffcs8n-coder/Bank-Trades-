@@ -14,7 +14,7 @@ test('BTC exit checks use fresh exact-ticker depth and ignore newer listing quot
  const book=source.slice(source.indexOf('function bestBid('),source.indexOf('// One-contract research estimate.'));
  const refresh=runInNewContext(book+'\n'+listener+'\nrefreshBtcScalpBook',{
   window:{addEventListener:(name,fn)=>{if(name==='banktrades:kalshi-quote')receive=fn;if(name==='banktrades:shared-signals')onEvidence=fn;}},
-  Date:class extends Date {static now(){return now;}},Number,scalpQuotes:quotes,positions,selectedCoin:'BTC',
+  Date:class extends Date {static now(){return now;}},scalpNow:()=>now,Number,scalpQuotes:quotes,positions,selectedCoin:'BTC',
   document:{hidden:false},AbortSignal,btcScalpBookMaxAge:1800,btcEntryQuoteMaxAge:1000,btcScalpBookPending:false,latestBtcStreamQuote:null,btcEntryMarket:null,
   async fetch(url){
    assert.equal(url,'/api/data?mode=orderbook&live=1&ticker='+ticker);
@@ -52,7 +52,7 @@ test('browser forwards same-millisecond stream bids in order and invalidates on 
  const calls=[],snapshots=new Map();
  const {apply,reset}=runInNewContext(listener+'\n({apply:applyBtcStreamQuote,reset:invalidateBtcStream})',{
   window:{addEventListener(){}},setInterval(){},Date,scalpQuotes:snapshots,
-  selectedCoin:'BTC',positions:new Map([['BTC',{ticker}]]),
+  selectedCoin:'BTC',positions:new Map([['BTC',{ticker,expiresAt:Infinity}]]),scalpNow:Date.now,
   btcScalpBookMaxAge:1800,latestBtcStreamQuote:null,btcEntryMarket:null,
   price:(market,key)=>Number(market[key+'_dollars'])*100,
   scalp:(_market,_left,_side,_strong,quotes)=>calls.push(quotes.up.bid),
@@ -180,7 +180,7 @@ test('BTC entry rejects the 45% listing and evaluates the fresh 62% ask immediat
  const positions=new Map(),scalpQuotes=new Map(),calls=[];
  const context={
   selectedCoin:'BTC',document:{hidden:false},window:{},positions,btcEntryMarket:market,
-  btcEntryDirection:feed,sharedV8:[],btcEntryQuoteMaxAge:1000,scalpQuotes,
+  btcEntryDirection:feed,sharedV8:[],btcEntryQuoteMaxAge:1000,scalpQuotes,scalpNow:()=>now,
   Date:class extends Date {static now(){return now;}},
   assess:(...args)=>calls.push(args)
  };

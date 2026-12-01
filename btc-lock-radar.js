@@ -928,11 +928,16 @@ let btcEntryMarket=null,btcEntryDirection=null;
 let btcListingPending=false,btcDirectionPending=false;
 let paintedScalpAction;
 const scalpEntryVisibleUntil=new WeakMap();
-function showingScalpEntry(position,now=Date.now()){
+let btcServerClockOffset;
+function scalpNow(coin='BTC'){
+  return coin==='BTC'&&btcServerClockOffset!==undefined
+    ?performance.now()+btcServerClockOffset:Date.now();
+}
+function showingScalpEntry(position,now=scalpNow(position.ticker.startsWith('KXBTC15M-')?'BTC':null)){
   return now<(position.entryAt?position.entryAt+1000:scalpEntryVisibleUntil.get(position)??0);
 }
 function showingScalpBuyAlert(position){
-  return position.ticker.startsWith('KXBTC15M-')&&Date.now()<position.entryAt+3000;
+  return position.ticker.startsWith('KXBTC15M-')&&scalpNow()<position.entryAt+3000;
 }
 function visibleScalpExit(position){
   return showingScalpBuyAlert(position)?null:position?.exit;
@@ -951,7 +956,7 @@ function btcScalpVoiceTarget(entry){
   }
   return null;
 }
-function scalpQuoteStatus(position,snapshot,now=Date.now()){
+function scalpQuoteStatus(position,snapshot,now=scalpNow(position.ticker.startsWith('KXBTC15M-')?'BTC':null)){
   const fresh=snapshot?.ticker===position.ticker&&snapshot.at<=now+2000&&now-snapshot.at<=(snapshot.isOrderBook?btcScalpBookMaxAge:5000)&&now<snapshot.expiresAt;
   const bid=snapshot?.ticker===position.ticker?snapshot[position.side]:null;
   return {bid:Number.isFinite(bid)?bid:null,fresh:fresh&&Number.isFinite(bid)&&(!position.ticker.startsWith('KXBTC15M-')||snapshot.isOrderBook)};
@@ -967,7 +972,7 @@ function scalpVoiceFlip(position,quote){
 }
 function showScalp(message,exitSide,ticker,flipRisk,oppositeQuote){
   let position=positions.get(selectedCoin);
-  if(position?.expiresAt<=Date.now()){
+  if(position?.expiresAt<=scalpNow(selectedCoin)){
     window.dispatchEvent(new CustomEvent('banktrades:scalper-voice-reset'));
     positions.delete(selectedCoin);
     position=null;
@@ -1017,7 +1022,7 @@ function showScalp(message,exitSide,ticker,flipRisk,oppositeQuote){
         detail:{stage:'hold',asset:selectedCoin,ticker,side:position.side,entry:position.entry,bid,risk,
           target:quoteStatus.fresh&&selectedCoin==='BTC'?btcScalpVoiceTarget(position.entry):null,
           flip:['watch','elevated','confirmed'].includes(risk)?scalpVoiceFlip(position,oppositeQuote):null,
-          secondsLeft:Math.ceil((position.expiresAt-Date.now())/1000)}
+          secondsLeft:Math.ceil((position.expiresAt-scalpNow(selectedCoin))/1000)}
       }));
     }
   }
@@ -1040,7 +1045,7 @@ function confirmedScalpReversal(position,quotes,evidence,previous,now=Date.now()
 }
 function scalpExitEvidence(coin,ticker){
  const feed=coin==='BTC'?sharedV8.find(row=>row.asset==='BTC')?.tradingView:null;
- if(feed?.ticker===ticker&&feed.status==='FRESH'&&['UP','DOWN'].includes(feed.direction)&&Date.now()-feed.candleCloseAt<=20000){
+ if(feed?.ticker===ticker&&feed.status==='FRESH'&&['UP','DOWN'].includes(feed.direction)&&scalpNow(coin)-feed.candleCloseAt<=20000){
   return {ticker,direction:feed.direction.toLowerCase(),source:'tradingview',at:feed.candleCloseAt};
  }
  return latestScalpEvidence.get(coin);
@@ -1048,13 +1053,12 @@ function scalpExitEvidence(coin,ticker){
 let sharedBtcReadPending=false,sharedBtcWritePending=false;
 const sharedBtcCallUrl='/.netlify/functions/btc-scalper-call';
 function applySharedBtcCall(position){
-  const now=Date.now();
-  if(!position||position.expiresAt<=now||
-     (btcEntryMarket&&Date.parse(btcEntryMarket.close_time)>now&&btcEntryMarket.ticker!==position.ticker))return;
+  const now=scalpNow();
+  if(!position||position.expiresAt<=now)return;
   const current=positions.get('BTC');
   const sameRound=current?.ticker===position.ticker;
-  // An earlier GET can finish after the exit write.
-  if(sameRound&&(current.exit||!position.exit))return;
+  // A response already in flight can finish after a newer call or exit.
+  if(current&&(current.entryAt>position.entryAt||(sameRound&&(current.exit||!position.exit))))return;
   positions.set('BTC',position);
   if(!sameRound){
     reversalReadings.delete('BTC');
@@ -1079,11 +1083,16 @@ function applySharedBtcCall(position){
 }
 async function refreshSharedBtcCall(){
   const current=positions.get('BTC');
-  if(selectedCoin!=='BTC'||document.hidden||sharedBtcReadPending||(current?.exit&&current.expiresAt>Date.now()))return;
+  if(selectedCoin!=='BTC'||document.hidden||sharedBtcReadPending||(current?.exit&&current.expiresAt>scalpNow()))return;
   sharedBtcReadPending=true;
+  const requestedAt=performance.now();
   try{
     const response=await fetch(sharedBtcCallUrl,{cache:'no-store',signal:AbortSignal.timeout(2500)});
-    if(response.ok)applySharedBtcCall((await response.json()).position);
+    if(response.ok){
+      const {position,serverTime}=await response.json();
+      if(Number.isFinite(serverTime))btcServerClockOffset=serverTime-(requestedAt+performance.now())/2;
+      applySharedBtcCall(position);
+    }
   }catch{}finally{sharedBtcReadPending=false;}
 }
 async function publishSharedBtcCall(proposal){
@@ -1103,7 +1112,7 @@ function scalp(market,left,side,strong,quotes,feed,evidence){
   if(!tracked){
     let entrySide=side;
     if(feed?.enabled){
-      const age=Date.now()-feed.candleCloseAt;
+      const age=scalpNow(selectedCoin)-feed.candleCloseAt;
       if(left>840||left<420){
         showScalp('NO ENTRY · TradingView BTC entry window: 14:00–7:00 left');
         return;
@@ -1180,7 +1189,7 @@ function scalp(market,left,side,strong,quotes,feed,evidence){
 // Each coin quote is delivered immediately, without waiting for slower peers or spot candles.
 window.addEventListener('banktrades:kalshi-quote',({detail:row})=>receiveScalpListing(row));
 function receiveScalpListing(row){
-  const coin=row?.asset,market=row?.market,at=Date.parse(row?.quote_received_at),now=Date.now();
+  const coin=row?.asset,market=row?.market,at=Date.parse(row?.quote_received_at),now=scalpNow(coin);
   if(!row?.available||!market?.ticker?.startsWith('KX'+coin+'15M-')||!Number.isFinite(at)||now-at>5000||at>now+2000)return;
   const expiresAt=Date.parse(market.close_time),up=price(market,'yes_bid'),down=price(market,'no_bid');
   if(!(expiresAt>now)||![up,down].every(value=>Number.isFinite(value)&&value>=0&&value<=100))return;
@@ -1196,7 +1205,7 @@ function receiveScalpListing(row){
   if(coin===selectedCoin)refreshScalpExit();
 }
 function refreshScalpExit(){
-  const coin=selectedCoin,snapshot=scalpQuotes.get(coin),position=positions.get(coin),now=Date.now();
+  const coin=selectedCoin,snapshot=scalpQuotes.get(coin),position=positions.get(coin),now=scalpNow(coin);
   if(!position||!snapshot?.market||snapshot.ticker!==position.ticker||now-snapshot.at>(snapshot.isOrderBook?btcScalpBookMaxAge:5000)||snapshot.at>now+2000||snapshot.expiresAt<=now)return;
   if(coin==='BTC'&&!snapshot.isOrderBook)return;
   const market=snapshot.market;
@@ -1207,7 +1216,7 @@ function refreshScalpExit(){
   }
 }
 function applyBtcStreamQuote(quote){
-  const position=positions.get('BTC'),now=Date.now();
+  const position=positions.get('BTC'),now=scalpNow();
   if(selectedCoin!=='BTC'||!quote||!Number.isFinite(quote.expiresAt)||quote.expiresAt<=now||
      !Number.isFinite(quote.receivedAt)||quote.receivedAt>now+2000||now-quote.receivedAt>btcScalpBookMaxAge||
      ![quote.yesBid,quote.noBid].every(bid=>Number.isFinite(bid)&&bid>0&&bid<100)||
@@ -1234,25 +1243,27 @@ function invalidateBtcStream(){
 }
 async function refreshBtcScalpBook(){
   const position=positions.get('BTC');
-  const ticker=btcEntryMarket?.ticker??position?.ticker;
+  const ticker=position?.expiresAt>scalpNow()?position.ticker:btcEntryMarket?.ticker;
   if(document.hidden||selectedCoin!=='BTC'||!ticker||btcScalpBookPending)return;
   const active=position?.ticker===ticker;
   const previous=scalpQuotes.get('BTC');
-  if(latestBtcStreamQuote?.ticker===ticker&&Date.now()-latestBtcStreamQuote.receivedAt<=btcEntryQuoteMaxAge){
+  if(latestBtcStreamQuote?.ticker===ticker&&scalpNow()-latestBtcStreamQuote.receivedAt<=btcEntryQuoteMaxAge){
     if(previous?.isOrderBook&&previous.at>=latestBtcStreamQuote.receivedAt)return;
     if(applyBtcStreamQuote(latestBtcStreamQuote))return;
   }
   const expiresAt=active?position.expiresAt:Date.parse(btcEntryMarket.close_time);
-  if(!Number.isFinite(expiresAt)||expiresAt<=Date.now())return;
+  if(!Number.isFinite(expiresAt)||expiresAt<=scalpNow())return;
   btcScalpBookPending=true;
-  const requestedAt=Date.now();
+  const requestedAt=scalpNow();
   try{
     const response=await fetch('/api/data?mode=orderbook&live=1&ticker='+encodeURIComponent(ticker),
       {cache:'no-store',signal:AbortSignal.timeout(1500)});
     if(!response.ok)return;
-    const data=await response.json(),now=Date.now(),at=Math.min(Date.parse(data.fetched_at),requestedAt);
+    const data=await response.json(),now=scalpNow(),at=Math.min(Date.parse(data.fetched_at),requestedAt);
     const current=scalpQuotes.get('BTC');
-    if((btcEntryMarket?.ticker??positions.get('BTC')?.ticker)!==ticker||
+    const currentPosition=positions.get('BTC');
+    const currentTicker=currentPosition?.expiresAt>now?currentPosition.ticker:btcEntryMarket?.ticker;
+    if(currentTicker!==ticker||
        !Number.isFinite(at)||at>now||now-at>(active?btcScalpBookMaxAge:btcEntryQuoteMaxAge)||expiresAt<=now||
        (current?.isOrderBook&&current.ticker===ticker&&at<=current.at))return;
     const book=data.orderbook?.orderbook_fp??data.orderbook;
@@ -1269,7 +1280,7 @@ window.addEventListener('banktrades:shared-signals',()=>{
 });
 setInterval(()=>{
  const position=positions.get(selectedCoin);
- if(position?.expiresAt<=Date.now()){
+ if(position?.expiresAt<=scalpNow(selectedCoin)){
    showScalp('ROUND CLOSED · Waiting for the next '+selectedCoin+' call');
    return;
  }
@@ -1294,13 +1305,13 @@ async function evaluate(){
     const [markets,e]=await Promise.all([
       fetch('/api/data?mode=markets&live=1',{cache:'no-store',signal:AbortSignal.timeout(15000)})
         .then(r=>r.ok?r.json():null)
-        .then(d=>Math.abs(Date.now()-Date.parse(d?.fetched_at))<30000
+        .then(d=>Math.abs(scalpNow(coin)-Date.parse(d?.fetched_at))<30000
           ? d.results??[]:[]).catch(()=>[]),
       coin==='BTC'?window.__BANK_TRADES_BTC_EVIDENCE__
         :window.bankTradesSpotEvidence?.(coin,AbortSignal.timeout(10000)).catch(()=>null)
     ]);
     if(version!==selectionVersion)return;
-    const marketFor=asset=>{const row=markets.find(x=>x.asset===asset);const at=Date.parse(row?.quote_received_at);return row?.available&&Date.now()-at<=5000&&at<=Date.now()+2000?{...row.market,quote_received_at:row.quote_received_at}:null;};
+    const marketFor=asset=>{const row=markets.find(x=>x.asset===asset);const at=Date.parse(row?.quote_received_at),now=scalpNow(asset);return row?.available&&now-at<=5000&&at<=now+2000?{...row.market,quote_received_at:row.quote_received_at}:null;};
     const btcMarket=marketFor('BTC');
     for(const [asset,bot] of bots){
       const market=marketFor(asset);
@@ -1314,7 +1325,7 @@ async function evaluate(){
   }
 }
 function rememberBtcEntryMarket(market){
-  const now=Date.now(),quoteAt=Date.parse(market.quote_received_at);
+  const now=scalpNow(),quoteAt=Date.parse(market.quote_received_at);
   if(!Number.isFinite(quoteAt)||quoteAt<=(Date.parse(btcEntryMarket?.quote_received_at)||0))return;
   if(Date.parse(market.close_time)<=now||!(Date.parse(market.open_time)<=now))return;
   const newRound=btcEntryMarket?.ticker!==market.ticker;
@@ -1332,7 +1343,7 @@ function btcDirectionFor(market){
 }
 function evaluateBtcEntry(){
   if(selectedCoin!=='BTC'||document.hidden||!btcEntryMarket)return;
-  const market=btcEntryMarket,now=Date.now(),expiry=Date.parse(market.close_time);
+  const market=btcEntryMarket,now=scalpNow(),expiry=Date.parse(market.close_time);
   if(expiry<=now||positions.get('BTC')?.ticker===market.ticker)return;
   const direction=btcDirectionFor(market);
   if(!direction)return;
@@ -1345,7 +1356,7 @@ function evaluateBtcEntry(){
 async function refreshBtcDirection(){
   const market=btcEntryMarket;
   if(!market||selectedCoin!=='BTC'||document.hidden||btcDirectionPending||
-     positions.get('BTC')?.ticker===market.ticker||Date.parse(market.close_time)<=Date.now())return;
+     positions.get('BTC')?.ticker===market.ticker||Date.parse(market.close_time)<=scalpNow())return;
   btcDirectionPending=true;
   try{
     const params=new URLSearchParams({ticker:market.ticker,open:Date.parse(market.open_time),close:Date.parse(market.close_time)});
@@ -1362,7 +1373,7 @@ function refreshBtcEntryInputs(){
   if(selectedCoin!=='BTC'||document.hidden)return;
   void refreshSharedBtcCall();
   void refreshBtcDirection();
-  if(btcListingPending||Date.now()-Date.parse(btcEntryMarket?.quote_received_at)<1250)return;
+  if(btcListingPending||scalpNow()-Date.parse(btcEntryMarket?.quote_received_at)<1250)return;
   btcListingPending=true;
   fetch('/api/data?mode=markets&live=1&asset=BTC',{cache:'no-store',signal:AbortSignal.timeout(2500)})
     .then(response=>response.ok?response.json():null)
@@ -1376,10 +1387,10 @@ function assess(coin,market,e,visible,{feed,allowBtcEntry=true,entryOnly=false}=
   const quoteAt=Date.parse(market.quote_received_at),quoteExpiry=Date.parse(market.close_time||market.expires_at);
   const upBid=price(market,'yes_bid'),downBid=price(market,'no_bid');
   const useBook=coin==='BTC'&&scalpQuotes.get(coin)?.isOrderBook&&scalpQuotes.get(coin).ticker===market.ticker;
-  if(!useBook&&quoteAt>=(scalpQuotes.get(coin)?.at??0)&&Date.now()-quoteAt<=5000&&quoteExpiry>quoteAt&&quoteExpiry-quoteAt<=900000&&[upBid,downBid].every(value=>Number.isFinite(value)&&value>=0&&value<=100)){
+  if(!useBook&&quoteAt>=(scalpQuotes.get(coin)?.at??0)&&scalpNow(coin)-quoteAt<=5000&&quoteExpiry>quoteAt&&quoteExpiry-quoteAt<=900000&&[upBid,downBid].every(value=>Number.isFinite(value)&&value>=0&&value<=100)){
     scalpQuotes.set(coin,{ticker:market.ticker,at:quoteAt,expiresAt:quoteExpiry,up:upBid,down:downBid,market});
   }
-  const now=Date.now(),closeLeft=(Date.parse(market.close_time)-now)/1000;
+  const now=scalpNow(coin),closeLeft=(Date.parse(market.close_time)-now)/1000;
   const expiry=Date.parse(market.expires_at),left=(expiry-now)/1000;
   const ya=price(market,'yes_ask'),yb=upBid,na=price(market,'no_ask'),nb=downBid;
   const validMarket=left>0&&left<=900&&ya>=yb&&na>=nb&&[ya,yb,na,nb].every(Number.isFinite);
@@ -1441,7 +1452,7 @@ function connectBtcQuoteStream(){
   stream.addEventListener('quote',event=>{
     if(stream!==btcQuoteStream)return;
     try{
-      const quote=JSON.parse(event.data),now=Date.now();
+      const quote=JSON.parse(event.data),now=scalpNow();
       if(Number.isFinite(quote.receivedAt)&&quote.receivedAt<=now+2000&&now-quote.receivedAt<=btcScalpBookMaxAge){
         lastBtcStreamActivity=performance.now();
       }
@@ -1474,6 +1485,7 @@ refreshBtcEntryInputs();
 setInterval(refreshBtcEntryInputs,1000);
 document.addEventListener('visibilitychange',refreshBtcEntryInputs);
 window.addEventListener('pageshow',refreshBtcEntryInputs);
+window.addEventListener('online',refreshBtcEntryInputs);
 evaluate();setInterval(()=>{if(!document.hidden&&selectedCoin==='BTC')evaluate()},5000);
 setInterval(()=>{if(!document.hidden&&selectedCoin!=='BTC')evaluate()},30000);
 })();
