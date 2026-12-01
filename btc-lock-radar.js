@@ -894,7 +894,7 @@ function restoreScalpPositions(storage,now=Date.now()){
     if(!Array.isArray(rows))return restored;
     for(const row of rows.slice(0,8)){
       const p=row?.position;
-      if(!/^(BTC|ETH|SOL|XRP|DOGE|BNB|HYPE|ZEC)$/.test(row?.coin)||
+      if(!/^(ETH|SOL|XRP|DOGE|BNB|HYPE|ZEC)$/.test(row?.coin)||
          !p?.ticker?.startsWith('KX'+row.coin+'15M-')||!['up','down'].includes(p.side)||
          !Number.isFinite(p.entry)||p.entry<=0||p.entry>=100||
          !Number.isFinite(row.expiresAt)||row.expiresAt<=now||row.expiresAt>now+900000||
@@ -914,7 +914,7 @@ function persistScalpPosition(coin,position,market,left){
   try{
     const previous=JSON.parse(localStorage.getItem(scalpStorageKey)||'[]');
     const rows=Array.isArray(previous)?previous:[];
-    const saved=rows.filter(row=>row.coin!==coin&&row.expiresAt>Date.now());
+    const saved=rows.filter(row=>row.coin!=='BTC'&&row.coin!==coin&&row.expiresAt>Date.now());
     saved.push({coin,position:{...position},expiresAt});
     localStorage.setItem(scalpStorageKey,JSON.stringify(saved.slice(-8)));
   }catch{}
@@ -928,29 +928,11 @@ let btcEntryMarket=null,btcEntryDirection=null;
 let btcListingPending=false,btcDirectionPending=false;
 let paintedScalpAction;
 const scalpEntryVisibleUntil=new WeakMap();
-const btcEntryAwaitingPaint=new WeakSet();
-const btcBuyAlertUntil=new WeakMap();
-const btcBuyAlertMs=3000;
 function showingScalpEntry(position,now=Date.now()){
-  return btcEntryAwaitingPaint.has(position)||now<(scalpEntryVisibleUntil.get(position)??0);
-}
-function waitForBtcEntryPaint(position){
-  btcEntryAwaitingPaint.add(position);
-  btcBuyAlertUntil.set(position,Infinity);
-  // Start the dashboard alert's reading time after the browser can present BUY.
-  requestAnimationFrame(()=>requestAnimationFrame(()=>{
-    btcEntryAwaitingPaint.delete(position);
-    btcBuyAlertUntil.set(position,Date.now()+btcBuyAlertMs);
-    setTimeout(()=>{
-      if(selectedCoin==='BTC'&&positions.get('BTC')===position&&!refreshScalpExit()){
-        showScalp('Waiting for the latest Kalshi bid');
-      }
-    },btcBuyAlertMs);
-    if(selectedCoin==='BTC'&&positions.get('BTC')===position)refreshScalpExit();
-  }));
+  return now<(position.entryAt?position.entryAt+1000:scalpEntryVisibleUntil.get(position)??0);
 }
 function showingScalpBuyAlert(position){
-  return Date.now()<(btcBuyAlertUntil.get(position)??0);
+  return position.ticker.startsWith('KXBTC15M-')&&Date.now()<position.entryAt+3000;
 }
 function visibleScalpExit(position){
   return showingScalpBuyAlert(position)?null:position?.exit;
@@ -1063,6 +1045,56 @@ function scalpExitEvidence(coin,ticker){
  }
  return latestScalpEvidence.get(coin);
 }
+let sharedBtcReadPending=false,sharedBtcWritePending=false;
+const sharedBtcCallUrl='/.netlify/functions/btc-scalper-call';
+function applySharedBtcCall(position){
+  const now=Date.now();
+  if(!position||position.expiresAt<=now||
+     (btcEntryMarket&&Date.parse(btcEntryMarket.close_time)>now&&btcEntryMarket.ticker!==position.ticker))return;
+  const current=positions.get('BTC');
+  const sameRound=current?.ticker===position.ticker;
+  // An earlier GET can finish after the exit write.
+  if(sameRound&&(current.exit||!position.exit))return;
+  positions.set('BTC',position);
+  if(!sameRound){
+    reversalReadings.delete('BTC');
+    window.dispatchEvent(new CustomEvent('banktrades:scalper-voice',{
+      detail:{stage:'entry',action:'BUY',asset:'BTC',...position,target:btcScalpVoiceTarget(position.entry),
+        restored:!!position.exit||!showingScalpBuyAlert(position)}
+    }));
+    refreshBtcScalpBook();
+    if(showingScalpBuyAlert(position)){
+      setTimeout(()=>{
+        if(selectedCoin==='BTC'&&positions.get('BTC')?.ticker===position.ticker&&!refreshScalpExit()){
+          showScalp('Waiting for the latest Kalshi bid');
+        }
+      },position.entryAt+3000-now);
+    }
+  }else if(position.exit&&now-position.exitAt<=3000){
+    window.dispatchEvent(new CustomEvent('banktrades:scalper-voice',{
+      detail:{stage:'exit',action:position.exit,asset:'BTC',...position}
+    }));
+  }
+  if(selectedCoin==='BTC'&&!refreshScalpExit())showScalp('Waiting for the latest Kalshi bid');
+}
+async function refreshSharedBtcCall(){
+  const current=positions.get('BTC');
+  if(selectedCoin!=='BTC'||document.hidden||sharedBtcReadPending||(current?.exit&&current.expiresAt>Date.now()))return;
+  sharedBtcReadPending=true;
+  try{
+    const response=await fetch(sharedBtcCallUrl,{cache:'no-store',signal:AbortSignal.timeout(2500)});
+    if(response.ok)applySharedBtcCall((await response.json()).position);
+  }catch{}finally{sharedBtcReadPending=false;}
+}
+async function publishSharedBtcCall(proposal){
+  if(sharedBtcWritePending)return;
+  sharedBtcWritePending=true;
+  try{
+    const response=await fetch(sharedBtcCallUrl,{method:'POST',cache:'no-store',
+      headers:{'Content-Type':'application/json'},body:JSON.stringify(proposal),signal:AbortSignal.timeout(2500)});
+    if(response.ok)applySharedBtcCall((await response.json()).position);
+  }catch{}finally{sharedBtcWritePending=false;}
+}
 function scalp(market,left,side,strong,quotes,feed,evidence){
   const ticker=market.ticker;
   let entered=false;
@@ -1092,12 +1124,15 @@ function scalp(market,left,side,strong,quotes,feed,evidence){
       return;
     }
     tracked={ticker,side:entrySide,entry:quotes[entrySide].ask,exit:null,expiresAt:Date.parse(market.close_time)||Date.now()+left*1000};
-    if(selectedCoin==='BTC')tracked.entryAt=Date.now();
+    if(selectedCoin==='BTC'){
+      showScalp('WAIT · Confirming shared BTC call');
+      void publishSharedBtcCall(tracked);
+      return;
+    }
     positions.set(selectedCoin,tracked);
     reversalReadings.delete(selectedCoin);
     entered=true;
     scalpEntryVisibleUntil.set(tracked,Date.now()+1000);
-    if(selectedCoin==='BTC')waitForBtcEntryPaint(tracked);
   }
   const announce=(stage,action,details)=>window.dispatchEvent(new CustomEvent('banktrades:scalper-voice',{
     detail:{stage,action,asset:selectedCoin,ticker,side:tracked.side,entry:tracked.entry,exitBid:tracked.exitBid,...details}
@@ -1113,7 +1148,9 @@ function scalp(market,left,side,strong,quotes,feed,evidence){
     flipRisk=reversal.risk;
     if(selectedCoin==='BTC'){
       const net=move/100-estimatedCost(tracked.entry/100)-estimatedCost(quote.bid/100);
-      if(net>0.000001&&(quote.bid>=80||Math.round(quote.bid*100)*5>=Math.round(tracked.entry*100)*6||reversal.confirmed))tracked.exit='TAKE PROFIT';
+      if(net>0.000001&&(quote.bid>=80||Math.round(quote.bid*100)*5>=Math.round(tracked.entry*100)*6||reversal.confirmed)){
+        void publishSharedBtcCall({...tracked,exitBid:quote.bid});
+      }
     }else if(reversal.confirmed)tracked.exit=move>0?'TAKE PROFIT':'SELL FAST';
   }
   const newExit=tracked.exit&&tracked.exitBid==null;
@@ -1133,13 +1170,11 @@ function scalp(market,left,side,strong,quotes,feed,evidence){
     const flip=confirmedFlip?scalpVoiceFlip(tracked,oppositeQuote):null;
     announce('exit',tracked.exit.replace(' · ',' because '),{confirmedFlip,flip});
   }else if(entered){
-    const target=selectedCoin==='BTC'?btcScalpVoiceTarget(tracked.entry):null;
-    announce('entry','BUY',{target});
+    announce('entry','BUY',{target:null});
     const coin=selectedCoin;
     setTimeout(()=>{
       if(selectedCoin===coin&&positions.get(coin)===tracked)refreshScalpExit();
     },1000);
-    if(selectedCoin==='BTC')refreshBtcScalpBook();
   }
 }
 // Each coin quote is delivered immediately, without waiting for slower peers or spot candles.
@@ -1325,6 +1360,7 @@ async function refreshBtcDirection(){
 }
 function refreshBtcEntryInputs(){
   if(selectedCoin!=='BTC'||document.hidden)return;
+  void refreshSharedBtcCall();
   void refreshBtcDirection();
   if(btcListingPending||Date.now()-Date.parse(btcEntryMarket?.quote_received_at)<1250)return;
   btcListingPending=true;
@@ -1437,6 +1473,7 @@ window.addEventListener('pageshow',maintainBtcQuoteStream);
 refreshBtcEntryInputs();
 setInterval(refreshBtcEntryInputs,1000);
 document.addEventListener('visibilitychange',refreshBtcEntryInputs);
+window.addEventListener('pageshow',refreshBtcEntryInputs);
 evaluate();setInterval(()=>{if(!document.hidden&&selectedCoin==='BTC')evaluate()},5000);
 setInterval(()=>{if(!document.hidden&&selectedCoin!=='BTC')evaluate()},30000);
 })();

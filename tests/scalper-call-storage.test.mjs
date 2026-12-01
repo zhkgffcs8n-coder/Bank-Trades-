@@ -8,12 +8,18 @@ test('refresh preserves original entry and SELL FAST even after price rebounds',
  let saved='[]';const localStorage={getItem:()=>saved,setItem:(_k,v)=>saved=v};
  const create=()=>runInNewContext(code+'\n({positions,persistScalpPosition})',{localStorage});
  const first=create();
- first.persistScalpPosition('BTC',{ticker:'KXBTC15M-TEST',side:'up',entry:57,exit:'SELL FAST',exitBid:49},{close_time:new Date(Date.now()+60000).toISOString()},60);
- const restored=create().positions.get('BTC');
+ first.persistScalpPosition('ETH',{ticker:'KXETH15M-TEST',side:'up',entry:57,exit:'SELL FAST',exitBid:49},{close_time:new Date(Date.now()+60000).toISOString()},60);
+ const restored=create().positions.get('ETH');
  assert.equal(restored.entry,57);assert.equal(restored.exitBid,49);assert.equal(restored.exit,'SELL FAST');
 });
 test('expired and malformed stored calls do not restore',()=>{
  for(const saved of ['broken',JSON.stringify([{coin:'BTC',expiresAt:Date.now()-1,position:{ticker:'KXBTC15M-TEST',side:'up',entry:57,exit:null}}])]){
   const result=runInNewContext(code+'\npositions.size',{localStorage:{getItem:()=>saved}});assert.equal(result,0);
  }
+});
+
+test('an unexpired browser-only BTC call cannot override the shared account call',()=>{
+ const saved=JSON.stringify([{coin:'BTC',expiresAt:Date.now()+60000,position:{ticker:'KXBTC15M-TEST',side:'down',entry:53,exit:null}}]);
+ const result=runInNewContext(code+'\npositions.size',{localStorage:{getItem:()=>saved}});
+ assert.equal(result,0);
 });

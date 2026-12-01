@@ -473,7 +473,7 @@ function voicePriceTarget(entry){
 }
 function saveVoiceTracks(){
  try{
-  const rows=[...voiceTracks.values()].map(({asset,ticker,side,entry,expiresAt,target,closed})=>({asset,ticker,side,entry,expiresAt,target,closed}));
+  const rows=[...voiceTracks.values()].map(({asset,ticker,side,entry,expiresAt,target,closed,shared})=>({asset,ticker,side,entry,expiresAt,target,closed,shared}));
   sessionStorage.setItem(voiceTrackKey,JSON.stringify(rows));
  }catch{}
 }
@@ -484,7 +484,7 @@ function validVoiceEntry(d){
 try{
  const now=Date.now(),rows=JSON.parse(sessionStorage.getItem(voiceTrackKey)||'[]');
  for(const row of rows.slice(0,8)){
-  if(validVoiceEntry(row)&&row.expiresAt>now&&row.expiresAt<=now+900000){
+  if(validVoiceEntry(row)&&(row.asset!=='BTC'||row.shared)&&row.expiresAt>now&&row.expiresAt<=now+900000){
    const baseTarget=voicePriceTarget(row.entry);
    const target=baseTarget===80&&row.target===90?90:baseTarget;
    voiceTracks.set(row.asset,{...row,target,samples:[],peak:0});
@@ -492,13 +492,16 @@ try{
  }
 }catch{}
 window.addEventListener('banktrades:scalper-voice',({detail:d})=>{
- if(d?.stage!=='entry'||!validVoiceEntry(d)||voiceTracks.get(d.asset)?.ticker===d.ticker)return;
+ if(d?.stage!=='entry'||!validVoiceEntry(d))return;
+ const prior=voiceTracks.get(d.asset);
+ if(prior?.ticker===d.ticker&&(d.asset!=='BTC'||(prior.side===d.side&&prior.entry===d.entry)))return;
  const book=voiceBooks.get(d.asset);
  const target=voicePriceTarget(d.entry);
  voiceTracks.set(d.asset,{asset:d.asset,ticker:d.ticker,side:d.side,entry:d.entry,target,
-  expiresAt:book?.ticker===d.ticker?book.expiresAt:Date.now()+900000,samples:[],peak:0,lastQuoteAt:Date.now()});
+  expiresAt:d.expiresAt??(book?.ticker===d.ticker?book.expiresAt:Date.now()+900000),
+  shared:d.asset==='BTC'&&Number.isFinite(d.entryAt),samples:[],peak:0,lastQuoteAt:Date.now()});
  saveVoiceTracks();
- if(!voiceEnabled())return;
+ if(d.restored||!voiceEnabled())return;
  stopVoiceUpdate();
  const plan=target===null?'':' Voice cash-out target '+target+' percent bid, if reached.';
  speakScalper(voicePrefix(d.asset)+'Buy '+d.side.toUpperCase()+'. Called entry '+voicePercent(d.entry)+'.'+plan,true);
@@ -1041,7 +1044,7 @@ const desk=document.getElementById('signalDesk'),grid=document.getElementById('l
 if(desk&&grid){desk.classList.add('terminal-analysis');grid.append(desk)}
 document.querySelectorAll('[data-open-tab]').forEach(link=>link.addEventListener('click',()=>{const button=document.querySelector('[data-protab="'+link.dataset.openTab+'"]');if(button)button.click()}));
 })();
-</script><script defer src="/kaibot.js?v=paper-modes-5"></script><script defer src="/kaibot-command.js?v=live-state-6"></script><script defer src="/paper-monitor.js?v=1"></script><script defer src="/arcade-crew.js?v=1"></script><script defer src="/premium.js?v=nov23-live-bids"></script><script defer src="/terminal-enhancements.js?v=1"></script><script defer src="/spot-timeframes.js?v=1"></script><script defer src="/btc-spot-chart.js?v=voice-candle-evidence"></script><script defer src="/btc-lock-radar.js?v=scalper-voice-levels"></script><script defer src="/command-layout.js?v=radar-context-3"></script><script defer src="/btc-market-intel.js?v=1"></script><script defer src="/dashboard-session.js"></script><script defer src="/learning-lab.js"></script><script defer src="/upgrade-status.js?v=kai-reconcile-fix"></script><script defer src="/coinbase-direct.js?v=market-desk-4"></script><script>
+</script><script defer src="/kaibot.js?v=paper-modes-5"></script><script defer src="/kaibot-command.js?v=live-state-6"></script><script defer src="/paper-monitor.js?v=1"></script><script defer src="/arcade-crew.js?v=1"></script><script defer src="/premium.js?v=nov23-live-bids"></script><script defer src="/terminal-enhancements.js?v=1"></script><script defer src="/spot-timeframes.js?v=1"></script><script defer src="/btc-spot-chart.js?v=voice-candle-evidence"></script><script defer src="/btc-lock-radar.js?v=shared-btc-calls"></script><script defer src="/command-layout.js?v=radar-context-3"></script><script defer src="/btc-market-intel.js?v=1"></script><script defer src="/dashboard-session.js"></script><script defer src="/learning-lab.js"></script><script defer src="/upgrade-status.js?v=kai-reconcile-fix"></script><script defer src="/coinbase-direct.js?v=market-desk-4"></script><script>
 (()=>{'use strict';
 const tbody=document.getElementById('premiumRows'),strip=document.getElementById('premiumStrip'),badge=document.getElementById('premiumHealth');if(!tbody||!strip||!badge)return;
 const feedKey='banktrades:verified-alert-feed-v1';
