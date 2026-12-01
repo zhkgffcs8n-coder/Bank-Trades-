@@ -105,25 +105,31 @@ test('silent quote stream reconnects automatically while REST refresh stays acti
  assert.equal(refreshes,3);
 });
 
-test('BTC BUY is readable before a fast cash-out without moving the recorded exit',()=>{
+test('BTC BUY is readable before a fast cash-out without moving the recorded exit',async()=>{
  let now=Date.now();
  const ticker='KXBTC15M-TEST',close=new Date(now+600000).toISOString();
  const market={ticker,close_time:close,expires_at:close,quote_received_at:new Date(now).toISOString(),
   floor_strike:95000,yes_ask:21,yes_bid:20,no_ask:80,no_bid:79};
  const feed={enabled:true,ticker:'KXBTC15M-PREVIOUS',status:'FRESH',direction:'DOWN',candleCloseAt:now-1000};
- const positions=new Map(),statuses=[],events=[],frames=[],cashouts=[],timers=[];
+ const positions=new Map(),statuses=[],events=[],cashouts=[],timers=[];
  const display=source.slice(source.indexOf('const scalpEntryVisibleUntil='),source.indexOf('function scalpQuoteStatus('));
- const strategy=source.slice(source.indexOf('function scalp(market'),source.indexOf('// Each coin quote is delivered'));
+ const strategy=source.slice(source.indexOf('let sharedBtcReadPending='),source.indexOf('// Each coin quote is delivered'));
  const assess=source.slice(source.indexOf('function assess('),source.indexOf("waitForData('Checking '+selectedCoin+' market and spot feed');"));
  const price=source.match(/^const price=.*;$/m)[0];
  const {evaluate,scalp}=runInNewContext([price,display,strategy,assess,'({evaluate:assess,scalp})'].join('\n'),{
   Date:class extends Date {static now(){return now;}},
-  selectedCoin:'BTC',positions,scalpQuotes:new Map(),latestScalpEvidence:new Map(),
+  selectedCoin:'BTC',positions,btcEntryMarket:market,scalpQuotes:new Map(),latestScalpEvidence:new Map(),
   directions:new Map(),reversalReadings:new Map(),
   sharedV8:[{asset:'BTC',tradingView:feed}],scalpExitEvidence:()=>null,
   confirmedScalpReversal:()=>({confirmed:false,reading:null}),estimatedCost:()=>0.01,
   showScalp:status=>statuses.push(status),paintScalpPrices:(position,exit)=>cashouts.push(exit?position.exitBid:undefined),
-  persistScalpPosition(){},setTimeout:(callback,delay)=>timers.push({callback,delay}),requestAnimationFrame:callback=>frames.push(callback),
+  persistScalpPosition(){},setTimeout:(callback,delay)=>timers.push({callback,delay}),AbortSignal,
+  async fetch(_url,{body}){
+   const {ticker,side,entry,expiresAt,exitBid}=JSON.parse(body);
+   const position=exitBid===undefined?{ticker,side,entry,expiresAt,entryAt:now,exit:null}
+    :{...positions.get('BTC'),exit:'TAKE PROFIT',exitBid,exitAt:now};
+   return {ok:true,json:async()=>({position})};
+  },
   waitForData:status=>assert.fail(status),state:{},facts:{},
   refreshBtcScalpBook(){},refreshScalpExit:()=>{checkExit();return true;},window:{dispatchEvent:event=>events.push(event)},
   CustomEvent:class {constructor(type,{detail}){Object.assign(this,{type,detail});}}
@@ -136,23 +142,25 @@ test('BTC BUY is readable before a fast cash-out without moving the recorded exi
  assert.equal(positions.size,0);
  feed.ticker=ticker;
  evaluate('BTC',market,undefined,true,options);
+ await new Promise(setImmediate);
  assert.equal(positions.get('BTC').side,'down');
  assert.equal(positions.get('BTC').entry,80);
  assert.equal(positions.get('BTC').entryAt,now);
  assert.match(statuses.at(-1),/^BUY DOWN/);
  assert.deepEqual(events.map(event=>event.detail.stage),['entry']);
- now+=2000;
+ now+=999;
  checkExit();
- frames.shift()();
+ assert.equal(positions.get('BTC').exit,null);
+ now+=1;
  checkExit();
+ await new Promise(setImmediate);
  assert.match(statuses.at(-1),/^BUY DOWN/);
  assert.equal(cashouts.at(-1),undefined);
- frames.shift()();
  assert.equal(positions.get('BTC').exitBid,87);
  assert.equal(positions.get('BTC').exitAt,now);
  assert.deepEqual(events.map(event=>event.detail.stage),['entry','exit']);
  bid=89;
- now+=2999;
+ now+=1999;
  checkExit();
  assert.match(statuses.at(-1),/^BUY DOWN/);
  assert.equal(cashouts.at(-1),undefined);
