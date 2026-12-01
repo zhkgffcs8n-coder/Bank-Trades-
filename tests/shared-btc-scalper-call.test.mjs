@@ -2,12 +2,13 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { runInNewContext } from 'node:vm';
-import { activeBtcCall, lockBtcCall, parseBtcCallProposal } from '../netlify/functions/lib/btc-scalper-call.mjs';
+import { advanceBtcCall, readBtcCall } from '../netlify/functions/lib/btc-scalper-call.mjs';
 
 function blobStore() {
   const records = new Map();
   let version = 0;
   return {
+    async get(key) { return records.get(key)?.data; },
     async getWithMetadata(key) { return records.get(key); },
     async setJSON(key, data, { onlyIfMatch, onlyIfNew }) {
       const row = records.get(key);
@@ -20,35 +21,63 @@ function blobStore() {
 
 const source = readFileSync(new URL('../btc-lock-radar.js', import.meta.url), 'utf8');
 const client = source.slice(source.indexOf('let sharedBtcReadPending='), source.indexOf('function scalp(market'));
+const clockSource = source.slice(source.indexOf('let btcServerClockOffset;'), source.indexOf('function showingScalpEntry('));
 const ticker = 'KXBTC15M-26DEC010000-00';
 
-test('racing entry and exit proposals lock one side and one price across an account', async () => {
+function snapshot(now, { side = 'UP', yes = 50, no = 49, market } = {}) {
+  market ??= {
+    ticker,
+    open_time: new Date(100000).toISOString(),
+    close_time: new Date(1000000).toISOString(),
+    floor_strike: 95000
+  };
+  return {
+    market, depth: { ticker: market.ticker, at: now, yes: { price: yes / 100 }, no: { price: no / 100 } },
+    alert: { direction: side, candleCloseAt: now - 1000, receivedAt: now - 900 }, useTradingView: true
+  };
+}
+
+test('all sessions read one locked side, entry, and exit per round', async () => {
   const store = blobStore();
-  let now = 10000;
-  const submit = (proposal, key = 'account') => lockBtcCall(store, key, proposal, () => now);
-  const up = { ticker, expiresAt: now + 60000, side: 'up', entry: 51 };
-  const down = { ...up, side: 'down', entry: 59 };
-  const [desktop, phone] = await Promise.all([submit(up), submit(down)]);
+  let now = 200000;
+  const clock = () => now;
+  const up = snapshot(now);
+  const down = snapshot(now, { side: 'DOWN', yes: 41, no: 58 });
+  const [desktop, phone] = await Promise.all([advanceBtcCall(store, up, clock), advanceBtcCall(store, down, clock)]);
   assert.deepEqual(phone, desktop);
   assert.equal(phone.side, 'up');
   assert.equal(phone.entry, 51);
-  assert.equal((await submit(down, 'other-account')).side, 'down');
 
   now += 500;
-  assert.equal((await submit({ ...up, exitBid: 63 })).exit, null);
+  assert.equal((await advanceBtcCall(store, snapshot(now, { yes: 63, no: 36 }), clock)).exit, null);
   now += 600;
-  assert.equal((await submit({ ...down, exitBid: 70 })).exit, null);
-  const [firstExit, secondExit] = await Promise.all([submit({ ...up, exitBid: 63 }), submit({ ...up, exitBid: 73 })]);
-  assert.deepEqual(firstExit, secondExit);
-  assert.equal(secondExit.exit, 'TAKE PROFIT');
-  assert.equal(secondExit.exitBid, 63);
-  assert.deepEqual(await submit(down), firstExit);
+  const [exit, duplicateExit] = await Promise.all([
+    advanceBtcCall(store, snapshot(now, { yes: 63, no: 36 }), clock),
+    advanceBtcCall(store, snapshot(now, { yes: 73, no: 26 }), clock)
+  ]);
+  assert.deepEqual(exit, duplicateExit);
+  assert.equal(exit.exit, 'TAKE PROFIT');
+  assert.equal(exit.exitBid, 63);
+  assert.deepEqual(await readBtcCall(store, clock), exit);
+  assert.deepEqual(await advanceBtcCall(store, down, clock), exit);
 
-  now = up.expiresAt;
-  assert.equal(activeBtcCall(firstExit, now), null);
-  const next = { ...down, ticker: 'KXBTC15M-NEXT', expiresAt: now + 900000 };
-  assert.equal((await submit(next)).ticker, next.ticker);
-  assert.equal((await submit(up)).ticker, next.ticker);
+  now = exit.expiresAt;
+  assert.equal(await readBtcCall(store, clock), null);
+  now += 60000;
+  const market = { ...up.market, ticker: 'KXBTC15M-NEXT', open_time: new Date(exit.expiresAt).toISOString(),
+    close_time: new Date(exit.expiresAt + 900000).toISOString() };
+  assert.equal((await advanceBtcCall(store, snapshot(now, { market }), clock)).ticker, market.ticker);
+  assert.equal((await advanceBtcCall(store, up, clock)).ticker, market.ticker);
+});
+
+test('only fresh same-round depth and direction qualify a TradingView entry', async () => {
+  const now = 200000, clock = () => now, store = blobStore();
+  const good = snapshot(now);
+  assert.equal(await advanceBtcCall(store, { ...good, depth: { ...good.depth, at: now - 1001 } }, clock), null);
+  assert.equal(await advanceBtcCall(store, { ...good, depth: { ...good.depth, ticker: 'KXBTC15M-OTHER' } }, clock), null);
+  assert.equal(await advanceBtcCall(store, { ...good, alert: { ...good.alert, candleCloseAt: 100000 } }, clock), null);
+  assert.equal(await advanceBtcCall(store, snapshot(now, { yes: 81, no: 18 }), clock), null);
+  assert.equal((await advanceBtcCall(store, snapshot(now, { yes: 61, no: 38 }), clock)).entry, 62);
 });
 
 test('late joins retain the locked entry and exit and ignore a stale response', async () => {
@@ -57,14 +86,16 @@ test('late joins retain the locked entry and exit and ignore a stale response', 
   const exit = { ...entry, exit: 'TAKE PROFIT', exitAt: now - 30000, exitBid: 63 };
   let response = exit;
   const context = {
-    positions, btcEntryMarket: null, reversalReadings: new Map(), selectedCoin: 'BTC',
+    positions, btcEntryMarket: {ticker: 'KXBTC15M-STALE'}, reversalReadings: new Map(), selectedCoin: 'BTC',
+    Date: class extends Date { static now() { return now + 400000; } },
+    performance: { now: () => 1000 },
     document: { hidden: false }, refreshBtcScalpBook() {}, refreshScalpExit() { return true; },
     showingScalpBuyAlert() { return false; }, btcScalpVoiceTarget() { return 61.2; }, AbortSignal,
-    fetch: async () => ({ ok: true, json: async () => ({ position: response }) }),
+    fetch: async () => ({ ok: true, json: async () => ({ position: response, serverTime: now }) }),
     window: { dispatchEvent: event => voice.push(event.detail) },
     CustomEvent: class { constructor(name, { detail }) { this.detail = detail; } }
   };
-  const browser = runInNewContext(client + '\n({ refreshSharedBtcCall, applySharedBtcCall })', context);
+  const browser = runInNewContext(clockSource + client + '\n({ refreshSharedBtcCall, applySharedBtcCall })', context);
   await browser.refreshSharedBtcCall();
   assert.deepEqual(positions.get('BTC'), exit);
   assert.equal(voice.length, 1);
@@ -72,14 +103,4 @@ test('late joins retain the locked entry and exit and ignore a stale response', 
   assert.equal(voice[0].restored, true);
   browser.applySharedBtcCall(entry);
   assert.deepEqual(positions.get('BTC'), exit);
-});
-
-test('invalid BTC proposals cannot create or overwrite a call', () => {
-  const now = 50000;
-  const call = { ticker, expiresAt: now + 180000, side: 'up', entry: 51 };
-  assert.ok(parseBtcCallProposal(call, now));
-  for (const invalid of [
-    { ticker: 'KXETH15M-26DEC010000-00' }, { expiresAt: now }, { expiresAt: now + 900001 },
-    { side: 'mixed' }, { entry: 81 }, { exitBid: 49 }
-  ]) assert.equal(parseBtcCallProposal({ ...call, ...invalid }, now), null);
 });
