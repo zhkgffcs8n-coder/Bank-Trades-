@@ -437,19 +437,12 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const val=(m,k)=>{if(!m)return null;const dollars=m[k+'_dollars'];if(dollars!==undefined&&dollars!==null){const n=Number(dollars);return Number.isFinite(n)?n:null}const n=Number(m[k]);return m[k]===undefined||m[k]===null||!Number.isFinite(n)?null:n/100};
 const fmt=n=>n==null?'—':(n*100).toFixed(1)+'¢';
 const expiryMs=m=>Date.parse(m?.expires_at||m?.expected_expiration_time||m?.expiration_time||m?.close_time||'');
-const holdRiskLines={
- aligned:'Momentum still supports the hold. No confirmed flip.',
- mixed:'Momentum is mixed. Flip risk is unclear.',
- watch:'Flip watch. Momentum is pushing the other way.',
- elevated:'Elevated flip risk. Momentum and the order book favor the other side.',
- confirmed:'Flip confirmed. Pro Scalper is still calling hold.',
- unknown:'Flip risk unavailable. Waiting for fresh momentum.',
- stale:'Live bid unavailable. Flip risk unavailable.'
-};
+const voiceTrackKey='banktrades:voice-tracks:v1';
+const voiceTracks=new Map(),voiceBooks=new Map();
 const holdJokes=['Diamond hands, indoor voice.','This candle is doing cardio.','Hands off the panic button. It needs a lunch break.'];
 const profitJokes=['The chart can keep the change.','That candle paid rent.','Put that one in the piggy bank.'];
 const sellJokes=['This candle has lost aux privileges.','That candle can find its own ride home.','The chart is on timeout.'];
-let lastHoldVoice,spokenUpdate,lastFlipWarning=0,holdCount=0,exitCount=0;
+let spokenUpdate,holdCount=0,exitCount=0,voiceTradingView;
 function stopVoiceUpdate(){
  if(!spokenUpdate)return;
  spokenUpdate=null;
@@ -457,8 +450,7 @@ function stopVoiceUpdate(){
 }
 function resetHoldVoice(){
  stopVoiceUpdate();
- lastHoldVoice=null;
- lastFlipWarning=0;
+ for(const track of voiceTracks.values())track.lastSpoken=null;
 }
 function speakScalper(message,isUpdate=false){
  const utterance=new SpeechSynthesisUtterance(message);
@@ -469,60 +461,171 @@ function speakScalper(message,isUpdate=false){
  }
  window.speechSynthesis.speak(utterance);
 }
-function scalpTargetLine(target,lead=' Cash-out target '){
- if(!Number.isFinite(target))return '';
- const spokenTarget=Math.ceil(target*10-1e-8)/10;
- return lead+spokenTarget.toFixed(1)+' percent bid, if reached.';
+function voiceEnabled(){
+ return voice&&!document.hidden&&'speechSynthesis' in window;
 }
-function scalpFlipLine(flip){
- if(!flip||!['up','down'].includes(flip.side)||!Number.isFinite(flip.ask))return '';
- return ' '+flip.side.toUpperCase()+' watch ask '+flip.ask.toFixed(1)+' percent. No new buy call.'
-  +scalpTargetLine(flip.target,' From that ask, cash-out target ');
+function voicePercent(value){return value.toFixed(1)+' percent'}
+function voicePrefix(asset){return 'Voice tracker. '+(asset==='BTC'?'Bitcoin':asset)+'. '}
+function voicePriceTarget(entry){
+ if(entry>=94)return null;
+ if(entry<=75)return 80;
+ return Math.max(90,Math.ceil(entry+5));
 }
-window.addEventListener('banktrades:scalper-voice-reset',resetHoldVoice);
-document.addEventListener('visibilitychange',()=>{if(document.hidden)resetHoldVoice()});
-window.addEventListener('banktrades:scalper-voice',({detail:d})=>{
- if(!voice||document.hidden||!('speechSynthesis' in window)||!d||!assets.includes(d.asset)||
-    !['up','down'].includes(d.side)||!Number.isFinite(d.entry))return;
- const coin=d.asset==='BTC'?'Bitcoin':d.asset;
- const prefix='Pro Scalper. '+coin+'. ';
- const entry=d.entry.toFixed(1)+' percent';
- const side=d.side.toUpperCase();
- if(d.stage==='entry'){
-  resetHoldVoice();
-  speakScalper(prefix+'Buy '+side+'. Entry '+entry+'.'+scalpTargetLine(d.target));
- }else if(d.stage==='exit'&&Number.isFinite(d.exitBid)){
-  resetHoldVoice();
-  const jokes=d.action==='TAKE PROFIT'?profitJokes:sellJokes;
-  const flip=d.confirmedFlip?' Flip confirmed.'+scalpFlipLine(d.flip):'';
-  speakScalper(prefix+d.action+'. '+side+' position. Exit bid '+d.exitBid.toFixed(1)+' percent.'+flip+' Entry '+entry+'. '+jokes[exitCount++%jokes.length]);
- }else if(d.stage==='hold'&&Object.hasOwn(holdRiskLines,d.risk)&&Number.isFinite(d.secondsLeft)&&d.secondsLeft>0){
-  const now=Date.now();
-  const sameRound=lastHoldVoice?.ticker===d.ticker;
-  const changed=!sameRound||lastHoldVoice.risk!==d.risk;
-  const warning=['watch','elevated','confirmed','stale'].includes(d.risk);
-  const escalation=d.risk==='confirmed'||d.risk==='elevated'&&lastHoldVoice?.risk==='watch';
-  const urgent=changed&&warning&&(!sameRound||d.risk==='stale'||escalation||now-lastFlipWarning>=10000);
-  if(sameRound&&!urgent&&now-lastHoldVoice.at<(changed?10000:30000))return;
-  const synth=window.speechSynthesis;
-  if(synth.pending||synth.speaking&&!(urgent&&spokenUpdate))return;
-  if(urgent)stopVoiceUpdate();
-  let message=prefix+'Hold '+side+'. '+holdRiskLines[d.risk];
-  if(d.risk!=='stale'&&Number.isFinite(d.bid)){
-   const move=d.bid-d.entry;
-   const change=Math.abs(move).toFixed(1);
-   message+=' Live bid '+d.bid.toFixed(1)+' percent. ';
-   const unit=Number(change)===1?' point ':' points ';
-   message+=Number(change)===0?'At entry.':change+unit+(move>0?'above':'below')+' entry.';
+function saveVoiceTracks(){
+ try{
+  const rows=[...voiceTracks.values()].map(({asset,ticker,side,entry,expiresAt,target,closed})=>({asset,ticker,side,entry,expiresAt,target,closed}));
+  sessionStorage.setItem(voiceTrackKey,JSON.stringify(rows));
+ }catch{}
+}
+function validVoiceEntry(d){
+ return assets.includes(d?.asset)&&typeof d.ticker==='string'&&d.ticker.startsWith('KX'+d.asset+'15M-')&&
+  ['up','down'].includes(d.side)&&Number.isFinite(d.entry)&&d.entry>0&&d.entry<100;
+}
+try{
+ const now=Date.now(),rows=JSON.parse(sessionStorage.getItem(voiceTrackKey)||'[]');
+ for(const row of rows.slice(0,8)){
+  if(validVoiceEntry(row)&&row.expiresAt>now&&row.expiresAt<=now+900000){
+   const baseTarget=voicePriceTarget(row.entry);
+   const target=baseTarget===80&&row.target===90?90:baseTarget;
+   voiceTracks.set(row.asset,{...row,target,samples:[],peak:0});
   }
-  if(d.risk!=='stale')message+=scalpTargetLine(d.target)+scalpFlipLine(d.flip);
-  message+=' '+d.secondsLeft+(d.secondsLeft===1?' second left.':' seconds left.');
-  if(d.risk==='aligned'&&++holdCount%2===1)message+=' '+holdJokes[Math.floor(holdCount/2)%holdJokes.length];
-  lastHoldVoice={ticker:d.ticker,risk:d.risk,at:now};
-  if(warning)lastFlipWarning=now;
-  speakScalper(message,true);
  }
+}catch{}
+window.addEventListener('banktrades:scalper-voice',({detail:d})=>{
+ if(d?.stage!=='entry'||!validVoiceEntry(d)||voiceTracks.get(d.asset)?.ticker===d.ticker)return;
+ const book=voiceBooks.get(d.asset);
+ const target=voicePriceTarget(d.entry);
+ voiceTracks.set(d.asset,{asset:d.asset,ticker:d.ticker,side:d.side,entry:d.entry,target,
+  expiresAt:book?.ticker===d.ticker?book.expiresAt:Date.now()+900000,samples:[],peak:0,lastQuoteAt:Date.now()});
+ saveVoiceTracks();
+ if(!voiceEnabled())return;
+ stopVoiceUpdate();
+ const plan=target===null?'':' Voice cash-out target '+target+' percent bid, if reached.';
+ speakScalper(voicePrefix(d.asset)+'Buy '+d.side.toUpperCase()+'. Called entry '+voicePercent(d.entry)+'.'+plan);
 });
+window.addEventListener('banktrades:shared-signals',({detail:rows})=>{
+ voiceTradingView=Array.isArray(rows)?rows.find(row=>row?.asset==='BTC')?.tradingView:null;
+});
+function voiceQuoteSide(m,side){
+ const bid=val(m,side+'_bid'),ask=val(m,side+'_ask');
+ if(!Number.isFinite(bid)||!Number.isFinite(ask)||bid<0||ask>1||ask<bid)return null;
+ return {bid:Number((bid*100).toFixed(2)),ask:Number((ask*100).toFixed(2))};
+}
+function voiceHold(track,message,band,now,urgent=false){
+ if(!voiceEnabled())return;
+ const last=track.lastSpoken;
+ const changed=last?.band!==band;
+ if(last&&!urgent&&now-last.at<(changed?8000:25000))return;
+ const synth=window.speechSynthesis;
+ if(synth.pending||synth.speaking&&!(urgent&&spokenUpdate))return;
+ if(urgent)stopVoiceUpdate();
+ track.lastSpoken={band,at:now};
+ speakScalper(message,true);
+}
+function voiceClose(track,action,bid,details=''){
+ track.closed=true;
+ saveVoiceTracks();
+ if(!voiceEnabled())return;
+ stopVoiceUpdate();
+ const jokes=action==='TAKE PROFIT'?profitJokes:sellJokes;
+ const price=Number.isFinite(bid)?' Exit bid '+voicePercent(bid)+'.':'';
+ const joke=Number.isFinite(bid)?' '+jokes[exitCount++%jokes.length]:'';
+ speakScalper(voicePrefix(track.asset)+action+'. '+track.side.toUpperCase()+'.'+price+details+joke);
+}
+function evaluateVoiceTrack(track,book,now){
+ const opposite=track.side==='up'?'down':'up';
+ const current=book[track.side],other=book[opposite],bid=current.bid;
+ const secondsLeft=Math.ceil((book.expiresAt-now)/1000);
+ track.expiresAt=book.expiresAt;
+ track.samples=track.samples.filter(sample=>book.at-sample.at<=8000);
+ const reference=track.samples.find(sample=>book.at-sample.at>=2500);
+ const move=reference?bid-reference.bid:null;
+ track.samples.push({at:book.at,bid});
+ track.peak=Math.max(track.peak,bid);
+
+ const tv=voiceTradingView;
+ const tvFresh=track.asset==='BTC'&&tv?.ticker===track.ticker&&tv.status==='FRESH'&&
+  Number.isFinite(tv.candleCloseAt)&&tv.candleCloseAt<=now&&now-tv.candleCloseAt<=20000&&['UP','DOWN'].includes(tv.direction);
+ const tvSide=tvFresh?tv.direction.toLowerCase():null;
+ const pressure=Math.max(-20,Math.min(20,(move??0)*3));
+ const tvSupport=tvSide===track.side?8:tvSide===opposite?-8:0;
+ // This score measures opposing price pressure. It has no probability calibration.
+ const score=Math.round(Math.max(1,Math.min(99,(other.bid+other.ask)/2-pressure-tvSupport)));
+ const band=score>=65?'high':score>=40?'watch':'low';
+ const flipCandidate=other.bid>=50&&(move<=-2||tvSide===opposite);
+ if(!flipCandidate)track.flipSince=null;
+ else if(track.flipSince==null||book.at-track.lastQuoteAt>5000)track.flipSince=book.at;
+ const flipConfirmed=track.flipSince!=null&&book.at-track.flipSince>=800;
+ const pullingBack=track.peak>=75&&track.peak-bid>=6;
+ if(!pullingBack)track.pullbackSince=null;
+ else if(track.pullbackSince==null||book.at-track.lastQuoteAt>5000)track.pullbackSince=book.at;
+ const pullbackConfirmed=track.pullbackSince!=null&&book.at-track.pullbackSince>=800;
+ track.lastQuoteAt=book.at;
+
+ const extend=track.target===80&&bid>=76&&secondsLeft>=45&&score<=25&&move>=3&&tvSide!==opposite;
+ if(extend){
+  track.target=90;
+  track.extensionPending=true;
+  saveVoiceTracks();
+ }
+ const profitExit=bid-track.entry>=5;
+ const canTakeProfit=track.target!==null&&bid>=track.target;
+ const riskLine=' Flip risk score '+score+' percent.';
+ const motionLine=move===null?' Momentum still forming.'
+  :Math.abs(move)<.5?' Held bid is steady.'
+  :' Held bid '+(move>0?'rising ':'falling ')+Math.abs(move).toFixed(1)+' points.';
+ const oppositeTarget=other.ask>=35&&other.ask<=80&&other.ask-other.bid<=3?voicePriceTarget(other.ask):null;
+ const oppositeLine=' '+opposite.toUpperCase()+' watch ask '+voicePercent(other.ask)+'. No new buy call.'
+  +(oppositeTarget===null?'':' If entered there, voice target '+oppositeTarget+' percent bid.');
+ if(flipConfirmed){
+  return voiceClose(track,profitExit?'TAKE PROFIT':'SELL FAST',bid,' Flip confirmed.'+riskLine+motionLine+oppositeLine);
+ }
+ if(canTakeProfit)return voiceClose(track,'TAKE PROFIT',bid,' Voice target reached.'+riskLine+motionLine);
+ if(pullbackConfirmed)return voiceClose(track,profitExit?'TAKE PROFIT':'SELL FAST',bid,
+  ' Bid pulled back '+(track.peak-bid).toFixed(1)+' points from the high.'+riskLine+motionLine);
+ if(secondsLeft<=20)return voiceClose(track,profitExit?'TAKE PROFIT':'SELL FAST',bid,' Round closes in '+secondsLeft+' seconds.'+riskLine);
+
+ const warning=band==='high'?' Elevated flip risk.':band==='watch'?' Flip watch.':'';
+ const target=track.target===null?'':(track.extensionPending?' Momentum supports raising the hold target to ':' Hold target ')+track.target+' percent bid, if reached.';
+ let message=voicePrefix(track.asset)+'HOLD '+track.side.toUpperCase()+'. Live bid '+voicePercent(bid)+'.'
+  +riskLine+warning+motionLine+target+' '+secondsLeft+' seconds left.';
+ if(tvSide)message+=' TradingView '+tvSide+'.';
+ if(band!=='low')message+=oppositeLine;
+ if(band==='low'&&holdCount%2===0)message+=' '+holdJokes[Math.floor(holdCount/2)%holdJokes.length];
+ const urgent=track.extensionPending||band==='high'&&track.lastSpoken?.band!=='high';
+ const previous=track.lastSpoken;
+ voiceHold(track,message,band,now,urgent);
+ if(track.lastSpoken!==previous){
+  track.extensionPending=false;
+  holdCount++;
+ }
+}
+window.addEventListener('banktrades:kalshi-quote',({detail:row})=>{
+ const m=row?.market,asset=row?.asset,now=Date.now();
+ const at=Date.parse(row?.quote_received_at),expiresAt=Date.parse(m?.close_time);
+ if(!row?.available||!assets.includes(asset)||typeof m?.ticker!=='string'||!m.ticker.startsWith('KX'+asset+'15M-')||
+    !Number.isFinite(at)||at>now+2000||now-at>5000||!(expiresAt>now&&expiresAt<=now+900000))return;
+ const up=voiceQuoteSide(m,'yes'),down=voiceQuoteSide(m,'no');
+ if(!up||!down)return;
+ const previous=voiceBooks.get(asset);
+ if(previous?.ticker===m.ticker&&previous.at>=at)return;
+ const book={ticker:m.ticker,at,expiresAt,up,down};
+ voiceBooks.set(asset,book);
+ const track=voiceTracks.get(asset);
+ if(track&&!track.closed&&track.ticker===book.ticker)evaluateVoiceTrack(track,book,now);
+});
+setInterval(()=>{
+ const now=Date.now();
+ for(const [asset,track] of voiceTracks){
+  if(track.expiresAt<=now){
+   if(!track.closed)voiceClose(track,'ROUND CLOSED',null,' No fresh bid available for an exit call.');
+   voiceTracks.delete(asset);
+  }else if(!track.closed&&now-(track.lastQuoteAt??now-6000)>5000){
+   voiceHold(track,voicePrefix(asset)+'Quote stale. Waiting for a live bid. Flip risk and momentum unavailable.','stale',now,track.lastSpoken?.band!=='stale');
+  }
+ }
+},1000);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)resetHoldVoice()});
 const direction=a=>a.replace('BUY YES','BUY UP').replace('BUY NO','BUY DOWN');
 async function api(url){const c=new AbortController(),t=setTimeout(()=>c.abort(),11500);try{const r=await fetch(url,{cache:'no-store',signal:c.signal});const d=await r.json();if(!r.ok)throw Error(d.error||'HTTP '+r.status);return d}finally{clearTimeout(t)}}
 function current(){return rows.find(x=>x.asset===selected)}
@@ -752,7 +855,7 @@ function toggleVoice(){
  try{localStorage.setItem('banktrades:voice-enabled',voice?'1':'0')}catch{}
  syncVoice();
  resetHoldVoice();
- if(voice)speakScalper('Pro Scalper voice alerts on.',true);
+ if(voice)speakScalper('Independent voice tracker on.',true);
  else window.speechSynthesis.cancel();
 }
 $('voice').onclick=toggleVoice;
