@@ -10,8 +10,16 @@ test('requires distinct fresh opposite evidence and Kalshi agreement',()=>{
  const p={ticker:'round',side:'up'},q={up:{ask:40,bid:39},down:{ask:61,bid:60}},now=100000;
  const e={ticker:'round',source:'tradingview',direction:'down',at:98000};
  const first=confirm(p,q,e,null,now);assert.equal(first.confirmed,false);
+ assert.equal(first.risk,'elevated');
+ assert.equal(confirm(p,q,{...e,direction:'up'},null,now).risk,'aligned');
+ assert.equal(confirm(p,q,{...e,at:1000},null,now).risk,'unknown');
  assert.equal(confirm(p,q,e,first.reading,now).confirmed,false);
- assert.equal(confirm(p,q,{...e,at:99000},first.reading,now).confirmed,true);
+ const second=confirm(p,q,{...e,at:99000},first.reading,now);
+ assert.equal(second.confirmed,true);
+ assert.equal(second.risk,'confirmed');
+ const duplicate=confirm(p,q,{...e,at:99000},second.reading,now);
+ assert.equal(duplicate.confirmed,false);
+ assert.equal(duplicate.risk,'confirmed');
  for(const invalid of [{...e,at:1},{...e,ticker:'other'},{...e,direction:'up'}])assert.equal(confirm(p,q,invalid,first.reading,now).confirmed,false);
  assert.equal(confirm(p,{up:{ask:70},down:{ask:31,bid:30}},{...e,at:99000},first.reading,now).confirmed,false);
 });
