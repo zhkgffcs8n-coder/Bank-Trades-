@@ -35,6 +35,9 @@ function harness(){
    send('kalshi-quote',{asset:'BTC',available:true,quote_received_at:new Date(now-age).toISOString(),
     market:{ticker:round,close_time:new Date(closesAt).toISOString(),yes_bid:bid,yes_ask:bid+spread,no_bid:100-spread-bid,no_ask:100-bid}});
   },
+  candles(green,red,age=0){
+   send('btc-voice-candles',{closedAt:now-age,green,red});
+  },
   flip(){
    send('shared-signals',[{asset:'BTC',tradingView:{ticker,status:'FRESH',direction:'DOWN',candleCloseAt:now}}]);
   }
@@ -49,7 +52,7 @@ test('ignores the Pro Scalper exit and cashes out by voice only when its own tar
  h.quote(69);
  h.scalperExit();
  assert.equal(h.messages.length,2);
- assert.match(h.messages[1],/HOLD UP.*Flip risk score \d+ percent.*Live bid 69.0 percent.*Hold target 80 percent/);
+ assert.match(h.messages[1],/HOLD UP.*Flip risk score \d+ percent.*Live UP bid 69.0 percent.*Hold target 80 percent/);
  h.advance(1000);
  h.quote(80);
  assert.match(h.messages[2],/Voice tracker.*TAKE PROFIT.*Exit bid 80.0 percent.*Voice target reached/);
@@ -156,4 +159,54 @@ test('a sharp drop on an unusually wide book gives a risk warning without a prot
  h.quote(50,{spread:10});
  assert.match(h.messages.at(-1),/HIGH FLIP RISK.*Flip risk score 65 percent/);
  assert.doesNotMatch(h.messages.at(-1),/SELL FAST|TAKE PROFIT/);
+});
+
+test('recaps a hold every twelve seconds and explains supporting and opposing closed candles',()=>{
+ const h=harness();
+ h.entry();
+ h.finish();
+ h.candles(3,0);
+ h.quote(67);
+ assert.match(h.messages.at(-1),/live bid still supports holding.*3 of the last 3 closed one-minute Bitcoin candles were green. That supports UP/);
+ const count=h.messages.length;
+ h.finish();
+ h.candles(0,3);
+ h.advance(11999);
+ h.quote(67);
+ assert.equal(h.messages.length,count);
+ h.advance(1);
+ h.quote(67);
+ assert.match(h.messages.at(-1),/Hold with caution.*3 of the last 3 closed one-minute Bitcoin candles were red. That works against UP/);
+});
+
+test('keeps giving market updates after a voice exit until the round closes',()=>{
+ const h=harness();
+ h.entry();
+ h.finish();
+ h.quote(80);
+ assert.match(h.messages.at(-1),/TAKE PROFIT/);
+ const count=h.messages.length;
+ h.finish();
+ h.advance(11000);
+ h.quote(74);
+ assert.equal(h.messages.length,count);
+ h.advance(1000);
+ h.candles(1,2);
+ h.quote(68);
+ assert.match(h.messages.at(-1),/After the exit alert.*Live UP bid 68.0 percent.*2 of the last 3 closed one-minute Bitcoin candles were red/);
+ assert.doesNotMatch(h.messages.at(-1),/HOLD|TAKE PROFIT|SELL FAST/);
+ h.finish();
+ h.advance(108000);
+ h.tick();
+ assert.equal(h.messages.length,count+1);
+});
+
+test('stale candle data is reported as unavailable',()=>{
+ const h=harness();
+ h.entry();
+ h.finish();
+ h.candles(3,0,91000);
+ h.quote(66);
+ assert.match(h.messages.at(-1),/Fresh Bitcoin candle evidence unavailable/);
+ assert.doesNotMatch(h.messages.at(-1),/candles were green/);
 });
