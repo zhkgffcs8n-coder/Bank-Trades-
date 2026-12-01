@@ -13,7 +13,8 @@ function harness(){
  const speech={
   speaking:false,pending:false,
   speak(utterance){this.speaking=true;messages.push(utterance.text)},
-  cancel(){this.speaking=false}
+  cancels:0,
+  cancel(){this.speaking=false;this.cancels++}
  };
  const document={hidden:false,addEventListener:(event,handler)=>listeners.set(event,handler)};
  runInNewContext("let voice=true; const assets=['BTC']; const val=(m,k)=>m[k]/100;\n"+code,{
@@ -30,9 +31,9 @@ function harness(){
   tick(){timers.forEach(callback=>callback())},
   entry(entry=51){send('scalper-voice',{stage:'entry',asset:'BTC',ticker,side:'up',entry})},
   scalperExit(){send('scalper-voice',{stage:'exit',asset:'BTC',ticker,side:'up',entry:51,action:'TAKE PROFIT',exitBid:69})},
-  quote(bid,{round=ticker,age=0}={}){
+  quote(bid,{round=ticker,age=0,spread=2}={}){
    send('kalshi-quote',{asset:'BTC',available:true,quote_received_at:new Date(now-age).toISOString(),
-    market:{ticker:round,close_time:new Date(closesAt).toISOString(),yes_bid:bid,yes_ask:bid+2,no_bid:98-bid,no_ask:100-bid}});
+    market:{ticker:round,close_time:new Date(closesAt).toISOString(),yes_bid:bid,yes_ask:bid+spread,no_bid:100-spread-bid,no_ask:100-bid}});
   },
   flip(){
    send('shared-signals',[{asset:'BTC',tradingView:{ticker,status:'FRESH',direction:'DOWN',candleCloseAt:now}}]);
@@ -48,7 +49,7 @@ test('ignores the Pro Scalper exit and cashes out by voice only when its own tar
  h.quote(69);
  h.scalperExit();
  assert.equal(h.messages.length,2);
- assert.match(h.messages[1],/HOLD UP.*Live bid 69.0 percent.*Flip risk score \d+ percent.*Hold target 80 percent/);
+ assert.match(h.messages[1],/HOLD UP.*Flip risk score \d+ percent.*Live bid 69.0 percent.*Hold target 80 percent/);
  h.advance(1000);
  h.quote(80);
  assert.match(h.messages[2],/Voice tracker.*TAKE PROFIT.*Exit bid 80.0 percent.*Voice target reached/);
@@ -78,18 +79,19 @@ test('a confirmed flip needs two fresh quotes and overrides the hold target',()=
  const h=harness();
  h.entry();
  h.finish();
- h.quote(60);
+ h.quote(52);
  h.advance(3000);
  h.flip();
- h.quote(45);
- assert.match(h.messages.at(-1),/HOLD UP.*Elevated flip risk.*falling 15.0 points/);
+ h.quote(48);
+ assert.match(h.messages.at(-1),/HIGH FLIP RISK.*Flip risk score 71 percent.*falling 4.0 points/);
+ assert.doesNotMatch(h.messages.at(-1),/HOLD|SELL FAST/);
  const count=h.messages.length;
- h.quote(43);
- h.quote(43,{round:'KXBTC15M-other'});
+ h.quote(47);
+ h.quote(47,{round:'KXBTC15M-other'});
  assert.equal(h.messages.length,count);
  h.advance(1000);
- h.quote(43);
- assert.match(h.messages.at(-1),/SELL FAST.*Exit bid 43.0 percent.*Flip confirmed.*Flip risk score \d+ percent.*DOWN watch ask 57.0 percent.*lost aux privileges/);
+ h.quote(47);
+ assert.match(h.messages.at(-1),/SELL FAST.*Exit bid 47.0 percent.*Flip confirmed.*Flip risk score \d+ percent.*DOWN watch ask 53.0 percent.*lost aux privileges/);
 });
 
 test('stale quotes are excluded and the voice tracker does not announce an expired bid',()=>{
@@ -122,4 +124,36 @@ test('protects a strong move after a sustained pullback without using the Scalpe
  h.advance(1000);
  h.quote(78);
  assert.match(h.messages.at(-1),/TAKE PROFIT.*Exit bid 78.0 percent.*pulled back 8.0 points/);
+});
+
+test('calls a protective exit before the flip is confirmed and before the bid hits 2 percent',()=>{
+ const h=harness();
+ h.entry();
+ h.quote(64);
+ h.advance(1000);
+ h.quote(54);
+ assert.equal(h.speech.cancels,1);
+ assert.match(h.messages.at(-1),/SELL FAST.*Exit bid 54.0 percent.*High flip risk.*Flip risk score 65 percent.*falling 10.0 points/);
+ const count=h.messages.length;
+ h.advance(1000);
+ h.quote(2);
+ assert.equal(h.messages.length,count);
+});
+
+test('gives an urgent exit at the observable bid after a gap straight to 2 percent',()=>{
+ const h=harness();
+ h.entry();
+ h.quote(2);
+ assert.match(h.messages.at(-1),/SELL FAST.*Exit bid 2.0 percent.*High flip risk.*Flip risk score 97 percent/);
+});
+
+test('a sharp drop on an unusually wide book gives a risk warning without a protective exit',()=>{
+ const h=harness();
+ h.entry();
+ h.finish();
+ h.quote(64);
+ h.advance(1000);
+ h.quote(50,{spread:10});
+ assert.match(h.messages.at(-1),/HIGH FLIP RISK.*Flip risk score 65 percent/);
+ assert.doesNotMatch(h.messages.at(-1),/SELL FAST|TAKE PROFIT/);
 });
