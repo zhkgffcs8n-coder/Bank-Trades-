@@ -818,6 +818,7 @@ function paintCoin(){
 }
 function selectCoin(coin){
   if(coin===selectedCoin)return;
+  window.dispatchEvent(new CustomEvent('banktrades:scalper-voice-reset'));
   selectedCoin=coin;
   localStorage.setItem('btProCoin',coin);
   selectionVersion++;
@@ -957,14 +958,35 @@ function visibleScalpExit(position){
 function scalpEntryAction(position){
   return 'BUY '+position.side.toUpperCase()+' '+position.entry.toFixed(1)+'% ASK';
 }
+// Find the first BTC bid that meets the price-based exit rule and its fee check.
+function btcScalpVoiceTarget(entry){
+  if(!Number.isFinite(entry)||entry<=0||entry>=100)return null;
+  const first=Math.min(8000,Math.ceil(Math.round(entry*100)*6/5));
+  for(let ticks=first;ticks<=10000;ticks++){
+    const bid=ticks/100;
+    const net=(bid-entry)/100-estimatedCost(entry/100)-estimatedCost(bid/100);
+    if(net>0.000001)return bid;
+  }
+  return null;
+}
 function scalpQuoteStatus(position,snapshot,now=Date.now()){
   const fresh=snapshot?.ticker===position.ticker&&snapshot.at<=now+2000&&now-snapshot.at<=(snapshot.isOrderBook?btcScalpBookMaxAge:5000)&&now<snapshot.expiresAt;
   const bid=snapshot?.ticker===position.ticker?snapshot[position.side]:null;
   return {bid:Number.isFinite(bid)?bid:null,fresh:fresh&&Number.isFinite(bid)&&(!position.ticker.startsWith('KXBTC15M-')||snapshot.isOrderBook)};
 }
-function showScalp(message,exitSide,ticker){
+function scalpVoiceFlip(position,quote){
+  if(!scalpQuoteStatus(position,scalpQuotes.get(selectedCoin)).fresh||
+     !Number.isFinite(quote?.ask)||quote.ask<=0||quote.ask>=100)return null;
+  const side=position.side==='up'?'down':'up';
+  const spread=quote.ask-quote.bid;
+  const target=selectedCoin==='BTC'&&quote.ask>=35&&quote.ask<=80&&spread>=0&&spread<=3
+    ?btcScalpVoiceTarget(quote.ask):null;
+  return {side,ask:quote.ask,target};
+}
+function showScalp(message,exitSide,ticker,flipRisk,oppositeQuote){
   let position=positions.get(selectedCoin);
   if(position?.expiresAt<=Date.now()){
+    window.dispatchEvent(new CustomEvent('banktrades:scalper-voice-reset'));
     positions.delete(selectedCoin);
     position=null;
     paintScalpPrices(null);
@@ -1005,20 +1027,34 @@ function showScalp(message,exitSide,ticker){
     }
   }
   if(scalpDetail.textContent!==detail)scalpDetail.textContent=detail;
+  if(action.startsWith('HOLD ')&&position&&!position.exit&&position.ticker===ticker){
+    const bid=quoteStatus.fresh?quoteStatus.bid:null;
+    const risk=quoteStatus.fresh?flipRisk:'stale';
+    if(risk){
+      window.dispatchEvent(new CustomEvent('banktrades:scalper-voice',{
+        detail:{stage:'hold',asset:selectedCoin,ticker,side:position.side,entry:position.entry,bid,risk,
+          target:quoteStatus.fresh&&selectedCoin==='BTC'?btcScalpVoiceTarget(position.entry):null,
+          flip:['watch','elevated','confirmed'].includes(risk)?scalpVoiceFlip(position,oppositeQuote):null,
+          secondsLeft:Math.ceil((position.expiresAt-Date.now())/1000)}
+      }));
+    }
+  }
 }
 const reversalReadings=new Map();
 const latestScalpEvidence=new Map();
 function confirmedScalpReversal(position,quotes,evidence,previous,now=Date.now()){
-  if(!evidence)return {confirmed:false,reading:previous};
+  if(!evidence)return {confirmed:false,reading:previous,risk:'unknown'};
   const opposite=position.side==='up'?'down':'up';
   const maximumAge=evidence.source==='tradingview'?20000:180000;
   const fresh=evidence.ticker===position.ticker&&Number.isFinite(evidence.at)&&evidence.at<=now&&now-evidence.at<=maximumAge;
   const aligned=quotes[opposite]?.bid>=50&&quotes[opposite]?.ask>quotes[position.side]?.ask;
-  if(!fresh||evidence.direction!==opposite||!aligned)return {confirmed:false,reading:null};
+  const risk=!fresh?'unknown':evidence.direction===opposite?(aligned?'elevated':'watch')
+    :evidence.direction===position.side?'aligned':'mixed';
+  if(!fresh||evidence.direction!==opposite||!aligned)return {confirmed:false,reading:null,risk};
   const same=previous?.ticker===position.ticker&&previous.source===evidence.source;
-  if(same&&evidence.at<=previous.at)return {confirmed:false,reading:previous};
+  if(same&&evidence.at<=previous.at)return {confirmed:false,reading:previous,risk:previous.count>=2?'confirmed':risk};
   const count=same&&evidence.at-previous.at>=1000&&evidence.at-previous.at<=maximumAge?previous.count+1:1;
-  return {confirmed:count>=2,reading:{ticker:position.ticker,source:evidence.source,at:evidence.at,count}};
+  return {confirmed:count>=2,reading:{ticker:position.ticker,source:evidence.source,at:evidence.at,count},risk:count>=2?'confirmed':risk};
 }
 function scalpExitEvidence(coin,ticker){
  const feed=coin==='BTC'?sharedV8.find(row=>row.asset==='BTC')?.tradingView:null;
@@ -1063,15 +1099,18 @@ function scalp(market,left,side,strong,quotes,feed,evidence){
     scalpEntryVisibleUntil.set(tracked,Date.now()+1000);
     if(selectedCoin==='BTC')waitForBtcEntryPaint(tracked);
   }
-  const announce=(stage,action)=>window.dispatchEvent(new CustomEvent('banktrades:scalper-voice',{
-    detail:{stage,action,asset:selectedCoin,ticker,side:tracked.side,entry:tracked.entry,exitBid:tracked.exitBid}
+  const announce=(stage,action,details)=>window.dispatchEvent(new CustomEvent('banktrades:scalper-voice',{
+    detail:{stage,action,asset:selectedCoin,ticker,side:tracked.side,entry:tracked.entry,exitBid:tracked.exitBid,...details}
   }));
   const quote=quotes[tracked.side];
   const move=quote.bid-tracked.entry;
   const showingEntry=showingScalpEntry(tracked);
+  const oppositeQuote=quotes[tracked.side==='up'?'down':'up'];
+  let flipRisk;
   if(!tracked.exit&&!showingEntry){
     const reversal=confirmedScalpReversal(tracked,quotes,evidence,reversalReadings.get(selectedCoin));
     reversalReadings.set(selectedCoin,reversal.reading);
+    flipRisk=reversal.risk;
     if(selectedCoin==='BTC'){
       const net=move/100-estimatedCost(tracked.entry/100)-estimatedCost(quote.bid/100);
       if(net>0.000001&&(quote.bid>=80||Math.round(quote.bid*100)*5>=Math.round(tracked.entry*100)*6||reversal.confirmed))tracked.exit='TAKE PROFIT';
@@ -1087,11 +1126,15 @@ function scalp(market,left,side,strong,quotes,feed,evidence){
   const exit=visibleScalpExit(tracked);
   const action=exit||(showingEntry||showingScalpBuyAlert(tracked)?scalpEntryAction(tracked):'HOLD '+tracked.side.toUpperCase());
   const signalBid=exit?' · Bid at exit signal '+tracked.exitBid.toFixed(1)+'%':'';
-  showScalp(action+' · '+ticker+' · '+Math.ceil(left)+'s left · Entry reference '+tracked.entry.toFixed(1)+'% · Current '+tracked.side.toUpperCase()+' bid '+quote.bid.toFixed(1)+'% · Current move '+(move>=0?'+':'')+liveMove+' pts'+signalBid,exit?tracked.side:null,ticker);
+  showScalp(action+' · '+ticker+' · '+Math.ceil(left)+'s left · Entry reference '+tracked.entry.toFixed(1)+'% · Current '+tracked.side.toUpperCase()+' bid '+quote.bid.toFixed(1)+'% · Current move '+(move>=0?'+':'')+liveMove+' pts'+signalBid,exit?tracked.side:null,ticker,flipRisk,oppositeQuote);
   paintScalpPrices(tracked,exit);
-  if(newExit)announce('exit',tracked.exit.replace(' · ',' because '));
-  else if(entered){
-    announce('entry','BUY');
+  if(newExit){
+    const confirmedFlip=flipRisk==='confirmed';
+    const flip=confirmedFlip?scalpVoiceFlip(tracked,oppositeQuote):null;
+    announce('exit',tracked.exit.replace(' · ',' because '),{confirmedFlip,flip});
+  }else if(entered){
+    const target=selectedCoin==='BTC'?btcScalpVoiceTarget(tracked.entry):null;
+    announce('entry','BUY',{target});
     const coin=selectedCoin;
     setTimeout(()=>{
       if(selectedCoin===coin&&positions.get(coin)===tracked)refreshScalpExit();

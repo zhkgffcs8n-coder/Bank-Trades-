@@ -437,6 +437,50 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const val=(m,k)=>{if(!m)return null;const dollars=m[k+'_dollars'];if(dollars!==undefined&&dollars!==null){const n=Number(dollars);return Number.isFinite(n)?n:null}const n=Number(m[k]);return m[k]===undefined||m[k]===null||!Number.isFinite(n)?null:n/100};
 const fmt=n=>n==null?'—':(n*100).toFixed(1)+'¢';
 const expiryMs=m=>Date.parse(m?.expires_at||m?.expected_expiration_time||m?.expiration_time||m?.close_time||'');
+const holdRiskLines={
+ aligned:'Momentum still supports the hold. No confirmed flip.',
+ mixed:'Momentum is mixed. Flip risk is unclear.',
+ watch:'Flip watch. Momentum is pushing the other way.',
+ elevated:'Elevated flip risk. Momentum and the order book favor the other side.',
+ confirmed:'Flip confirmed. Pro Scalper is still calling hold.',
+ unknown:'Flip risk unavailable. Waiting for fresh momentum.',
+ stale:'Live bid unavailable. Flip risk unavailable.'
+};
+const holdJokes=['Diamond hands, indoor voice.','This candle is doing cardio.','Hands off the panic button. It needs a lunch break.'];
+const profitJokes=['The chart can keep the change.','That candle paid rent.','Put that one in the piggy bank.'];
+const sellJokes=['This candle has lost aux privileges.','That candle can find its own ride home.','The chart is on timeout.'];
+let lastHoldVoice,spokenUpdate,lastFlipWarning=0,holdCount=0,exitCount=0;
+function stopVoiceUpdate(){
+ if(!spokenUpdate)return;
+ spokenUpdate=null;
+ window.speechSynthesis.cancel();
+}
+function resetHoldVoice(){
+ stopVoiceUpdate();
+ lastHoldVoice=null;
+ lastFlipWarning=0;
+}
+function speakScalper(message,isUpdate=false){
+ const utterance=new SpeechSynthesisUtterance(message);
+ utterance.rate=1.08;
+ if(isUpdate){
+  spokenUpdate=utterance;
+  utterance.onend=utterance.onerror=()=>{if(spokenUpdate===utterance)spokenUpdate=null};
+ }
+ window.speechSynthesis.speak(utterance);
+}
+function scalpTargetLine(target,lead=' Cash-out target '){
+ if(!Number.isFinite(target))return '';
+ const spokenTarget=Math.ceil(target*10-1e-8)/10;
+ return lead+spokenTarget.toFixed(1)+' percent bid, if reached.';
+}
+function scalpFlipLine(flip){
+ if(!flip||!['up','down'].includes(flip.side)||!Number.isFinite(flip.ask))return '';
+ return ' '+flip.side.toUpperCase()+' watch ask '+flip.ask.toFixed(1)+' percent. No new buy call.'
+  +scalpTargetLine(flip.target,' From that ask, cash-out target ');
+}
+window.addEventListener('banktrades:scalper-voice-reset',resetHoldVoice);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)resetHoldVoice()});
 window.addEventListener('banktrades:scalper-voice',({detail:d})=>{
  if(!voice||document.hidden||!('speechSynthesis' in window)||!d||!assets.includes(d.asset)||
     !['up','down'].includes(d.side)||!Number.isFinite(d.entry))return;
@@ -444,13 +488,40 @@ window.addEventListener('banktrades:scalper-voice',({detail:d})=>{
  const prefix='Pro Scalper. '+coin+'. ';
  const entry=d.entry.toFixed(1)+' percent';
  const side=d.side.toUpperCase();
- let message;
- if(d.stage==='entry')message=prefix+'Buy '+side+'. Entry '+entry+'.';
- if(d.stage==='exit'&&Number.isFinite(d.exitBid))message=prefix+d.action+'. '+side+' position. Entry '+entry+'. Exit bid '+d.exitBid.toFixed(1)+' percent.';
- if(!message)return;
- const utterance=new SpeechSynthesisUtterance(message);
- utterance.rate=1.08;
- window.speechSynthesis.speak(utterance);
+ if(d.stage==='entry'){
+  resetHoldVoice();
+  speakScalper(prefix+'Buy '+side+'. Entry '+entry+'.'+scalpTargetLine(d.target));
+ }else if(d.stage==='exit'&&Number.isFinite(d.exitBid)){
+  resetHoldVoice();
+  const jokes=d.action==='TAKE PROFIT'?profitJokes:sellJokes;
+  const flip=d.confirmedFlip?' Flip confirmed.'+scalpFlipLine(d.flip):'';
+  speakScalper(prefix+d.action+'. '+side+' position. Exit bid '+d.exitBid.toFixed(1)+' percent.'+flip+' Entry '+entry+'. '+jokes[exitCount++%jokes.length]);
+ }else if(d.stage==='hold'&&Object.hasOwn(holdRiskLines,d.risk)&&Number.isFinite(d.secondsLeft)&&d.secondsLeft>0){
+  const now=Date.now();
+  const sameRound=lastHoldVoice?.ticker===d.ticker;
+  const changed=!sameRound||lastHoldVoice.risk!==d.risk;
+  const warning=['watch','elevated','confirmed','stale'].includes(d.risk);
+  const escalation=d.risk==='confirmed'||d.risk==='elevated'&&lastHoldVoice?.risk==='watch';
+  const urgent=changed&&warning&&(!sameRound||d.risk==='stale'||escalation||now-lastFlipWarning>=10000);
+  if(sameRound&&!urgent&&now-lastHoldVoice.at<(changed?10000:30000))return;
+  const synth=window.speechSynthesis;
+  if(synth.pending||synth.speaking&&!(urgent&&spokenUpdate))return;
+  if(urgent)stopVoiceUpdate();
+  let message=prefix+'Hold '+side+'. '+holdRiskLines[d.risk];
+  if(d.risk!=='stale'&&Number.isFinite(d.bid)){
+   const move=d.bid-d.entry;
+   const change=Math.abs(move).toFixed(1);
+   message+=' Live bid '+d.bid.toFixed(1)+' percent. ';
+   const unit=Number(change)===1?' point ':' points ';
+   message+=Number(change)===0?'At entry.':change+unit+(move>0?'above':'below')+' entry.';
+  }
+  if(d.risk!=='stale')message+=scalpTargetLine(d.target)+scalpFlipLine(d.flip);
+  message+=' '+d.secondsLeft+(d.secondsLeft===1?' second left.':' seconds left.');
+  if(d.risk==='aligned'&&++holdCount%2===1)message+=' '+holdJokes[Math.floor(holdCount/2)%holdJokes.length];
+  lastHoldVoice={ticker:d.ticker,risk:d.risk,at:now};
+  if(warning)lastFlipWarning=now;
+  speakScalper(message,true);
+ }
 });
 const direction=a=>a.replace('BUY YES','BUY UP').replace('BUY NO','BUY DOWN');
 async function api(url){const c=new AbortController(),t=setTimeout(()=>c.abort(),11500);try{const r=await fetch(url,{cache:'no-store',signal:c.signal});const d=await r.json();if(!r.ok)throw Error(d.error||'HTTP '+r.status);return d}finally{clearTimeout(t)}}
@@ -680,7 +751,9 @@ function toggleVoice(){
  voice=!voice;
  try{localStorage.setItem('banktrades:voice-enabled',voice?'1':'0')}catch{}
  syncVoice();
- if(!voice)window.speechSynthesis.cancel();
+ resetHoldVoice();
+ if(voice)speakScalper('Pro Scalper voice alerts on.',true);
+ else window.speechSynthesis.cancel();
 }
 $('voice').onclick=toggleVoice;
 $('premiumVoice').onclick=toggleVoice;
@@ -830,7 +903,7 @@ const desk=document.getElementById('signalDesk'),grid=document.getElementById('l
 if(desk&&grid){desk.classList.add('terminal-analysis');grid.append(desk)}
 document.querySelectorAll('[data-open-tab]').forEach(link=>link.addEventListener('click',()=>{const button=document.querySelector('[data-protab="'+link.dataset.openTab+'"]');if(button)button.click()}));
 })();
-</script><script defer src="/kaibot.js?v=paper-modes-5"></script><script defer src="/kaibot-command.js?v=live-state-6"></script><script defer src="/paper-monitor.js?v=1"></script><script defer src="/arcade-crew.js?v=1"></script><script defer src="/premium.js?v=nov23-live-bids"></script><script defer src="/terminal-enhancements.js?v=1"></script><script defer src="/spot-timeframes.js?v=1"></script><script defer src="/btc-spot-chart.js?v=radar-context-1"></script><script defer src="/btc-lock-radar.js?v=scalper-original-display"></script><script defer src="/command-layout.js?v=radar-context-3"></script><script defer src="/btc-market-intel.js?v=1"></script><script defer src="/dashboard-session.js"></script><script defer src="/learning-lab.js"></script><script defer src="/upgrade-status.js?v=kai-reconcile-fix"></script><script defer src="/coinbase-direct.js?v=market-desk-4"></script><script>
+</script><script defer src="/kaibot.js?v=paper-modes-5"></script><script defer src="/kaibot-command.js?v=live-state-6"></script><script defer src="/paper-monitor.js?v=1"></script><script defer src="/arcade-crew.js?v=1"></script><script defer src="/premium.js?v=nov23-live-bids"></script><script defer src="/terminal-enhancements.js?v=1"></script><script defer src="/spot-timeframes.js?v=1"></script><script defer src="/btc-spot-chart.js?v=radar-context-1"></script><script defer src="/btc-lock-radar.js?v=scalper-voice-levels"></script><script defer src="/command-layout.js?v=radar-context-3"></script><script defer src="/btc-market-intel.js?v=1"></script><script defer src="/dashboard-session.js"></script><script defer src="/learning-lab.js"></script><script defer src="/upgrade-status.js?v=kai-reconcile-fix"></script><script defer src="/coinbase-direct.js?v=market-desk-4"></script><script>
 (()=>{'use strict';
 const tbody=document.getElementById('premiumRows'),strip=document.getElementById('premiumStrip'),badge=document.getElementById('premiumHealth');if(!tbody||!strip||!badge)return;
 const feedKey='banktrades:verified-alert-feed-v1';
