@@ -4,73 +4,122 @@ import {runInNewContext} from 'node:vm';
 import test from 'node:test';
 
 const dashboard=readFileSync(new URL('../private/dashboard.html',import.meta.url),'utf8');
-const code=dashboard.slice(dashboard.indexOf('const holdRiskLines='),dashboard.indexOf('const direction='));
+const code=dashboard.slice(dashboard.indexOf('const voiceTrackKey='),dashboard.indexOf('const direction='));
+const ticker='KXBTC15M-round';
 function harness(){
- const listeners=new Map(),messages=[];
+ const listeners=new Map(),messages=[],timers=[],saved=new Map();
  let now=100000;
+ const closesAt=now+120000;
  const speech={
   speaking:false,pending:false,
-  speak(utterance){this.speaking=true;messages.push(utterance)},
+  speak(utterance){this.speaking=true;messages.push(utterance.text)},
   cancel(){this.speaking=false}
  };
  const document={hidden:false,addEventListener:(event,handler)=>listeners.set(event,handler)};
- runInNewContext("let voice=true; const assets=['BTC'];\n"+code,{
+ runInNewContext("let voice=true; const assets=['BTC']; const val=(m,k)=>m[k]/100;\n"+code,{
   document,window:{speechSynthesis:speech,addEventListener:(event,handler)=>listeners.set(event,handler)},
   Date:class extends Date {static now(){return now;}},
-  SpeechSynthesisUtterance:class {constructor(text){this.text=text}}
+  SpeechSynthesisUtterance:class {constructor(text){this.text=text}},
+  sessionStorage:{getItem:key=>saved.get(key),setItem:(key,value)=>saved.set(key,value)},
+  setInterval:callback=>timers.push(callback)
  });
+ const send=(event,detail)=>listeners.get('banktrades:'+event)({detail});
  return {messages,speech,document,listeners,
   advance(ms){now+=ms},
-  finish(){speech.speaking=false;messages.at(-1)?.onend?.()},
-  send(fields){listeners.get('banktrades:scalper-voice')({detail:{
-   stage:'hold',asset:'BTC',side:'down',ticker:'round',entry:51,bid:56,secondsLeft:120,risk:'aligned',...fields
-  }})}
+  finish(){speech.speaking=false},
+  tick(){timers.forEach(callback=>callback())},
+  entry(entry=51){send('scalper-voice',{stage:'entry',asset:'BTC',ticker,side:'up',entry})},
+  scalperExit(){send('scalper-voice',{stage:'exit',asset:'BTC',ticker,side:'up',entry:51,action:'TAKE PROFIT',exitBid:69})},
+  quote(bid,{round=ticker,age=0}={}){
+   send('kalshi-quote',{asset:'BTC',available:true,quote_received_at:new Date(now-age).toISOString(),
+    market:{ticker:round,close_time:new Date(closesAt).toISOString(),yes_bid:bid,yes_ask:bid+2,no_bid:98-bid,no_ask:100-bid}});
+  },
+  flip(){
+   send('shared-signals',[{asset:'BTC',tradingView:{ticker,status:'FRESH',direction:'DOWN',candleCloseAt:now}}]);
+  }
  };
 }
 
-test('steady holds speak the live bid and countdown at 30-second intervals',()=>{
+test('ignores the Pro Scalper exit and cashes out by voice only when its own target is reached',()=>{
  const h=harness();
- h.send();
- assert.match(h.messages[0].text,/Hold DOWN.*supports the hold.*Live bid 56.0 percent. 5.0 points above entry. 120 seconds left. Diamond hands/);
+ h.entry();
+ assert.match(h.messages[0],/Buy UP.*target 80 percent bid/);
  h.finish();
- h.advance(29999);
- h.send({bid:50});
- assert.equal(h.messages.length,1);
- h.advance(1);
- h.send({bid:50,secondsLeft:90});
- assert.match(h.messages[1].text,/1.0 point below entry. 90 seconds left/);
-});
-
-test('a flip warning and official exit can interrupt a spoken hold',()=>{
- const h=harness();
- h.send();
- h.send({risk:'elevated'});
- assert.match(h.messages[1].text,/Elevated flip risk/);
- h.send({stage:'exit',action:'SELL FAST',exitBid:44});
- assert.match(h.messages[2].text,/SELL FAST.*Exit bid 44.0 percent.*lost aux privileges/);
+ h.quote(69);
+ h.scalperExit();
+ assert.equal(h.messages.length,2);
+ assert.match(h.messages[1],/HOLD UP.*Live bid 69.0 percent.*Flip risk score \d+ percent.*Hold target 80 percent/);
+ h.advance(1000);
+ h.quote(80);
+ assert.match(h.messages[2],/Voice tracker.*TAKE PROFIT.*Exit bid 80.0 percent.*Voice target reached/);
+ h.advance(1000);
+ h.quote(91);
  assert.equal(h.messages.length,3);
 });
 
-test('unavailable and expired quotes cannot speak a live price',()=>{
+test('independent voice extends the target to 90 when strong momentum supports it',()=>{
  const h=harness();
- h.send({secondsLeft:0});
- h.send({risk:'stale'});
- assert.equal(h.messages.length,1);
- assert.match(h.messages[0].text,/Live bid unavailable. Flip risk unavailable/);
- assert.doesNotMatch(h.messages[0].text,/56.0 percent/);
- h.document.hidden=true;
- h.listeners.get('visibilitychange')();
- assert.equal(h.speech.speaking,false);
- h.send();
- assert.equal(h.messages.length,1);
+ h.entry();
+ h.finish();
+ h.quote(72);
+ h.advance(3000);
+ h.quote(79);
+ assert.match(h.messages.at(-1),/HOLD UP.*rising 7.0 points.*raising the hold target to 90 percent/);
+ h.scalperExit();
+ h.advance(1000);
+ h.quote(86);
+ assert.doesNotMatch(h.messages.at(-1),/TAKE PROFIT/);
+ h.advance(1000);
+ h.quote(90);
+ assert.match(h.messages.at(-1),/TAKE PROFIT.*Exit bid 90.0 percent/);
 });
 
-test('confirmed flips distinguish the original hold from the hypothetical opposite setup',()=>{
+test('a confirmed flip needs two fresh quotes and overrides the hold target',()=>{
  const h=harness();
- const flip={side:'up',ask:64,target:76.8};
- h.send({risk:'confirmed',target:61.2,flip});
- assert.match(h.messages[0].text,/Hold DOWN. Flip confirmed. Pro Scalper is still calling hold./);
- assert.match(h.messages[0].text,/Cash-out target 61.2 percent bid, if reached. UP watch ask 64.0 percent. No new buy call. From that ask, cash-out target 76.8 percent bid, if reached./);
- h.send({stage:'exit',action:'SELL FAST',exitBid:44,confirmedFlip:true,flip});
- assert.match(h.messages[1].text,/SELL FAST.*Exit bid 44.0 percent. Flip confirmed. UP watch ask 64.0 percent. No new buy call./);
+ h.entry();
+ h.finish();
+ h.quote(60);
+ h.advance(3000);
+ h.flip();
+ h.quote(45);
+ assert.match(h.messages.at(-1),/HOLD UP.*Elevated flip risk.*falling 15.0 points/);
+ const count=h.messages.length;
+ h.quote(43);
+ h.quote(43,{round:'KXBTC15M-other'});
+ assert.equal(h.messages.length,count);
+ h.advance(1000);
+ h.quote(43);
+ assert.match(h.messages.at(-1),/SELL FAST.*Exit bid 43.0 percent.*Flip confirmed.*Flip risk score \d+ percent.*DOWN watch ask 57.0 percent.*lost aux privileges/);
+});
+
+test('stale quotes are excluded and the voice tracker does not announce an expired bid',()=>{
+ const h=harness();
+ h.quote(60);
+ h.entry();
+ h.finish();
+ h.advance(6000);
+ h.quote(91,{age:5500});
+ h.tick();
+ assert.match(h.messages.at(-1),/Quote stale.*Flip risk and momentum unavailable/);
+ h.advance(114000);
+ h.tick();
+ assert.match(h.messages.at(-1),/ROUND CLOSED.*No fresh bid available/);
+});
+
+test('protects a strong move after a sustained pullback without using the Scalper exit',()=>{
+ const h=harness();
+ h.entry();
+ h.finish();
+ h.quote(72);
+ h.advance(3000);
+ h.quote(79);
+ h.advance(1000);
+ h.quote(86);
+ h.scalperExit();
+ h.advance(1000);
+ h.quote(79);
+ assert.doesNotMatch(h.messages.at(-1),/TAKE PROFIT/);
+ h.advance(1000);
+ h.quote(78);
+ assert.match(h.messages.at(-1),/TAKE PROFIT.*Exit bid 78.0 percent.*pulled back 8.0 points/);
 });
