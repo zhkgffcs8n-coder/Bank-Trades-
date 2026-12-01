@@ -501,7 +501,7 @@ window.addEventListener('banktrades:scalper-voice',({detail:d})=>{
  if(!voiceEnabled())return;
  stopVoiceUpdate();
  const plan=target===null?'':' Voice cash-out target '+target+' percent bid, if reached.';
- speakScalper(voicePrefix(d.asset)+'Buy '+d.side.toUpperCase()+'. Called entry '+voicePercent(d.entry)+'.'+plan);
+ speakScalper(voicePrefix(d.asset)+'Buy '+d.side.toUpperCase()+'. Called entry '+voicePercent(d.entry)+'.'+plan,true);
 });
 window.addEventListener('banktrades:shared-signals',({detail:rows})=>{
  voiceTradingView=Array.isArray(rows)?rows.find(row=>row?.asset==='BTC')?.tradingView:null;
@@ -540,6 +540,9 @@ function evaluateVoiceTrack(track,book,now){
  track.samples=track.samples.filter(sample=>book.at-sample.at<=8000);
  const reference=track.samples.find(sample=>book.at-sample.at>=2500);
  const move=reference?bid-reference.bid:null;
+ const latestSample=track.samples.at(-1);
+ const quickMove=latestSample&&book.at-latestSample.at<=2500?bid-latestSample.bid:null;
+ const momentum=move??quickMove;
  track.samples.push({at:book.at,bid});
  track.peak=Math.max(track.peak,bid);
 
@@ -547,7 +550,7 @@ function evaluateVoiceTrack(track,book,now){
  const tvFresh=track.asset==='BTC'&&tv?.ticker===track.ticker&&tv.status==='FRESH'&&
   Number.isFinite(tv.candleCloseAt)&&tv.candleCloseAt<=now&&now-tv.candleCloseAt<=20000&&['UP','DOWN'].includes(tv.direction);
  const tvSide=tvFresh?tv.direction.toLowerCase():null;
- const pressure=Math.max(-20,Math.min(20,(move??0)*3));
+ const pressure=Math.max(-20,Math.min(20,(momentum??0)*3));
  const tvSupport=tvSide===track.side?8:tvSide===opposite?-8:0;
  // This score measures opposing price pressure. It has no probability calibration.
  const score=Math.round(Math.max(1,Math.min(99,(other.bid+other.ask)/2-pressure-tvSupport)));
@@ -556,6 +559,11 @@ function evaluateVoiceTrack(track,book,now){
  if(!flipCandidate)track.flipSince=null;
  else if(track.flipSince==null||book.at-track.lastQuoteAt>5000)track.flipSince=book.at;
  const flipConfirmed=track.flipSince!=null&&book.at-track.flipSince>=800;
+ // A tight two-sided quote can justify a protective alert before a flip confirms.
+ const tightBook=current.ask-bid<=5&&other.ask-other.bid<=5;
+ const sharpDrop=quickMove!==null&&Math.min(quickMove,momentum)<=-8;
+ const alreadyReversed=bid<=10&&track.entry-bid>=15&&other.bid>=85;
+ const protectiveFlip=tightBook&&band==='high'&&other.bid>=40&&(sharpDrop||alreadyReversed);
  const pullingBack=track.peak>=75&&track.peak-bid>=6;
  if(!pullingBack)track.pullbackSince=null;
  else if(track.pullbackSince==null||book.at-track.lastQuoteAt>5000)track.pullbackSince=book.at;
@@ -571,24 +579,25 @@ function evaluateVoiceTrack(track,book,now){
  const profitExit=bid-track.entry>=5;
  const canTakeProfit=track.target!==null&&bid>=track.target;
  const riskLine=' Flip risk score '+score+' percent.';
- const motionLine=move===null?' Momentum still forming.'
-  :Math.abs(move)<.5?' Held bid is steady.'
-  :' Held bid '+(move>0?'rising ':'falling ')+Math.abs(move).toFixed(1)+' points.';
+ const motionLine=momentum===null?' Momentum still forming.'
+  :Math.abs(momentum)<.5?' Held bid is steady.'
+  :' Held bid '+(momentum>0?'rising ':'falling ')+Math.abs(momentum).toFixed(1)+' points.';
  const oppositeTarget=other.ask>=35&&other.ask<=80&&other.ask-other.bid<=3?voicePriceTarget(other.ask):null;
  const oppositeLine=' '+opposite.toUpperCase()+' watch ask '+voicePercent(other.ask)+'. No new buy call.'
   +(oppositeTarget===null?'':' If entered there, voice target '+oppositeTarget+' percent bid.');
- if(flipConfirmed){
-  return voiceClose(track,profitExit?'TAKE PROFIT':'SELL FAST',bid,' Flip confirmed.'+riskLine+motionLine+oppositeLine);
+ if(flipConfirmed||protectiveFlip){
+  const reason=flipConfirmed?' Flip confirmed.':' High flip risk. Protective exit.';
+  return voiceClose(track,profitExit?'TAKE PROFIT':'SELL FAST',bid,reason+riskLine+motionLine+oppositeLine);
  }
  if(canTakeProfit)return voiceClose(track,'TAKE PROFIT',bid,' Voice target reached.'+riskLine+motionLine);
  if(pullbackConfirmed)return voiceClose(track,profitExit?'TAKE PROFIT':'SELL FAST',bid,
   ' Bid pulled back '+(track.peak-bid).toFixed(1)+' points from the high.'+riskLine+motionLine);
  if(secondsLeft<=20)return voiceClose(track,profitExit?'TAKE PROFIT':'SELL FAST',bid,' Round closes in '+secondsLeft+' seconds.'+riskLine);
 
- const warning=band==='high'?' Elevated flip risk.':band==='watch'?' Flip watch.':'';
- const target=track.target===null?'':(track.extensionPending?' Momentum supports raising the hold target to ':' Hold target ')+track.target+' percent bid, if reached.';
- let message=voicePrefix(track.asset)+'HOLD '+track.side.toUpperCase()+'. Live bid '+voicePercent(bid)+'.'
-  +riskLine+warning+motionLine+target+' '+secondsLeft+' seconds left.';
+ const action=band==='high'?'HIGH FLIP RISK on ':(band==='watch'?'Flip watch. ':'')+'HOLD ';
+ const target=track.target===null||band==='high'?'':(track.extensionPending?' Momentum supports raising the hold target to ':' Hold target ')+track.target+' percent bid, if reached.';
+ let message=voicePrefix(track.asset)+action+track.side.toUpperCase()+'.'+riskLine
+  +' Live bid '+voicePercent(bid)+'.'+motionLine+target+' '+secondsLeft+' seconds left.';
  if(tvSide)message+=' TradingView '+tvSide+'.';
  if(band!=='low')message+=oppositeLine;
  if(band==='low'&&holdCount%2===0)message+=' '+holdJokes[Math.floor(holdCount/2)%holdJokes.length];
