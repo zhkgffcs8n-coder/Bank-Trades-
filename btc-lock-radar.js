@@ -1455,6 +1455,7 @@ function connectBtcQuoteStream(){
       const quote=JSON.parse(event.data),now=scalpNow();
       if(Number.isFinite(quote.receivedAt)&&quote.receivedAt<=now+2000&&now-quote.receivedAt<=btcScalpBookMaxAge){
         lastBtcStreamActivity=performance.now();
+        window.dispatchEvent(new CustomEvent('banktrades:btc-orderbook-quote',{detail:quote}));
       }
       latestBtcStreamQuote=quote;
       applyBtcStreamQuote(quote);
@@ -1463,6 +1464,7 @@ function connectBtcQuoteStream(){
   for(const name of ['unavailable','error']){
     stream.addEventListener(name,()=>{
       if(stream===btcQuoteStream){
+        window.dispatchEvent(new CustomEvent('banktrades:btc-orderbook-quote',{detail:null}));
         invalidateBtcStream();
         refreshBtcScalpBook();
       }
