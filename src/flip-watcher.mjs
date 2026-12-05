@@ -71,35 +71,41 @@ export function reviewPosition(position, quote, flip) {
 }
 
 export function entryCall(quote, flip, frames, flow, remaining, now) {
-  if (remaining <= 30_000) return ['FINAL 30S WATCH', 'Kalshi settles on a benchmark average. A last-second spot cross can differ from settlement.'];
-  if (remaining <= 60_000) return ['SETTLEMENT WATCH', 'The final benchmark averaging window is underway.'];
+  if (remaining <= 30_000) return ['WAIT', 'Kalshi settles on a benchmark average. A last-second spot cross can differ from settlement.'];
+  if (remaining <= 60_000) return ['WAIT', 'The final benchmark averaging window is underway.'];
   const side = flip.candidate;
   if (flip.confirmed && side && side !== flip.confirmed) {
     const progress = flip.strongSince === null ? 'Needs a 65% bid' : Math.floor(flip.held / 1000) + '/60 seconds above the threshold';
-    return ['FLIP STARTING · ' + side, progress + '.'];
+    return ['WAIT', side + ' is starting to flip. ' + progress + '.'];
   }
   if (flip.flippedAt && now - flip.flippedAt <= 60_000 && side === flip.confirmed && quote[side].bid >= FLIP_CONFIRM) {
     const {ask, bid} = quote[side];
     if (ask < 95 && ask - bid <= 4) return ['BUY ' + side, side + ' held a 65%+ bid for a full minute.', side];
-    return ['FLIP CONFIRMED · ' + side, 'Waiting for a tighter spread and an ask below 95%.'];
+    return ['WAIT', side + ' flipped. Waiting for a tighter spread and an ask below 95%.'];
   }
   const frame = frames?.find(f => f.minutes === 5)?.structure;
-  const fastTrend = frames?.find(f => f.minutes === 1)?.structure?.trend;
+  const slow = frames?.find(f => f.minutes === 15)?.structure;
+  const fast = frames?.find(f => f.minutes === 1)?.structure;
+  const bearishAgreement = frame?.trend === 'DOWN' && frame.zone === 'discount' &&
+    slow?.trend === 'DOWN' && slow.zone === 'premium';
   const setup = frame?.trend === 'UP' && frame.zone === 'discount' ? 'UP' :
-    frame?.trend === 'DOWN' && frame.zone === 'premium' ? 'DOWN' : null;
+    frame?.trend === 'DOWN' && (frame.zone === 'premium' || bearishAgreement) ? 'DOWN' : null;
   if (setup) {
     const {bid, ask, askSize} = quote[setup];
-    const label = setup === 'UP' ? '5m uptrend in discount' : '5m downtrend in premium';
-    if (side === setup && bid > 0 && ask - bid <= 4 && ask < 95) return ['BUY ' + setup, label + ' with Kalshi bid support.', setup];
-    const slowTrend = frames?.find(f => f.minutes === 15)?.structure?.trend;
-    if (fastTrend === setup && slowTrend === setup && (setup === 'UP' ? flow >= 20 : flow <= -20) &&
-        bid > 0 && askSize > 0 && ask <= 40 && ask - bid <= Math.min(4, ask / 2)) {
-      return ['BUY ' + setup, 'Early setup. The 1m and 15m spot trends and BTC taker flow agree with the 5m pullback.', setup, true];
+    const label = setup === 'UP' ? '5m uptrend pulled back' :
+      bearishAgreement ? '5m and 15m downside setups agree' : '5m downtrend bounced';
+    if (side === setup && bid > 0 && ask - bid <= 4 && ask < 95) {
+      return ['BUY ' + setup, label + '. Kalshi bids support ' + setup + '.', setup];
     }
-    return [setup + ' SETUP', label + '. Waiting for Kalshi bid support and a tight spread.'];
+    if (fast?.trend === setup && (setup === 'UP' || slow?.trend === 'DOWN') &&
+        (setup === 'UP' ? flow >= 20 : flow <= -20) && bid > 0 &&
+        askSize > 0 && ask <= 40 && ask - bid <= Math.min(4, ask / 2)) {
+      return ['BUY ' + setup, label + '. Short-term momentum and BTC order flow support ' + setup + '.', setup, true];
+    }
+    return ['WAIT', label + '. Waiting for stronger confirmation and a tight spread.'];
   }
   if (flip.strongSince !== null && !flip.confirmed) {
-    return [side + ' LEAD FORMING', Math.floor(flip.held / 1000) + '/60 seconds at a 65%+ bid.'];
+    return ['WAIT', side + ' has held a 65%+ bid for ' + Math.floor(flip.held / 1000) + '/60 seconds.'];
   }
   return ['WAIT', 'Watching for a trend pullback or confirmed flip.'];
 }
@@ -180,7 +186,7 @@ function mount(panel) {
     }
     for (const minutes of [1, 5, 15, 60]) {
       const trend = frames?.find(f => f.minutes === minutes)?.structure;
-      set('trend' + minutes, trend ? trend.trend + ' · ' + trend.zone : '—');
+      set('trend' + minutes, trend?.trend ?? '—');
     }
     const liveSpot = asset === 'BTC' && now - btcSpot?.t <= 5000 ? btcSpot.price : null;
     const target = quote?.strike;
