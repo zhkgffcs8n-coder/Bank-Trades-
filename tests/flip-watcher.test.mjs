@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {advancePosition, entryCall, observeFlip, readFlipBook, readFlipQuote, reviewPosition, signalDisplay, signalReturn, startSignal} from '../src/flip-watcher.mjs';
+import {advancePosition, entryCall, observeFlip, readFlipBook, readFlipQuote, reviewPosition, signalDisplay, signalEstimate, signalReturn, startSignal} from '../src/flip-watcher.mjs';
 import {summarizeSpotCandles} from '../netlify/functions/spot-timeframes.mjs';
 
 const quote = (at, up, ticker = 'BTC1') => ({
@@ -142,4 +142,14 @@ test('late SOL-style confirmed flip is visible without issuing a buy at 99%', ()
   const [action, reason] = entryCall(readFlipBook(book, now), flip, [], null, 89_000, now);
   assert.equal(action, 'WAIT');
   assert.match(reason, /DOWN flip confirmed.*99\.5%/);
+});
+
+test('each signal tracks an estimated $20 entry and locks dollar P&L to its exit price', () => {
+  const tracked = startSignal(quote(1000,18), 'UP', 'Purchase signal', 1000);
+  assert.equal(tracked.entry,20);
+  assert.equal(tracked.stake,20);
+  assert.deepEqual(signalEstimate(tracked,25),{stake:20,rate:0.25,profit:5});
+  assert.deepEqual(signalEstimate(tracked,18),{stake:20,rate:-0.1,profit:-2});
+  assert.deepEqual(signalEstimate({...tracked,exit:{bid:23}},27),{stake:20,rate:0.15,profit:3});
+  assert.equal(signalEstimate(tracked,null),null);
 });
