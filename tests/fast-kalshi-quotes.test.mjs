@@ -81,7 +81,7 @@ test('single asset endpoint does not wait for unrelated markets',async()=>{
 });
 test('silent quote stream reconnects automatically while REST refresh stays active',()=>{
  const lifecycle=source.slice(source.indexOf('let btcQuoteStream,lastBtcStreamActivity;'),source.indexOf('connectBtcQuoteStream();\nsetInterval'));
- const streams=[];
+ const streams=[], quoteEvents=[];
  let now=0,invalidations=0,refreshes=0;
  const {connect,maintain}=runInNewContext(lifecycle+'\n({connect:connectBtcQuoteStream,maintain:maintainBtcQuoteStream})',{
   EventSource:class {
@@ -90,6 +90,9 @@ test('silent quote stream reconnects automatically while REST refresh stays acti
    close(){this.closed=true;}
   },
   performance:{now:()=>now},Date,document:{hidden:false},
+  window:{dispatchEvent:event=>quoteEvents.push(event)},CustomEvent,
+  scalpNow:()=>now,btcScalpBookMaxAge:1800,latestBtcStreamQuote:null,
+  applyBtcStreamQuote:()=>{},
   invalidateBtcStream:()=>invalidations++,refreshBtcScalpBook:()=>refreshes++
  });
  connect();
@@ -103,6 +106,11 @@ test('silent quote stream reconnects automatically while REST refresh stays acti
  streams[1].handlers.error();
  assert.equal(invalidations,2);
  assert.equal(refreshes,3);
+ const quote={ticker:'KXBTC15M-TEST',receivedAt:now,yesBid:60,noBid:38,source:'REST'};
+ streams[1].handlers.quote({data:JSON.stringify(quote)});
+ assert.deepEqual(quoteEvents.map(event=>event.type),['banktrades:btc-orderbook-quote','banktrades:btc-orderbook-quote']);
+ assert.equal(quoteEvents[0].detail,null);
+ assert.equal(JSON.stringify(quoteEvents[1].detail),JSON.stringify(quote));
 });
 
 test('BTC BUY is readable before a fast cash-out without moving the recorded exit',async()=>{
