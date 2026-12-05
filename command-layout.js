@@ -98,7 +98,11 @@ function addMarketContext(column){
   };
   try{
    lean(window.__BANK_TRADES_BTC_EVIDENCE__);
-   const [data,research]=await Promise.all([read('radar-market-context'),read('omega-leaderboard')]);
+   const context=read('radar-market-context').then(data=>{
+    if(data)window.dispatchEvent(new CustomEvent('banktrades:btc-perp-context',{detail:data}));
+    return data;
+   });
+   const [data,research]=await Promise.all([context,read('omega-leaderboard')]);
    windows.forEach((window,i)=>{
     const row=data?.slices?.find(r=>r.window===window);
     fields['flow'+i].textContent=format(row?.delta,1,'%');
