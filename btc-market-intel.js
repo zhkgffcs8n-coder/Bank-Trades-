@@ -288,7 +288,17 @@
       }));
     }
     const data = contract && marketData?.ticker === contract.ticker && now - marketData.at < 15_000 ? marketData : null;
-    showFlow('spotFlow',spotFlow(now),'Buy','Sell',n => compact.format(n));
+    if (contract?.strike > 0 && contract.close - now <= 60_000) {
+      const elapsed = (now - (contract.close - 60_000)) / 1000;
+      const finalTicks = mean.filter(point => point.t >= contract.close - 60_000 && point.t <= now);
+      if (elapsed >= 10 && Number.isFinite(spot) && finalTicks.length >= elapsed * 0.8) {
+        const average = finalTicks.reduce((total, point) => total + point.price, 0) / finalTicks.length;
+        window.dispatchEvent(new CustomEvent('banktrades:btc-final-average', {detail:{ticker:contract.ticker, average, at:now}}));
+      }
+    }
+    const liveFlow = spotFlow(now);
+    window.dispatchEvent(new CustomEvent('banktrades:btc-taker-flow', {detail: liveFlow && {...liveFlow, at:now}}));
+    showFlow('spotFlow',liveFlow,'Buy','Sell',n => compact.format(n));
     showFlow('kalshiFlow',data?.flow,'UP','DOWN',n => n.toLocaleString() + ' contracts');
     showBook(data);
     draw(now,contract,forecast);
