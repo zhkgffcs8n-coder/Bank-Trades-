@@ -181,7 +181,7 @@ test('a ZEC-style DOWN confirmation takes priority and exits an earlier UP call'
   const market = {...quote(now, 28, ticker), close:now + 542_000};
   const flip = {candidate:'DOWN', confirmed:'DOWN', held:60_000, flippedAt:null};
   const frames = [
-    {minutes:1,structure:{trend:'RANGE',zone:'discount'}},
+    {minutes:1,structure:{trend:'RANGE',zone:'equilibrium'}},
     {minutes:5,structure:{trend:'DOWN',zone:'premium'}},
     {minutes:15,structure:{trend:'RANGE',zone:'premium'}},
   ];
@@ -197,4 +197,34 @@ test('a ZEC-style DOWN confirmation takes priority and exits an earlier UP call'
   const opposedQuote = {...quote(now,70,ticker), close:market.close};
   const opposedFlip = {candidate:'UP', confirmed:'UP', held:60_000, flippedAt:now};
   assert.equal(entryCall(opposedQuote,opposedFlip,frames,37,542_000,now,{sequence:waiting})[0],'WAIT');
+});
+
+test('the ZEC market-structure rows can call DOWN on a range-low break without a timed quote flip', () => {
+  const now = 125_000;
+  const market = quote(now,28,'KXZEC15M-TEST');
+  const flip = {candidate:'DOWN',confirmed:null,held:0,flippedAt:null};
+  const frames = [
+    {minutes:1, structure:{trend:'RANGE',zone:'discount',rangeLow:801,breakdown:true}},
+    {minutes:5, structure:{trend:'DOWN',zone:'premium'}},
+    {minutes:15, structure:{trend:'RANGE',zone:'premium'}},
+  ];
+  const next = entryCall(market,flip,frames,37,542_000,now,{turn:null});
+  assert.equal(next[0],'BUY DOWN');
+  assert.match(next[1],/broke below the 1m range/);
+  assert.equal(entryCall(quote(now,70,'KXZEC15M-TEST'),flip,frames,37,542_000,now,{turn:'UP'})[0],'WAIT');
+  const beforeBreak = [{...frames[0],structure:{...frames[0].structure,breakdown:false}},...frames.slice(1)];
+  assert.equal(entryCall(market,flip,beforeBreak,37,542_000,now,{turn:null})[0],'WAIT');
+});
+
+test('completed one-minute spot context records a break below the prior range low', () => {
+  const now = Date.parse('2026-12-05T20:00:00Z');
+  const [previous,current] = [
+    [now/1000-120,800,810,804,804,12],
+    [now/1000-60,797,812,804,798,12],
+  ];
+  const [frame]=summarizeSpotCandles([previous,current],now).timeframes;
+  assert.equal(frame.structure.trend,'RANGE');
+  assert.equal(frame.structure.zone,'discount');
+  assert.equal(frame.structure.rangeLow,800);
+  assert.equal(frame.structure.breakdown,true);
 });

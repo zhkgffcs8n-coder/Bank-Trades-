@@ -116,6 +116,18 @@ export function entryCall(quote, flip, frames, flow, remaining, now, context) {
   const frame = frames?.find(f => f.minutes === 5)?.structure;
   const slow = frames?.find(f => f.minutes === 15)?.structure;
   const fast = frames?.find(f => f.minutes === 1)?.structure;
+  // The 1m range breakdown is price structure. It does not require the separate 60-second quote flip.
+  const rangeBreakSetup = fast?.trend === 'RANGE' && fast.zone === 'discount' && typeof fast.breakdown === 'boolean' &&
+    frame?.trend === 'DOWN' && frame.zone === 'premium' &&
+    slow?.trend === 'RANGE' && slow.zone === 'premium';
+  if (rangeBreakSetup) {
+    if (!fast.breakdown) return ['WAIT', 'Watching for a break below the 1m range.'];
+    const {bid, ask} = quote.DOWN;
+    if (bid >= FLIP_START && ask >= bid && ask - bid <= 4 && ask < 95) {
+      return ['BUY DOWN', 'Price broke below the 1m range in a 5m downtrend. The 15m structure and live DOWN quote support the entry.', 'DOWN'];
+    }
+    return ['WAIT', 'Price broke below the 1m range. Waiting for a usable DOWN quote.'];
+  }
   const alignedConfirmation = frame?.trend === side && heldDirection(quote, flip, side);
   const recentFlip = flip.flippedAt && now - flip.flippedAt <= 60_000 &&
     side && side === flip.confirmed && quote[side].bid >= FLIP_CONFIRM;
@@ -293,7 +305,10 @@ function mount(panel) {
       const structure = frame.structure;
       if (!(liveSpot > 0 && structure?.midpoint > 0)) return frame;
       const zone = liveSpot > structure.midpoint ? 'premium' : liveSpot < structure.midpoint ? 'discount' : 'equilibrium';
-      return {...frame, structure:{...structure, zone}};
+      return {...frame, structure:{
+        ...structure, zone,
+        breakdown: frame.minutes === 1 && structure.rangeLow > 0 ? liveSpot < structure.rangeLow : structure.breakdown,
+      }};
     }) : null;
     const remaining = quote ? quote.close - now : 0;
     const seconds = Math.ceil(remaining / 1000);
