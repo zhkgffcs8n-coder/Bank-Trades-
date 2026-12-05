@@ -1,4 +1,4 @@
-import {SPOT_ASSETS, analysisEntry, createSpotTape, spotBookPressure} from './flip-market-reading.mjs';
+import {SPOT_ASSETS, analysisEntry, createSpotTape, liveStructureTurn, spotBookPressure} from './flip-market-reading.mjs';
 
 const ASSETS = ['BTC', 'ETH', 'SOL', 'XRP', 'DOGE', 'BNB', 'HYPE', 'ZEC'];
 const MAX_QUOTE_AGE = 5000;
@@ -103,9 +103,6 @@ export function entryCall(quote, flip, frames, flow, remaining, now, context) {
     const blocker = ask >= 95 ? 'The buy ask is already ' + ask.toFixed(1) + '%.' : 'The spread is too wide.';
     return ['WAIT', side + ' flip confirmed after 60 seconds at a 65%+ bid. ' + blocker];
   }
-  const analysis = analysisEntry(quote, frames, context) ??
-    analysisEntry(quote, frames, context?.perpetual);
-  if (analysis) return analysis;
   const frame = frames?.find(f => f.minutes === 5)?.structure;
   const slow = frames?.find(f => f.minutes === 15)?.structure;
   const fast = frames?.find(f => f.minutes === 1)?.structure;
@@ -117,6 +114,13 @@ export function entryCall(quote, flip, frames, flow, remaining, now, context) {
     const {bid, ask, askSize, hasAskLiquidity} = quote[setup];
     const label = setup === 'UP' ? '5m uptrend pulled back' :
       bearishAgreement ? '5m and 15m downside setups agree' : '5m downtrend bounced';
+    const direction = setup === 'UP' ? 1 : -1;
+    const flowAgainst = Number.isFinite(flow) && direction * flow <= -20;
+    if (context?.turn === setup && !flowAgainst && (hasAskLiquidity || askSize > 0) &&
+        bid > 0 && ask <= 85 && ask - bid <= Math.min(4, ask / 2)) {
+      const confirmation = setup === 'UP' ? 'Price started rising again.' : 'Price started falling again.';
+      return ['BUY ' + setup, label + '. ' + confirmation, setup, bid < FLIP_START];
+    }
     if (side === setup && bid > 0 && ask - bid <= 4 && ask < 95) {
       return ['BUY ' + setup, label + '. Kalshi bids support ' + setup + '.', setup];
     }
@@ -125,8 +129,12 @@ export function entryCall(quote, flip, frames, flow, remaining, now, context) {
         (hasAskLiquidity || askSize > 0) && ask <= 40 && ask - bid <= Math.min(4, ask / 2)) {
       return ['BUY ' + setup, label + '. Short-term momentum and spot order flow support ' + setup + '.', setup, true];
     }
-    return ['WAIT', label + '. Waiting for stronger confirmation and a tight spread.'];
+    const aligned = analysisEntry(quote, frames, context) ?? analysisEntry(quote, frames, context?.perpetual);
+    if (aligned?.[2] === setup) return aligned;
+    return ['WAIT', label + '. Waiting for the price to turn or stronger confirmation.'];
   }
+  const analysis = analysisEntry(quote, frames, context) ?? analysisEntry(quote, frames, context?.perpetual);
+  if (analysis) return analysis;
   if (flip.confirmed && side && side !== flip.confirmed) {
     const progress = flip.strongSince === null ? 'Needs a 65% bid' : Math.floor(flip.held / 1000) + '/60 seconds above the threshold';
     return ['WAIT', side + ' is starting to flip. ' + progress + '.'];
@@ -175,7 +183,7 @@ function mount(panel) {
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   let signalAnimation;
   const quotes = new Map(), markets = new Map(), flips = new Map(), spot = new Map(), spotRequested = new Map();
-  const tape = createSpotTape(), books = new Map(), bookRequested = new Map(), spotTicks = new Map();
+  const tape = createSpotTape(), books = new Map(), bookRequested = new Map(), spotTicks = new Map(), recentSpot = new Map();
   let btcPerps;
   function requestBook(asset, now) {
     if (!SPOT_ASSETS.has(asset) || now - (bookRequested.get(asset) ?? 0) < 4000) return;
@@ -253,6 +261,7 @@ function mount(panel) {
     const perps = asset === 'BTC' && now - btcPerps?.observedAt < 90_000 ? btcPerps : null;
     const perpFlow = window => perps?.slices?.find(row => row.window === window)?.delta;
     const context = {
+      turn: liveStructureTurn(recentSpot.get(asset), now),
       short: spotFlow[30]?.delta ?? fallbackFlow, five:spotFlow[300]?.delta, fifteen:spotFlow[900]?.delta,
       book: now - book?.at <= 6500 ? book.pressure : null,
       perpetual: perps && now - perps.observedAt <= 45_000 ? {
@@ -334,12 +343,16 @@ function mount(panel) {
     if (!SPOT_ASSETS.has(asset) || !(Number.isFinite(price) && price > 0) ||
         !Number.isFinite(t) || t < (spotTicks.get(asset)?.t ?? 0)) return;
     spotTicks.set(asset, detail);
+    const history = (recentSpot.get(asset) ?? []).filter(tick => tick.t >= t - 12_000);
+    if (Math.floor((history.at(-1)?.t ?? 0) / 1000) === Math.floor(t / 1000)) history.pop();
+    history.push(detail);
+    recentSpot.set(asset, history);
     if (selector.value === asset) render();
   });
   window.addEventListener('banktrades:spot-trades', ({detail}) => {
     if (!document.hidden && tape.push(detail, Date.now())) render();
   });
-  window.addEventListener('banktrades:spot-trades-reset', () => { tape.reset(); spotTicks.clear(); });
+  window.addEventListener('banktrades:spot-trades-reset', () => { tape.reset(); spotTicks.clear(); recentSpot.clear(); });
   window.addEventListener('banktrades:btc-perp-context', ({detail}) => {
     btcPerps = detail;
     if (selector.value === 'BTC') render();

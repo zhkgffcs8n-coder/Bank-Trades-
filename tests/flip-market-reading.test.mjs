@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {analysisEntry, createSpotTape, spotBookPressure} from '../src/flip-market-reading.mjs';
+import {analysisEntry, createSpotTape, liveStructureTurn, spotBookPressure} from '../src/flip-market-reading.mjs';
 import {entryCall} from '../src/flip-watcher.mjs';
 
 const at = 2_000_000;
@@ -50,4 +50,30 @@ test('taker flow inverts the maker side, isolates coins and restarts after a seq
   assert.equal(tape.summarize('ETH',at+30_000)[30],undefined);
   tape.push(packet(4,at+31_000,trades),at+31_000);
   assert.deepEqual(tape.summarize('DOGE',at+31_000),{});
+});
+
+test('a live pullback turn can call either side before the contract reaches a 56% bid', () => {
+  const flip = {candidate:'DOWN',confirmed:'DOWN',strongSince:0,held:120_000};
+  const up = [{minutes:5,structure:{trend:'UP',zone:'discount'}}];
+  const down = [
+    {minutes:5,structure:{trend:'DOWN',zone:'discount'}},
+    {minutes:15,structure:{trend:'DOWN',zone:'premium'}},
+  ];
+  const earlyUp = entryCall(book(14,84),flip,up,0,180_000,at,{turn:'UP'});
+  assert.equal(earlyUp[0],'BUY UP');
+  assert.equal(earlyUp[3],true);
+  const earlyDown = entryCall(book(84,14),{...flip,candidate:'UP',confirmed:'UP'},down,0,180_000,at,{turn:'DOWN'});
+  assert.equal(earlyDown[0],'BUY DOWN');
+  assert.equal(earlyDown[3],true);
+  assert.equal(entryCall(book(14,84),flip,up,-25,180_000,at,{turn:'UP'})[0],'WAIT');
+  assert.equal(entryCall(book(14,77),flip,up,0,180_000,at,{turn:'UP'})[0],'WAIT');
+  assert.equal(entryCall(book(14,84),flip,up,0,180_000,at,{turn:'DOWN'})[0],'WAIT');
+});
+
+test('live structure looks for an actual turn in fresh spot samples', () => {
+  const steps = [100, 99, 98, 98.1, 98.5].map((price,i)=>({price,t:at-(4-i)*1000}));
+  assert.equal(liveStructureTurn(steps,at),'UP');
+  assert.equal(liveStructureTurn(steps.map(tick=>({...tick,price:200-tick.price})),at),'DOWN');
+  assert.equal(liveStructureTurn(steps,at+2001),null);
+  assert.equal(liveStructureTurn(steps.slice(1),at),null);
 });
