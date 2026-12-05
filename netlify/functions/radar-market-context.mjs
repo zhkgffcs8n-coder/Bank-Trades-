@@ -69,7 +69,7 @@ export default async function handler(){
  });
  const funding=numeric(mark?.lastFundingRate);
  return new Response(JSON.stringify({
-  source,book,slices,
+  source,book,slices,observedAt:now,
   fundingPct:funding==null?null:funding*100,
   openInterest:markPrice!=null&&contracts!=null?markPrice*contracts:null,
   longShort:numeric(ratio?.[0]?.longShortRatio)

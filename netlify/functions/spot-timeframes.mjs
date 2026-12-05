@@ -1,5 +1,5 @@
 // Public spot-price multi-timeframe context. Descriptive research, never an order signal.
-const products={BTC:'BTC-USD',ETH:'ETH-USD',SOL:'SOL-USD',XRP:'XRP-USD',DOGE:'DOGE-USD'};
+const products={BTC:'BTC-USD',ETH:'ETH-USD',SOL:'SOL-USD',XRP:'XRP-USD',DOGE:'DOGE-USD',ZEC:'ZEC-USD'};
 const frames=[1,5,15,30,60];
 function describeStructure(current, previous) {
  const candles = [...current, ...previous];
