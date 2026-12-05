@@ -108,18 +108,24 @@ export function entryCall(quote, flip, frames, flow, remaining, now, context) {
   const fast = frames?.find(f => f.minutes === 1)?.structure;
   const bearishAgreement = frame?.trend === 'DOWN' && frame.zone === 'discount' &&
     slow?.trend === 'DOWN' && slow.zone === 'premium';
-  const setup = frame?.trend === 'UP' && frame.zone === 'discount' ? 'UP' :
-    frame?.trend === 'DOWN' && (frame.zone === 'premium' || bearishAgreement) ? 'DOWN' : null;
+  const rangeSide = frame?.trend !== 'RANGE' ? null :
+    frame.zone === 'premium' ? 'DOWN' : frame.zone === 'discount' ? 'UP' : null;
+  const setup = rangeSide ?? (frame?.trend === 'UP' && frame.zone === 'discount' ? 'UP' :
+    frame?.trend === 'DOWN' && (frame.zone === 'premium' || bearishAgreement) ? 'DOWN' : null);
   if (setup) {
     const {bid, ask, askSize, hasAskLiquidity} = quote[setup];
-    const label = setup === 'UP' ? '5m uptrend pulled back' :
-      bearishAgreement ? '5m and 15m downside setups agree' : '5m downtrend bounced';
+    const label = rangeSide ? (rangeSide === 'DOWN' ? 'Price is in the upper half of its 5m range' : 'Price is in the lower half of its 5m range') :
+      setup === 'UP' ? '5m uptrend pulled back' :
+        bearishAgreement ? '5m and 15m downside setups agree' : '5m downtrend bounced';
     const direction = setup === 'UP' ? 1 : -1;
     const flowAgainst = Number.isFinite(flow) && direction * flow <= -20;
     if (context?.turn === setup && !flowAgainst && (hasAskLiquidity || askSize > 0) &&
         bid > 0 && ask <= 85 && ask - bid <= Math.min(4, ask / 2)) {
       const confirmation = setup === 'UP' ? 'Price started rising again.' : 'Price started falling again.';
       return ['BUY ' + setup, label + '. ' + confirmation, setup, bid < FLIP_START];
+    }
+    if (rangeSide) {
+      return ['WAIT', label + '. Looking for a live turn and a tight quote.'];
     }
     if (side === setup && bid > 0 && ask - bid <= 4 && ask < 95) {
       return ['BUY ' + setup, label + '. Kalshi bids support ' + setup + '.', setup];
