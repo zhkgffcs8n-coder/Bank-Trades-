@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {advancePosition, entryCall, observeFlip, readFlipQuote, reviewPosition, signalDisplay, startSignal} from '../src/flip-watcher.mjs';
+import {advancePosition, entryCall, observeFlip, readFlipBook, readFlipQuote, reviewPosition, signalDisplay, signalReturn, startSignal} from '../src/flip-watcher.mjs';
 import {summarizeSpotCandles} from '../netlify/functions/spot-timeframes.mjs';
 
 const quote = (at, up, ticker = 'BTC1') => ({
@@ -60,7 +60,7 @@ test('structure uses complete aligned candles and reports a pullback below the m
   ]);
   rows.push([now / 1000, 4, 500, 50, 500, 1]);
   const frame = candles => summarizeSpotCandles(candles, now).timeframes.find(item => item.minutes === 5).structure;
-  assert.deepEqual(frame(rows), {trend: 'UP', zone: 'discount'});
+  assert.deepEqual(frame(rows), {trend: 'UP', zone: 'discount', midpoint: 110});
   assert.equal(frame(rows.slice(1)), null);
 });
 
@@ -104,4 +104,42 @@ test('bearish 5m and 15m structure becomes a buy call only with confirmation', (
   const wide = {...quote(now, 30), DOWN: {bid: 68, ask: 74}};
   assert.equal(entryCall(wide, flip, frames, 0, 90_000, now)[0], 'WAIT');
   assert.equal(entryCall(quote(now, 30), flip, frames, 0, 30_000, now)[0], 'WAIT');
+});
+
+
+test('a fresh streamed book supplies both tradable sides and ignores late or crossed quotes', () => {
+  const now = 100_000;
+  const tick = {ticker: 'KXBTC15M-TEST', receivedAt: now, expiresAt: now + 300_000, yesBid: 0.75, noBid: 99};
+  const streamed = readFlipBook(tick, now);
+  assert.equal(streamed.UP.ask, 1);
+  assert.equal(streamed.UP.hasAskLiquidity, true);
+  assert.equal(streamed.DOWN.ask, 99.25);
+  assert.equal(readFlipBook(tick, now + 1801), null);
+  assert.equal(readFlipBook({...tick, yesBid: 2}, now), null);
+});
+
+test('return marks the live bid and locks to the exit bid when the watcher calls sell', () => {
+  const signal = {entry: 20};
+  assert.equal(signalReturn(signal, 25), 0.25);
+  assert.equal(signalReturn(signal, 18), -0.1);
+  assert.equal(signalReturn(signal, null), null);
+  assert.equal(signalReturn({...signal, exit: {bid: 23}}, 27), 0.15);
+});
+
+test('a qualifying pullback can trigger before an unrelated 60-second flip timer completes', () => {
+  const now = 125_000;
+  const flip = {candidate:'UP', confirmed:'DOWN', strongSince:120_000, held:5000};
+  const frames = [{minutes:5, structure:{trend:'UP', zone:'discount'}}];
+  assert.equal(entryCall(quote(now, 70), flip, frames, null, 90_000, now)[0], 'BUY UP');
+  assert.equal(entryCall(quote(now, 70), flip, [], null, 90_000, now)[0], 'WAIT');
+});
+
+
+test('late SOL-style confirmed flip is visible without issuing a buy at 99%', () => {
+  const now = 125_000;
+  const flip = {candidate:'DOWN', confirmed:'DOWN', flippedAt:now};
+  const book = {ticker:'KXSOL15M-TEST', yesBid:0.5, noBid:98.5, receivedAt:now, expiresAt:now + 89_000};
+  const [action, reason] = entryCall(readFlipBook(book, now), flip, [], null, 89_000, now);
+  assert.equal(action, 'WAIT');
+  assert.match(reason, /DOWN flip confirmed.*99\.5%/);
 });

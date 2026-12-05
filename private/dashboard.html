@@ -50,10 +50,13 @@ pre{white-space:pre-wrap;word-break:break-word;color:#d5e4ff;font-size:12px}
 #flipWatcher .flip-sweep{position:absolute;inset:0;opacity:0;pointer-events:none;background:linear-gradient(115deg,transparent 30%,var(--signal) 50%,transparent 70%)}
 #flipWatcher .flip-reason{margin:8px 0;font-size:13px;line-height:1.35;color:#e5eafb}
 #flipWatcher .flip-prices,#flipWatcher .flip-evidence{display:grid;gap:5px;margin:7px 0}
-#flipWatcher .flip-prices{grid-template-columns:repeat(3,minmax(0,1fr))}
+#flipWatcher .flip-prices{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:410px){#flipWatcher .flip-prices{grid-template-columns:repeat(2,minmax(0,1fr))}}
 #flipWatcher .flip-prices>div{padding:6px 7px;border:1px solid #435b80;border-radius:7px;background:#182b45}
 #flipWatcher .flip-prices b{display:block;color:#f2f5ff;font-size:clamp(19px,5vw,29px);line-height:1.15}
-#flipWatcher .flip-prices>div:last-child b{color:#99f4ff}
+#flipWatcher .flip-prices [data-flip="exitPrice"]{color:#99f4ff}
+#flipWatcher .flip-prices [data-result="gain"]{color:#81f3b3}
+#flipWatcher .flip-prices [data-result="loss"]{color:#ffaaa2}
 #flipWatcher .flip-quotes{width:100%;border-collapse:collapse;text-align:right;font-size:13px}
 #flipWatcher .flip-quotes th,#flipWatcher .flip-quotes td{padding:4px 7px;border-bottom:1px solid #3f5474}
 #flipWatcher .flip-quotes th:first-child{text-align:left}
@@ -108,6 +111,7 @@ pre{white-space:pre-wrap;word-break:break-word;color:#d5e4ff;font-size:12px}
 <div><small>Entry ask</small><b data-flip="entryPrice">—</b></div>
 <div><small>Live bid</small><b data-flip="liveBid">—</b></div>
 <div><small>Sell signal</small><b data-flip="exitPrice">—</b></div>
+<div><small data-flip="returnLabel">Est. return</small><b data-flip="signalReturn">—</b></div>
 </div>
 <p class="flip-reason" data-flip="reason">Loading live quotes.</p>
 <table class="flip-quotes" aria-label="Live Kalshi quotes">
@@ -125,7 +129,7 @@ pre{white-space:pre-wrap;word-break:break-word;color:#d5e4ff;font-size:12px}
 <div class="flip-benchmark"><dt>BTC final-minute average</dt><dd data-flip="finalAverage">—</dd></div>
 </dl>
 <small data-flip="ticker"></small>
-<small>Tracks signal quotes automatically while the dashboard is open.</small>
+<small>Signal return uses quoted entry and exit prices before fees.</small>
 </section><section id="crossCoinCaller" aria-labelledby="crossCoinHeading">
 <h2 id="crossCoinHeading">KALSHI CROSS-COIN CALLER</h2>
 <div class="signal" id="crossCoinCall" role="status">NO CALL</div>
@@ -382,15 +386,18 @@ pre{white-space:pre-wrap;word-break:break-word;color:#d5e4ff;font-size:12px}
           !Number.isFinite(q.expiresAt) || q.expiresAt <= now || q.expiresAt > now+900000 ||
           ![q.yesBid,q.noBid].every(v => Number.isFinite(v) && v>0 && v<100) ||
           q.yesBid+q.noBid>100 || q.receivedAt < (bookQuotes.get(q.ticker)?.receivedAt ?? 0)) return;
+      window.dispatchEvent(new CustomEvent('banktrades:kalshi-stream-quote',{detail:q}));
       bookQuotes.set(q.ticker,q);
       paintBid(q.ticker);
     });
     stream.addEventListener('unavailable', event => {
       let q;
       try { q = JSON.parse(event.data); } catch { return; }
+      if (q && typeof q.ticker === 'string') window.dispatchEvent(new CustomEvent('banktrades:kalshi-stream-unavailable',{detail:q.ticker}));
       if (q && bookQuotes.delete(q.ticker)) paintBid(q.ticker);
     });
     stream.addEventListener('error', () => {
+      window.dispatchEvent(new CustomEvent('banktrades:kalshi-stream-unavailable'));
       bookQuotes.clear();
       for (const ticker of liveRows.keys()) paintBid(ticker);
     });
@@ -1117,7 +1124,7 @@ const desk=document.getElementById('signalDesk'),grid=document.getElementById('l
 if(desk&&grid){desk.classList.add('terminal-analysis');grid.append(desk)}
 document.querySelectorAll('[data-open-tab]').forEach(link=>link.addEventListener('click',()=>{const button=document.querySelector('[data-protab="'+link.dataset.openTab+'"]');if(button)button.click()}));
 })();
-</script><script defer src="/kaibot.js?v=paper-modes-5"></script><script defer src="/kaibot-command.js?v=live-state-6"></script><script defer src="/paper-monitor.js?v=1"></script><script defer src="/arcade-crew.js?v=1"></script><script defer src="/premium.js?v=nov23-live-bids"></script><script defer src="/terminal-enhancements.js?v=1"></script><script defer src="/spot-timeframes.js?v=1"></script><script defer src="/btc-spot-chart.js?v=voice-candle-evidence"></script><script defer src="/btc-lock-radar.js?v=official-btc-round"></script><script defer src="/command-layout.js?v=radar-context-3"></script><script defer src="/flip-watcher.js?v=4"></script><script defer src="/btc-market-intel.js?v=2"></script><script defer src="/dashboard-session.js"></script><script defer src="/learning-lab.js"></script><script defer src="/upgrade-status.js?v=kai-reconcile-fix"></script><script defer src="/coinbase-direct.js?v=market-desk-4"></script><script>
+</script><script defer src="/kaibot.js?v=paper-modes-5"></script><script defer src="/kaibot-command.js?v=live-state-6"></script><script defer src="/paper-monitor.js?v=1"></script><script defer src="/arcade-crew.js?v=1"></script><script defer src="/premium.js?v=nov23-live-bids"></script><script defer src="/terminal-enhancements.js?v=1"></script><script defer src="/spot-timeframes.js?v=1"></script><script defer src="/btc-spot-chart.js?v=voice-candle-evidence"></script><script defer src="/btc-lock-radar.js?v=official-btc-round"></script><script defer src="/command-layout.js?v=radar-context-3"></script><script defer src="/flip-watcher.js?v=5"></script><script defer src="/btc-market-intel.js?v=2"></script><script defer src="/dashboard-session.js"></script><script defer src="/learning-lab.js"></script><script defer src="/upgrade-status.js?v=kai-reconcile-fix"></script><script defer src="/coinbase-direct.js?v=market-desk-4"></script><script>
 (()=>{'use strict';
 const tbody=document.getElementById('premiumRows'),strip=document.getElementById('premiumStrip'),badge=document.getElementById('premiumHealth');if(!tbody||!strip||!badge)return;
 const feedKey='banktrades:verified-alert-feed-v1';

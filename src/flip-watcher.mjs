@@ -1,6 +1,7 @@
 const ASSETS = ['BTC', 'ETH', 'SOL', 'XRP', 'DOGE', 'BNB', 'HYPE', 'ZEC'];
 const SPOT_ASSETS = new Set(['BTC', 'ETH', 'SOL', 'XRP', 'DOGE']);
 const MAX_QUOTE_AGE = 5000;
+const STREAM_QUOTE_AGE = 1800;
 const FLIP_START = 56;
 const FLIP_CONFIRM = 65;
 const FLIP_HOLD = 60_000;
@@ -25,6 +26,27 @@ export function readFlipQuote(row, now) {
   if (![UP, DOWN].every(({bid, ask}) => bid >= 0 && bid <= ask && ask <= 100) ||
       UP.bid + DOWN.bid > 100 || UP.ask + DOWN.ask < 100) return null;
   return {ticker: market.ticker, close, at, UP, DOWN, strike: Number(market.floor_strike) || null};
+}
+
+export function readFlipBook(book, now) {
+  const asset = /^KX([A-Z]+)15M-/.exec(book?.ticker)?.[1];
+  if (!ASSETS.includes(asset) || !Number.isFinite(book.receivedAt) || book.receivedAt > now + 2000 ||
+      now - book.receivedAt > STREAM_QUOTE_AGE || !(book.expiresAt > now && book.expiresAt <= now + 900_000) ||
+      ![book.yesBid, book.noBid].every(bid => Number.isFinite(bid) && bid > 0 && bid < 100) ||
+      book.yesBid + book.noBid >= 100) return null;
+  const ask = bid => Math.round((100 - bid) * 100) / 100;
+  return {
+    asset, ticker: book.ticker, close: book.expiresAt, at: book.receivedAt, fromStream: true,
+    // Both prices are positive-size top levels in the relay's validated book.
+    UP: {bid: book.yesBid, ask: ask(book.noBid), hasAskLiquidity: true},
+    DOWN: {bid: book.noBid, ask: ask(book.yesBid), hasAskLiquidity: true},
+  };
+}
+
+export function signalReturn(signal, liveBid) {
+  const bid = signal?.exit?.bid ?? liveBid;
+  if (!(signal?.entry > 0) || !(Number.isFinite(bid) && bid > 0)) return null;
+  return (bid - signal.entry) / signal.entry;
 }
 
 export function observeFlip(previous, quote) {
@@ -74,14 +96,11 @@ export function entryCall(quote, flip, frames, flow, remaining, now) {
   if (remaining <= 30_000) return ['WAIT', 'Kalshi settles on a benchmark average. A last-second spot cross can differ from settlement.'];
   if (remaining <= 60_000) return ['WAIT', 'The final benchmark averaging window is underway.'];
   const side = flip.candidate;
-  if (flip.confirmed && side && side !== flip.confirmed) {
-    const progress = flip.strongSince === null ? 'Needs a 65% bid' : Math.floor(flip.held / 1000) + '/60 seconds above the threshold';
-    return ['WAIT', side + ' is starting to flip. ' + progress + '.'];
-  }
   if (flip.flippedAt && now - flip.flippedAt <= 60_000 && side === flip.confirmed && quote[side].bid >= FLIP_CONFIRM) {
     const {ask, bid} = quote[side];
     if (ask < 95 && ask - bid <= 4) return ['BUY ' + side, side + ' held a 65%+ bid for a full minute.', side];
-    return ['WAIT', side + ' flipped. Waiting for a tighter spread and an ask below 95%.'];
+    const blocker = ask >= 95 ? 'The buy ask is already ' + ask.toFixed(1) + '%.' : 'The spread is too wide.';
+    return ['WAIT', side + ' flip confirmed after 60 seconds at a 65%+ bid. ' + blocker];
   }
   const frame = frames?.find(f => f.minutes === 5)?.structure;
   const slow = frames?.find(f => f.minutes === 15)?.structure;
@@ -91,7 +110,7 @@ export function entryCall(quote, flip, frames, flow, remaining, now) {
   const setup = frame?.trend === 'UP' && frame.zone === 'discount' ? 'UP' :
     frame?.trend === 'DOWN' && (frame.zone === 'premium' || bearishAgreement) ? 'DOWN' : null;
   if (setup) {
-    const {bid, ask, askSize} = quote[setup];
+    const {bid, ask, askSize, hasAskLiquidity} = quote[setup];
     const label = setup === 'UP' ? '5m uptrend pulled back' :
       bearishAgreement ? '5m and 15m downside setups agree' : '5m downtrend bounced';
     if (side === setup && bid > 0 && ask - bid <= 4 && ask < 95) {
@@ -99,10 +118,14 @@ export function entryCall(quote, flip, frames, flow, remaining, now) {
     }
     if (fast?.trend === setup && (setup === 'UP' || slow?.trend === 'DOWN') &&
         (setup === 'UP' ? flow >= 20 : flow <= -20) && bid > 0 &&
-        askSize > 0 && ask <= 40 && ask - bid <= Math.min(4, ask / 2)) {
+        (hasAskLiquidity || askSize > 0) && ask <= 40 && ask - bid <= Math.min(4, ask / 2)) {
       return ['BUY ' + setup, label + '. Short-term momentum and BTC order flow support ' + setup + '.', setup, true];
     }
     return ['WAIT', label + '. Waiting for stronger confirmation and a tight spread.'];
+  }
+  if (flip.confirmed && side && side !== flip.confirmed) {
+    const progress = flip.strongSince === null ? 'Needs a 65% bid' : Math.floor(flip.held / 1000) + '/60 seconds above the threshold';
+    return ['WAIT', side + ' is starting to flip. ' + progress + '.'];
   }
   if (flip.strongSince !== null && !flip.confirmed) {
     return ['WAIT', side + ' has held a 65%+ bid for ' + Math.floor(flip.held / 1000) + '/60 seconds.'];
@@ -147,7 +170,7 @@ function mount(panel) {
   const actionLabel = field('action'), surface = field('surface'), sweep = field('sweep');
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   let signalAnimation;
-  const quotes = new Map(), flips = new Map(), spot = new Map(), spotRequested = new Map();
+  const quotes = new Map(), markets = new Map(), flips = new Map(), spot = new Map(), spotRequested = new Map();
   const signalKey = 'banktrades:flip-watcher:v1:' + (window.__BANK_TRADES_USER_ID__ || 'local') + ':signals';
   const signals = {};
   try {
@@ -164,18 +187,30 @@ function mount(panel) {
     if (!SPOT_ASSETS.has(asset) || now - (spotRequested.get(asset) ?? 0) < 60_000) return;
     spotRequested.set(asset, now);
     fetch('/.netlify/functions/spot-timeframes?asset=' + encodeURIComponent(asset), {signal: AbortSignal.timeout(8000)})
-      .then(r => r.ok ? r.json() : null).then(data => { if (data?.fresh) spot.set(asset, data); }).catch(() => {});
+      .then(r => r.ok ? r.json() : null).then(data => {
+        if (data?.fresh) {
+          spot.set(asset, data);
+          if (selector.value === asset) render();
+        }
+      }).catch(() => {});
   }
   const format = value => Number.isFinite(value) ? value.toFixed(Number.isInteger(value) ? 0 : Number.isInteger(value * 10) ? 1 : 2) + '%' : '—';
+  const roi = new Intl.NumberFormat('en-US', {style:'percent', maximumFractionDigits:1, signDisplay:'exceptZero'});
   const money = new Intl.NumberFormat('en-US', {style:'currency', currency:'USD', signDisplay:'exceptZero'});
   function render() {
     if (document.hidden) return;
     const asset = selector.value, now = Date.now();
     const latest = quotes.get(asset), flip = flips.get(asset);
-    const quote = latest && latest.close > now && now - latest.at <= MAX_QUOTE_AGE ? latest : null;
+    const quote = latest && latest.close > now && now - latest.at <= (latest.fromStream ? STREAM_QUOTE_AGE : MAX_QUOTE_AGE) ? latest : null;
     requestSpot(asset, now);
     const data = spot.get(asset);
-    const frames = now - data?.latestCandleAt <= 180_000 ? data?.timeframes : null;
+    const liveSpot = asset === 'BTC' && now - btcSpot?.t <= 3000 ? btcSpot.price : null;
+    const frames = now - data?.latestCandleAt <= 180_000 ? data.timeframes?.map(frame => {
+      const structure = frame.structure;
+      if (!(liveSpot > 0 && structure?.midpoint > 0)) return frame;
+      const zone = liveSpot > structure.midpoint ? 'premium' : liveSpot < structure.midpoint ? 'discount' : 'equilibrium';
+      return {...frame, structure:{...structure, zone}};
+    }) : null;
     const remaining = quote ? quote.close - now : 0;
     const seconds = Math.ceil(remaining / 1000);
     set('round', quote ? Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0') + ' left' : 'Waiting for market');
@@ -188,8 +223,8 @@ function mount(panel) {
       const trend = frames?.find(f => f.minutes === minutes)?.structure;
       set('trend' + minutes, trend?.trend ?? '—');
     }
-    const liveSpot = asset === 'BTC' && now - btcSpot?.t <= 5000 ? btcSpot.price : null;
-    const target = quote?.strike;
+    const market = markets.get(asset);
+    const target = quote?.strike ?? (quote?.ticker === market?.ticker ? market?.strike : null);
     set('target', target ? '$' + target.toLocaleString('en-US', {maximumFractionDigits: 4}) +
       (liveSpot ? ' · Coinbase ' + money.format(liveSpot - target) + ' vs. target' : '') : '—');
     const total = btcFlow?.up + btcFlow?.down;
@@ -246,27 +281,59 @@ function mount(panel) {
       reason += ' Coinbase final-minute average so far is ' + money.format(liveAverage - target) + ' vs. strike.';
     }
     set('reason', reason);
+    const liveBid = quote && side ? quote[side].bid : null;
+    const estimatedReturn = signalReturn(signal, liveBid);
     set('entryPrice', format(signal?.entry));
-    set('liveBid', format(quote && side ? quote[side].bid : null));
+    set('liveBid', format(liveBid));
     set('exitPrice', format(signal?.exit?.bid));
+    set('returnLabel', signal?.exit ? 'Est. exit return' : 'Est. return');
+    set('signalReturn', estimatedReturn === null ? '—' : roi.format(estimatedReturn));
+    field('signalReturn').dataset.result = estimatedReturn > 0 ? 'gain' : estimatedReturn < 0 ? 'loss' : 'flat';
   }
   let btcSpot, btcFlow, btcFinalAverage;
   window.addEventListener('banktrades:btc-spot-tick', ({detail}) => {
-    if (Number.isFinite(detail?.price) && Number.isFinite(detail?.t)) btcSpot = detail;
+    if (!Number.isFinite(detail?.price) || !Number.isFinite(detail?.t) || detail.t <= (btcSpot?.t ?? 0)) return;
+    btcSpot = detail;
+    if (selector.value === 'BTC') render();
   });
-  window.addEventListener('banktrades:btc-taker-flow', ({detail}) => { btcFlow = detail; });
+  window.addEventListener('banktrades:btc-taker-flow', ({detail}) => {
+    btcFlow = detail;
+    if (selector.value === 'BTC') render();
+  });
   window.addEventListener('banktrades:btc-final-average', ({detail}) => { btcFinalAverage = detail; });
-  window.addEventListener('banktrades:kalshi-quote', ({detail}) => {
-    if (document.hidden) return;
-    const asset = detail?.asset, now = Date.now();
-    const quote = readFlipQuote(detail, now);
-    if (!quote) return;
-    if (quotes.get(asset)?.at >= quote.at) return;
+  function acceptQuote(asset, quote, now) {
+    const old = quotes.get(asset);
+    if (old && (quote.close < old.close || quote.at < old.at ||
+        (quote.at === old.at && (!quote.fromStream || old.fromStream)))) return;
+    if (old?.fromStream && !quote.fromStream && old.ticker === quote.ticker && now - old.at <= STREAM_QUOTE_AGE) return;
     quotes.set(asset, quote);
     const flip = observeFlip(flips.get(asset), quote);
     flips.set(asset, flip);
     if (advancePosition(signals[asset], quote, flip)) saveSignals();
     if (selector.value === asset) render();
+  }
+  window.addEventListener('banktrades:kalshi-quote', ({detail}) => {
+    if (document.hidden) return;
+    const now = Date.now();
+    const quote = readFlipQuote(detail, now);
+    if (!quote) return;
+    markets.set(detail.asset, quote);
+    acceptQuote(detail.asset, quote, now);
+  });
+  window.addEventListener('banktrades:kalshi-stream-quote', ({detail}) => {
+    if (document.hidden) return;
+    const now = Date.now(), book = readFlipBook(detail, now);
+    if (book) acceptQuote(book.asset, book, now);
+  });
+  window.addEventListener('banktrades:kalshi-stream-unavailable', ({detail:ticker}) => {
+    for (const [asset, quote] of quotes) {
+      if (quote.fromStream && (!ticker || ticker === quote.ticker)) {
+        quotes.delete(asset);
+        const flip = flips.get(asset);
+        if (flip) flips.set(asset, {...flip, candidate:null, strongSince:null, held:0});
+        if (selector.value === asset) render();
+      }
+    }
   });
   selector.addEventListener('change', render);
   document.addEventListener('visibilitychange', () => {
