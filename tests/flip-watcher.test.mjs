@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {observeFlip, readFlipQuote, reviewPosition} from '../src/flip-watcher.mjs';
+import {advancePosition, entryCall, observeFlip, readFlipQuote, reviewPosition, signalDisplay, startSignal} from '../src/flip-watcher.mjs';
 import {summarizeSpotCandles} from '../netlify/functions/spot-timeframes.mjs';
 
 const quote = (at, up, ticker = 'BTC1') => ({
@@ -62,4 +62,29 @@ test('structure uses complete aligned candles and reports a pullback below the m
   const frame = candles => summarizeSpotCandles(candles, now).timeframes.find(item => item.minutes === 5).structure;
   assert.deepEqual(frame(rows), {trend: 'UP', zone: 'discount'});
   assert.equal(frame(rows.slice(1)), null);
+});
+
+
+test('a 1% ask can signal with depth and aligned evidence, then follows through to a latched sell', () => {
+  const now = 125_000;
+  const frames = [
+    {minutes: 1, structure: {trend: 'UP'}},
+    {minutes: 5, structure: {trend: 'UP', zone: 'discount'}},
+    {minutes: 15, structure: {trend: 'UP'}},
+  ];
+  const flip = {candidate: 'DOWN', confirmed: 'DOWN', held: 120_000};
+  const cheap = {...quote(now, 0.75), UP: {bid: 0.75, ask: 1, askSize: 100}};
+  const [action, reason, side, early] = entryCall(cheap, flip, frames, 21, 90_000, now);
+  assert.equal(action, 'BUY UP');
+  assert.notEqual(entryCall({...cheap, UP: {...cheap.UP, askSize: 0}}, flip, frames, 21, 90_000, now)[0], 'BUY UP');
+  assert.notEqual(entryCall({...cheap, UP: {...cheap.UP, bid: 0.1}}, flip, frames, 21, 90_000, now)[0], 'BUY UP');
+  assert.notEqual(entryCall(cheap, flip, frames, 0, 90_000, now)[0], 'BUY UP');
+  const tracked = startSignal(cheap, side, reason, now, early);
+  assert.equal(signalDisplay(tracked, cheap, flip, now).action, 'BUY UP');
+  assert.equal(signalDisplay(tracked, {...cheap, UP: {...cheap.UP, ask: 1.1}}, flip, now).action, 'HOLD');
+  assert.equal(signalDisplay(tracked, cheap, flip, now + 12_001).action, 'HOLD');
+  advancePosition(tracked, quote(now + 13_000, 4), flip);
+  advancePosition(tracked, quote(now + 14_000, 3.25), flip);
+  assert.equal(signalDisplay(tracked, quote(now + 16_000, 6), flip, now + 16_000).action, 'TAKE PROFIT');
+  assert.equal(tracked.exit.bid, 3.25);
 });

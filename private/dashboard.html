@@ -29,7 +29,7 @@ pre{white-space:pre-wrap;word-break:break-word;color:#d5e4ff;font-size:12px}
 #flipWatcher button:disabled{opacity:.55}
 #flipWatcher p{margin:5px 0;overflow-wrap:anywhere}
 #flipWatcher [data-flip="round"]{font-size:12px;color:#b9cbe3}
-#flipWatcher [data-flip="action"]{margin-top:8px;padding:6px 9px;border-left:4px solid currentColor;border-radius:6px;background:#1b2b44;color:#ffd88c;font-size:clamp(20px,4vw,29px);font-weight:900;line-height:1.15}
+#flipWatcher [data-flip="action"]{margin-top:8px;padding:6px 9px;border-left:4px solid currentColor;border-radius:6px;background:#1b2b44;color:#ffd88c;font-size:clamp(25px,5vw,34px);font-weight:900;line-height:1.15}
 #flipWatcher [data-tone="up"]{color:#81f3b3}
 #flipWatcher [data-tone="down"]{color:#ffb0bd}
 #flipWatcher [data-tone="profit"]{color:#8bf5ff}
@@ -41,6 +41,9 @@ pre{white-space:pre-wrap;word-break:break-word;color:#d5e4ff;font-size:12px}
 #flipWatcher .flip-quotes>div+div strong{color:#ffb0bd}
 #flipWatcher .flip-quotes b{color:#a4efff}
 #flipWatcher .flip-quotes span{display:block;font-size:13px}
+#flipWatcher .flip-prices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:8px 0}
+#flipWatcher .flip-prices>div{padding:7px 8px;border:1px solid #435b80;border-radius:7px;background:#182b45}
+#flipWatcher .flip-prices b{display:block;color:#a4efff;font-size:23px;line-height:1.2}
 #flipWatcher details{margin-top:6px;border-top:1px solid #3f5474;padding-top:4px}
 #flipWatcher summary{padding:6px 0;cursor:pointer;font-weight:700}
 #flipWatcher label,#flipWatcher dt{display:block;font-size:12px;color:#c5d8ee}
@@ -83,12 +86,17 @@ pre{white-space:pre-wrap;word-break:break-word;color:#d5e4ff;font-size:12px}
 <p data-flip="round">Waiting for a fresh Kalshi round</p>
 <p data-flip="action" role="status">WAIT</p>
 <p class="flip-reason" data-flip="reason">Loading live quotes.</p>
+<div class="flip-prices">
+<div><small>Signal entry / your fill</small><b data-flip="entryPrice">—</b></div>
+<div><small>Sell signal price</small><b data-flip="exitPrice">—</b></div>
+</div>
+<small data-flip="position">Waiting for an entry signal</small>
+<small data-flip="sellSummary"></small>
+<details><summary>Live UP and DOWN prices</summary>
 <div class="flip-quotes">
 <div><strong>UP</strong><span>Buy ask <b data-flip="UPAsk">—</b></span><span>Sell bid <b data-flip="UPBid">—</b></span></div>
 <div><strong>DOWN</strong><span>Buy ask <b data-flip="DOWNAsk">—</b></span><span>Sell bid <b data-flip="DOWNBid">—</b></span></div>
-</div>
-<small data-flip="position">No position tracked</small>
-<small data-flip="sellSummary"></small>
+</div></details>
 <details>
 <summary>Track my fill</summary>
 <dl><div><dt>Estimated P&amp;L at top bid</dt><dd data-flip="sell">—</dd></div><div><dt>Opposite-side bid</dt><dd data-flip="reversal">—</dd></div>
@@ -116,7 +124,7 @@ pre{white-space:pre-wrap;word-break:break-word;color:#d5e4ff;font-size:12px}
 <div><dt>15m spot structure</dt><dd data-flip="trend15">—</dd></div><div><dt>1h spot structure</dt><dd data-flip="trend60">—</dd></div>
 <div><dt>Kalshi target</dt><dd data-flip="target">—</dd></div><div><dt>BTC spot flow · 30s</dt><dd data-flip="flow">—</dd></div>
 <div><dt>BTC final-minute average so far</dt><dd data-flip="finalAverage">—</dd></div></dl>
-<small>Discount means below the recent spot range midpoint. Premium means above it. An entry watch is an experimental setup, and the panel places no orders.</small>
+<small>Discount means below the recent spot range midpoint. Premium means above it. Signals follow quoted prices while your dashboard is open. Record your fill to track your own position. Orders are manual.</small>
 </details>
 </section><section id="crossCoinCaller" aria-labelledby="crossCoinHeading">
 <h2 id="crossCoinHeading">KALSHI CROSS-COIN CALLER</h2>
@@ -1109,7 +1117,7 @@ const desk=document.getElementById('signalDesk'),grid=document.getElementById('l
 if(desk&&grid){desk.classList.add('terminal-analysis');grid.append(desk)}
 document.querySelectorAll('[data-open-tab]').forEach(link=>link.addEventListener('click',()=>{const button=document.querySelector('[data-protab="'+link.dataset.openTab+'"]');if(button)button.click()}));
 })();
-</script><script defer src="/kaibot.js?v=paper-modes-5"></script><script defer src="/kaibot-command.js?v=live-state-6"></script><script defer src="/paper-monitor.js?v=1"></script><script defer src="/arcade-crew.js?v=1"></script><script defer src="/premium.js?v=nov23-live-bids"></script><script defer src="/terminal-enhancements.js?v=1"></script><script defer src="/spot-timeframes.js?v=1"></script><script defer src="/btc-spot-chart.js?v=voice-candle-evidence"></script><script defer src="/btc-lock-radar.js?v=official-btc-round"></script><script defer src="/command-layout.js?v=radar-context-3"></script><script defer src="/flip-watcher.js?v=1"></script><script defer src="/btc-market-intel.js?v=2"></script><script defer src="/dashboard-session.js"></script><script defer src="/learning-lab.js"></script><script defer src="/upgrade-status.js?v=kai-reconcile-fix"></script><script defer src="/coinbase-direct.js?v=market-desk-4"></script><script>
+</script><script defer src="/kaibot.js?v=paper-modes-5"></script><script defer src="/kaibot-command.js?v=live-state-6"></script><script defer src="/paper-monitor.js?v=1"></script><script defer src="/arcade-crew.js?v=1"></script><script defer src="/premium.js?v=nov23-live-bids"></script><script defer src="/terminal-enhancements.js?v=1"></script><script defer src="/spot-timeframes.js?v=1"></script><script defer src="/btc-spot-chart.js?v=voice-candle-evidence"></script><script defer src="/btc-lock-radar.js?v=official-btc-round"></script><script defer src="/command-layout.js?v=radar-context-3"></script><script defer src="/flip-watcher.js?v=2"></script><script defer src="/btc-market-intel.js?v=2"></script><script defer src="/dashboard-session.js"></script><script defer src="/learning-lab.js"></script><script defer src="/upgrade-status.js?v=kai-reconcile-fix"></script><script defer src="/coinbase-direct.js?v=market-desk-4"></script><script>
 (()=>{'use strict';
 const tbody=document.getElementById('premiumRows'),strip=document.getElementById('premiumStrip'),badge=document.getElementById('premiumHealth');if(!tbody||!strip||!badge)return;
 const feedKey='banktrades:verified-alert-feed-v1';
