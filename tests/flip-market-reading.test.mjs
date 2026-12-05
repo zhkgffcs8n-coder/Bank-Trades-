@@ -77,3 +77,16 @@ test('live structure looks for an actual turn in fresh spot samples', () => {
   assert.equal(liveStructureTurn(steps,at+2001),null);
   assert.equal(liveStructureTurn(steps.slice(1),at),null);
 });
+
+test('five-minute range premium maps to BUY DOWN only after a supported turn', () => {
+  const quote = book(82, 16);
+  const premium = [{minutes:5, structure:{trend:'RANGE',zone:'premium'}}];
+  const flip = {candidate:'UP',confirmed:'UP',strongSince:0,held:120_000};
+  assert.equal(entryCall(quote,flip,premium,0,180_000,at,{turn:'DOWN'})[0],'BUY DOWN');
+  assert.equal(entryCall(quote,flip,premium,0,180_000,at,{turn:'UP'})[0],'WAIT');
+  assert.equal(entryCall(quote,flip,premium,25,180_000,at,{turn:'DOWN'})[0],'WAIT');
+  assert.equal(entryCall(book(73,16),flip,premium,0,180_000,at,{turn:'DOWN'})[0],'WAIT');
+
+  const discount = [{minutes:5, structure:{trend:'RANGE',zone:'discount'}}];
+  assert.equal(entryCall(book(16,82),flip,discount,0,180_000,at,{turn:'UP'})[0],'BUY UP');
+});
