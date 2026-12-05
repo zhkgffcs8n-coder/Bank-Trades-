@@ -7,6 +7,7 @@ const FLIP_START = 56;
 const FLIP_CONFIRM = 65;
 const FLIP_HOLD = 60_000;
 const ENTRY_DISPLAY_MS = 12_000;
+const SIGNAL_STAKE_DOLLARS = 20;
 const opposite = side => side === 'UP' ? 'DOWN' : 'UP';
 
 function price(market, field) {
@@ -48,6 +49,13 @@ export function signalReturn(signal, liveBid) {
   const bid = signal?.exit?.bid ?? liveBid;
   if (!(signal?.entry > 0) || !(Number.isFinite(bid) && bid > 0)) return null;
   return (bid - signal.entry) / signal.entry;
+}
+
+export function signalEstimate(signal, liveBid) {
+  const rate = signalReturn(signal, liveBid);
+  if (rate === null) return null;
+  const stake = signal.stake ?? SIGNAL_STAKE_DOLLARS;
+  return {stake, rate, profit: stake * rate};
 }
 
 export function observeFlip(previous, quote) {
@@ -168,7 +176,7 @@ export function entryCall(quote, flip, frames, flow, remaining, now, context) {
 export function startSignal(quote, side, reason, now, early = false) {
   const {bid, ask} = quote[side];
   return {
-    ticker: quote.ticker, close: quote.close, side, reason, at: now, entry: ask, count: 1, fees: 0, peak: bid,
+    ticker: quote.ticker, close: quote.close, side, reason, at: now, entry: ask, count: 1, fees: 0, peak: bid, stake: SIGNAL_STAKE_DOLLARS,
     early, follow: Math.min(70, ask + (early ? Math.max(2, ask * 0.2) : 8)),
     trail: Math.min(8, Math.max(early ? 0.5 : 2, ask * 0.12)),
     target: null, stop: Math.max(0, Math.round((bid - (early ? bid * 0.25 : Math.max(1, ask * 0.12))) * 100 - 0.5) / 100),
@@ -360,13 +368,14 @@ function mount(panel) {
     }
     set('reason', reason);
     const liveBid = quote && side ? quote[side].bid : null;
-    const estimatedReturn = signalReturn(signal, liveBid);
+    const estimate = signalEstimate(signal, liveBid);
     set('entryPrice', format(signal?.entry));
     set('liveBid', format(liveBid));
     set('exitPrice', format(signal?.exit?.bid));
-    set('returnLabel', signal?.exit ? 'Est. exit return' : 'Est. return');
-    set('signalReturn', estimatedReturn === null ? '—' : roi.format(estimatedReturn));
-    field('signalReturn').dataset.result = estimatedReturn > 0 ? 'gain' : estimatedReturn < 0 ? 'loss' : 'flat';
+    set('returnLabel', (signal?.exit ? 'Exit P&L on $' : 'Est. P&L on $') + (estimate?.stake ?? SIGNAL_STAKE_DOLLARS));
+    set('signalProfit', estimate ? money.format(estimate.profit) : '—');
+    set('signalReturn', estimate ? roi.format(estimate.rate) + ' before fees' : '');
+    field('signalProfit').dataset.result = estimate?.profit > 0 ? 'gain' : estimate?.profit < 0 ? 'loss' : 'flat';
   }
   let btcFlow, btcFinalAverage;
   window.addEventListener('banktrades:spot-price', ({detail}) => {
