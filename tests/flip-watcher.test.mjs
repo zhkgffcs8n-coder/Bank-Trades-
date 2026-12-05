@@ -175,3 +175,26 @@ test('fast flip requires two fresh post-exit quotes on the opposite side of the 
     assert.equal(observeReentry(first,signal,{...snapshot(now+500),close:now+59_000}),null);
   }
 });
+
+test('a ZEC-style DOWN confirmation takes priority and exits an earlier UP call', () => {
+  const now = 125_000, ticker = 'KXZEC15M-TEST';
+  const market = {...quote(now, 28, ticker), close:now + 542_000};
+  const flip = {candidate:'DOWN', confirmed:'DOWN', held:60_000, flippedAt:null};
+  const frames = [
+    {minutes:1,structure:{trend:'RANGE',zone:'discount'}},
+    {minutes:5,structure:{trend:'DOWN',zone:'premium'}},
+    {minutes:15,structure:{trend:'RANGE',zone:'premium'}},
+  ];
+  const waiting = {ticker, side:'DOWN', pullbackAt:null};
+  assert.equal(entryCall(market,flip,frames,37,542_000,now,{sequence:waiting})[0],'BUY DOWN');
+  const wide = {...market, DOWN:{bid:market.DOWN.bid, ask:market.DOWN.bid + 8}};
+  assert.equal(entryCall(wide,flip,frames,37,542_000,now,{sequence:waiting})[0],'WAIT');
+  const prior = startSignal(quote(now - 15_000, 36, ticker),'UP','Earlier setup',now - 15_000,true);
+  assert.equal(reviewPosition(prior,market,flip,'UP').action,'HOLD');
+  assert.equal(advancePosition(prior,market,flip,'DOWN'),true);
+  assert.equal(prior.exit.action,'EXIT');
+  assert.match(prior.exit.reason,/DOWN held/);
+  const opposedQuote = {...quote(now,70,ticker), close:market.close};
+  const opposedFlip = {candidate:'UP', confirmed:'UP', held:60_000, flippedAt:now};
+  assert.equal(entryCall(opposedQuote,opposedFlip,frames,37,542_000,now,{sequence:waiting})[0],'WAIT');
+});
