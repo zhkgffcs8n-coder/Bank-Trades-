@@ -1,0 +1,254 @@
+const ASSETS = ['BTC', 'ETH', 'SOL', 'XRP', 'DOGE', 'BNB', 'HYPE', 'ZEC'];
+const SPOT_ASSETS = new Set(['BTC', 'ETH', 'SOL', 'XRP', 'DOGE']);
+const MAX_QUOTE_AGE = 5000;
+const FLIP_START = 56;
+const FLIP_CONFIRM = 65;
+const FLIP_HOLD = 60_000;
+const opposite = side => side === 'UP' ? 'DOWN' : 'UP';
+
+function price(market, field) {
+  const dollars = market[field + '_dollars'];
+  const value = dollars ?? market[field];
+  return value == null || value === '' ? NaN : Math.round(Number(value) * (dollars == null ? 100 : 10_000)) / 100;
+}
+
+export function readFlipQuote(row, now) {
+  const {asset, market, available} = row ?? {};
+  const at = Date.parse(row?.quote_received_at);
+  const close = Date.parse(market?.close_time);
+  if (!available || !ASSETS.includes(asset) || !market?.ticker?.startsWith('KX' + asset + '15M-') ||
+      !Number.isFinite(at) || at > now + 2000 || now - at > MAX_QUOTE_AGE || !(close > now && close <= now + 900_000)) return null;
+  const UP = {bid: price(market, 'yes_bid'), ask: price(market, 'yes_ask')};
+  const DOWN = {bid: price(market, 'no_bid'), ask: price(market, 'no_ask')};
+  if (![UP, DOWN].every(({bid, ask}) => bid >= 0 && bid <= ask && ask <= 100) ||
+      UP.bid + DOWN.bid > 100 || UP.ask + DOWN.ask < 100) return null;
+  return {ticker: market.ticker, close, at, UP, DOWN, strike: Number(market.floor_strike) || null};
+}
+
+export function observeFlip(previous, quote) {
+  const side = quote.UP.bid >= FLIP_START ? 'UP' : quote.DOWN.bid >= FLIP_START ? 'DOWN' : null;
+  const sameRound = previous?.ticker === quote.ticker;
+  const continuous = sameRound && quote.at - previous.at <= MAX_QUOTE_AGE;
+  const confirmed = sameRound ? previous.confirmed : null;
+  const strongSince = side && quote[side].bid >= FLIP_CONFIRM
+    ? (continuous && previous.candidate === side ? previous.strongSince : null) ?? quote.at
+    : null;
+  const held = strongSince === null ? 0 : quote.at - strongSince;
+  const nextConfirmed = held >= FLIP_HOLD ? side : confirmed;
+  const flipped = Boolean(confirmed && nextConfirmed !== confirmed);
+  return {
+    ticker: quote.ticker, at: quote.at, candidate: side, strongSince, held, confirmed: nextConfirmed,
+    flippedAt: flipped ? quote.at : sameRound ? previous.flippedAt : null,
+  };
+}
+
+const proceeds = (position, bid) => (bid - position.entry) * position.count / 100 - position.fees;
+const trailed = (position, peak) => peak >= position.follow ||
+  (position.lockProfit != null && proceeds(position, peak) >= position.lockProfit);
+
+export function reviewPosition(position, quote, flip) {
+  if (quote.ticker !== position.ticker) return {action: 'ROUND CLOSED', reason: 'Check Kalshi for the fill or settlement.'};
+  if (position.exit) return position.exit;
+  const bid = quote[position.side].bid;
+  const otherSide = opposite(position.side);
+  const opposingBid = quote[otherSide].bid;
+  if (bid <= 0) return {action: 'NO CASH-OUT BID', reason: 'Kalshi has no positive bid for this side.'};
+  const peak = position.peak ?? position.entry;
+  if (flip.confirmed === otherSide && flip.held >= FLIP_HOLD && opposingBid >= FLIP_CONFIRM) {
+    return {action: 'EXIT', reason: otherSide + ' held a 65%+ bid for a full minute.'};
+  }
+  if (position.stop !== null && bid <= position.stop) return {action: 'EXIT', reason: 'Bid hit your safety stop.'};
+  if (position.target !== null && bid >= position.target) return {action: 'TAKE PROFIT', reason: 'Bid reached your cash-out target.'};
+  if (trailed(position, peak) && peak - bid >= position.trail) {
+    return {action: proceeds(position, bid) > 0 ? 'TAKE PROFIT' : 'EXIT', reason: 'Bid fell ' + (peak - bid).toFixed(1) + ' points from its peak.'};
+  }
+  if (opposingBid >= FLIP_START) return {action: 'EXIT WATCH', reason: otherSide + ' is gaining. Flip confirmation is still pending.'};
+  return {action: 'HOLD', reason: trailed(position, peak) ? 'Profit trail is active.' : 'Watching the bid and opposite-side pressure.'};
+}
+
+function entryCall(quote, flip, frames, flow, remaining, now) {
+  if (remaining <= 30_000) return ['FINAL 30S WATCH', 'Kalshi settles on a benchmark average. A last-second spot cross can differ from settlement.'];
+  if (remaining <= 60_000) return ['SETTLEMENT WATCH', 'The final benchmark averaging window is underway.'];
+  const side = flip.candidate;
+  if (flip.confirmed && side && side !== flip.confirmed) {
+    const progress = flip.strongSince === null ? 'Needs a 65% bid' : Math.floor(flip.held / 1000) + '/60 seconds above the threshold';
+    return ['FLIP STARTING · ' + side, progress + '.'];
+  }
+  if (flip.flippedAt && now - flip.flippedAt <= 60_000 && side === flip.confirmed && quote[side].bid >= FLIP_CONFIRM) {
+    const {ask, bid} = quote[side];
+    if (ask < 95 && ask - bid <= 4) return ['BUY ' + side + ' WATCH', 'Confirmed flip. ' + side + ' held a 65%+ bid for a full minute.'];
+    return ['FLIP CONFIRMED · ' + side, 'Waiting for a tighter spread and an ask below 95%.'];
+  }
+  const frame = frames?.find(f => f.minutes === 5)?.structure;
+  const fastTrend = frames?.find(f => f.minutes === 1)?.structure?.trend;
+  const setup = frame?.trend === 'UP' && frame.zone === 'discount' ? 'UP' :
+    frame?.trend === 'DOWN' && frame.zone === 'premium' ? 'DOWN' : null;
+  if (setup) {
+    const {bid, ask} = quote[setup];
+    const label = setup === 'UP' ? '5m uptrend in discount' : '5m downtrend in premium';
+    if (side === setup && bid > 0 && ask - bid <= 4 && ask < 95) return ['BUY ' + setup + ' WATCH', label + ' with Kalshi bid support.'];
+    if (fastTrend === setup && (setup === 'UP' ? flow >= 20 : flow <= -20) && bid > 0 && ask - bid <= 4 && ask <= 40) {
+      return ['EARLY ' + setup + ' WATCH', label + '. The 1m trend and BTC taker flow agree.'];
+    }
+    return [setup + ' SETUP', label + '. Waiting for Kalshi bid support and a tight spread.'];
+  }
+  if (flip.strongSince !== null && !flip.confirmed) {
+    return [side + ' LEAD FORMING', Math.floor(flip.held / 1000) + '/60 seconds at a 65%+ bid.'];
+  }
+  return ['WAIT', 'Watching for a trend pullback or confirmed flip.'];
+}
+
+function mount(panel) {
+  const field = key => panel.querySelector('[data-flip="' + key + '"]');
+  const set = (key, value) => { const node = field(key); if (node.textContent !== value) node.textContent = value; };
+  const selector = field('asset'), form = field('form');
+  const quotes = new Map(), flips = new Map(), spot = new Map(), spotRequested = new Map();
+  const key = 'banktrades:flip-watcher:v1:' + (window.__BANK_TRADES_USER_ID__ || 'local');
+  let positions = {};
+  try {
+    const saved = JSON.parse(localStorage.getItem(key) || '{}');
+    for (const asset of ASSETS) {
+      const position = saved?.[asset];
+      if (position && ['UP', 'DOWN'].includes(position.side)) positions[asset] = position;
+    }
+  } catch {}
+  function save() {
+    try { localStorage.setItem(key, JSON.stringify(positions)); } catch {}
+  }
+  function requestSpot(asset, now) {
+    if (!SPOT_ASSETS.has(asset) || now - (spotRequested.get(asset) ?? 0) < 60_000) return;
+    spotRequested.set(asset, now);
+    fetch('/.netlify/functions/spot-timeframes?asset=' + encodeURIComponent(asset), {signal: AbortSignal.timeout(8000)})
+      .then(r => r.ok ? r.json() : null).then(data => { if (data?.fresh) spot.set(asset, data); }).catch(() => {});
+  }
+  const format = value => Number.isFinite(value) ? value.toFixed(1) + '%' : '—';
+  const money = new Intl.NumberFormat('en-US', {style:'currency', currency:'USD', signDisplay:'exceptZero'});
+  function render() {
+    if (document.hidden) return;
+    const asset = selector.value, now = Date.now();
+    const latest = quotes.get(asset), flip = flips.get(asset), position = positions[asset];
+    const quote = latest && latest.close > now && now - latest.at <= MAX_QUOTE_AGE ? latest : null;
+    requestSpot(asset, now);
+    const data = spot.get(asset);
+    const frames = now - data?.latestCandleAt <= 180_000 ? data?.timeframes : null;
+    const remaining = quote ? quote.close - now : 0;
+    const seconds = Math.ceil(remaining / 1000);
+    set('round', quote ? Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0') + ' left · ' + quote.ticker : 'Waiting for a fresh Kalshi round');
+    for (const side of ['UP', 'DOWN']) {
+      set(side + 'Ask', format(quote?.[side].ask));
+      set(side + 'Bid', format(quote?.[side].bid));
+    }
+    for (const minutes of [1, 5, 15, 60]) {
+      const trend = frames?.find(f => f.minutes === minutes)?.structure;
+      set('trend' + minutes, trend ? trend.trend + ' · ' + trend.zone : '—');
+    }
+    const liveSpot = asset === 'BTC' && now - btcSpot?.t <= 5000 ? btcSpot.price : null;
+    const target = quote?.strike;
+    set('target', target ? '$' + target.toLocaleString('en-US', {maximumFractionDigits: 4}) +
+      (liveSpot ? ' · Coinbase ' + money.format(liveSpot - target) + ' vs. target' : '') : '—');
+    const total = btcFlow?.up + btcFlow?.down;
+    const flow = asset === 'BTC' && now - btcFlow?.at <= 3000 && total > 0 ? (btcFlow.up - btcFlow.down) / total * 100 : null;
+    const liveAverage = target && btcFinalAverage && quote?.ticker === btcFinalAverage.ticker && now - btcFinalAverage.at <= 3000
+      ? btcFinalAverage.average : null;
+    set('finalAverage', liveAverage ? money.format(liveAverage - target) + ' vs. strike · Coinbase proxy' : '—');
+    set('flow', flow === null ? '—' : (flow > 0 ? '+' : '') + flow.toFixed(1) + '%');
+    const activePosition = position?.ticker === quote?.ticker && position;
+    let [action, reason] = quote ? entryCall(quote, flip, frames, flow, remaining, now) :
+      ['WAIT', 'Live Kalshi bid and ask unavailable.'];
+    if (position) {
+      if (quote) {
+        const advice = reviewPosition(position, quote, flip);
+        ({action, reason} = advice);
+        if (activePosition?.exit) reason += ' Trigger bid ' + format(activePosition.exit.bid) + '.';
+      } else if (now >= position.close) {
+        action = 'ROUND CLOSED';
+        reason = 'Check Kalshi for the fill or settlement.';
+      } else {
+        action = 'POSITION WATCH PAUSED';
+        reason = 'Waiting for a fresh bid on your contract.';
+      }
+    }
+    set('action', action);
+    field('action').dataset.tone = action === 'EXIT' ? 'exit' : action === 'TAKE PROFIT' ? 'profit' :
+      action === 'HOLD' || action.startsWith('BUY UP WATCH') ? 'up' : action.startsWith('BUY DOWN WATCH') ? 'down' : 'wait';
+    if (liveAverage && remaining <= 60_000 && !position) {
+      reason += ' Coinbase final-minute average so far is ' + money.format(liveAverage - target) + ' vs. strike.';
+    }
+    set('reason', reason);
+    set('sellSummary', activePosition && quote[position.side].bid > 0
+      ? 'Sell bid ' + format(quote[position.side].bid) + ' · Est. P&L ' + money.format(proceeds(position, quote[position.side].bid))
+      : '');
+    set('position', position ? position.side + ' at ' + format(position.entry) + ' · ' + position.count + ' contracts' : 'No position tracked');
+    let exit = '—', reversal = '—';
+    if (activePosition) {
+      const bid = quote[position.side].bid;
+      if (bid > 0) exit = money.format(proceeds(position, bid));
+      reversal = format(quote[opposite(position.side)].bid);
+    }
+    set('sell', exit);
+    set('reversal', reversal);
+    set('win', position ? money.format(proceeds(position, 100)) : '—');
+    set('loss', position ? money.format(proceeds(position, 0)) : '—');
+    field('clear').hidden = !position;
+    form.querySelector('button[type="submit"]').disabled = !quote || Boolean(activePosition);
+  }
+  let btcSpot, btcFlow, btcFinalAverage;
+  window.addEventListener('banktrades:btc-spot-tick', ({detail}) => {
+    if (Number.isFinite(detail?.price) && Number.isFinite(detail?.t)) btcSpot = detail;
+  });
+  window.addEventListener('banktrades:btc-taker-flow', ({detail}) => { btcFlow = detail; });
+  window.addEventListener('banktrades:btc-final-average', ({detail}) => { btcFinalAverage = detail; });
+  window.addEventListener('banktrades:kalshi-quote', ({detail}) => {
+    if (document.hidden) return;
+    const asset = detail?.asset, now = Date.now();
+    const quote = readFlipQuote(detail, now);
+    if (!quote) return;
+    if (quotes.get(asset)?.at >= quote.at) return;
+    quotes.set(asset, quote);
+    const flip = observeFlip(flips.get(asset), quote);
+    flips.set(asset, flip);
+    const position = positions[asset];
+    if (position?.ticker === quote.ticker && !position.exit) {
+      const bid = quote[position.side].bid;
+      const previousPeak = position.peak;
+      position.peak = Math.max(previousPeak, bid);
+      const advice = reviewPosition(position, quote, flip);
+      if (advice.action === 'EXIT' || advice.action === 'TAKE PROFIT') position.exit = {...advice, bid};
+      if (position.peak !== previousPeak || position.exit) save();
+    }
+    if (selector.value === asset) render();
+  });
+  selector.addEventListener('change', () => { set('message', ''); render(); });
+  field('clear').addEventListener('click', () => {
+    delete positions[selector.value];
+    save();
+    set('message', 'Tracking cleared.');
+    render();
+  });
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    const asset = selector.value, quote = quotes.get(asset), now = Date.now();
+    if (!quote || quote.close <= now || now - quote.at > MAX_QUOTE_AGE || positions[asset]?.ticker === quote.ticker || !form.reportValidity()) return;
+    const input = new FormData(form);
+    const read = name => input.get(name) === '' ? null : Number(input.get(name));
+    const side = input.get('side'), entry = read('entry'), count = read('count'), fees = read('fees') ?? 0;
+    const follow = read('follow'), trail = read('trail'), target = read('target'), stop = read('stop'), lockProfit = read('lockProfit');
+    positions[asset] = {ticker: quote.ticker, close: quote.close, side, entry, count, fees, follow, trail, target, stop, lockProfit, peak: quote[side].bid};
+    save();
+    set('message', 'Watching your fill on this device.');
+    render();
+  });
+  document.addEventListener('visibilitychange', () => {
+    // A period without observation must never count toward flip confirmation.
+    if (document.hidden) {
+      for (const [asset, flip] of flips) flips.set(asset, {...flip, candidate: null, strongSince: null, held: 0});
+    } else render();
+  });
+  setInterval(render, 1000);
+  render();
+}
+
+if (typeof document !== 'undefined') {
+  const panel = document.getElementById('flipWatcher');
+  if (panel) mount(panel);
+}
