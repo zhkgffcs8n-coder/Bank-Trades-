@@ -253,6 +253,7 @@ function mount(panel) {
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   let signalAnimation;
   const quotes = new Map(), markets = new Map(), flips = new Map(), spot = new Map(), spotRequested = new Map();
+  let btcRelayQuote;
   const reentries = new Map();
   const tape = createSpotTape(), books = new Map(), bookRequested = new Map(), spotTicks = new Map(), recentSpot = new Map(), sequences = new Map();
   let btcPerps;
@@ -298,7 +299,10 @@ function mount(panel) {
     const asset = selector.value, now = Date.now();
     const quote = freshQuote(quotes.get(asset), now), flip = flips.get(asset);
     const market = markets.get(asset);
-    const displayQuote = quote ?? freshQuote(market, now);
+    const listing = quote ?? freshQuote(market, now);
+    const relay = asset === 'BTC' ? freshQuote(btcRelayQuote, now) : null;
+    const displayQuote = relay && !listing?.fromStream && (!listing ||
+      (relay.close >= listing.close && relay.at >= listing.at)) ? relay : listing;
     requestSpot(asset, now);
     requestBook(asset, now);
     const data = spot.get(asset);
@@ -382,7 +386,7 @@ function mount(panel) {
       advice = signal.exit;
     } else if (signal) {
       advice = {action:'WAIT FOR QUOTES', reason:displayQuote?.ticker === signal.ticker
-        ? 'Still tracking this call. Showing the latest Kalshi snapshot while the feed reconnects.'
+        ? 'Still tracking this call. The bid is available while the signal feed reconnects.'
         : 'Still tracking this call. Current bid and ask are unavailable.'};
     } else {
       const [action, reason] = quote ? entryCall(quote, flip, frames, context.short, remaining, now, context) :
@@ -424,10 +428,11 @@ function mount(panel) {
     const liveBid = bid > 0 ? bid : null;
     const estimate = signalEstimate(signal, liveBid);
     set('entryPrice', format(signal?.entry));
-    set('liveBidLabel', matchingQuote && !matchingQuote.fromStream ? 'Snapshot bid' : 'Live bid');
+    const streaming = matchingQuote?.fromStream && !matchingQuote.fromSnapshot;
+    set('liveBidLabel', matchingQuote && !streaming ? 'Snapshot bid' : 'Live bid');
     set('liveBid', format(liveBid));
     set('exitPrice', format(signal?.exit?.bid));
-    const returnLabel = signal?.exit ? 'Sell est. P&L' : matchingQuote?.fromStream ? 'Live est. P&L' : 'Est. P&L';
+    const returnLabel = signal?.exit ? 'Sell est. P&L' : streaming ? 'Live est. P&L' : 'Est. P&L';
     set('returnLabel', returnLabel + ' on $' + (estimate?.stake ?? SIGNAL_STAKE_DOLLARS));
     set('signalProfit', estimate ? money.format(estimate.profit) : '—');
     set('signalReturn', estimate ? roi.format(estimate.rate) + ' before fees' : '');
@@ -503,6 +508,17 @@ function mount(panel) {
     if (document.hidden) return;
     const now = Date.now(), book = readFlipBook(detail, now);
     if (book) acceptQuote(book.asset, book, now);
+  });
+  window.addEventListener('banktrades:btc-orderbook-quote', ({detail}) => {
+    if (document.hidden) return;
+    if (detail === null) {
+      btcRelayQuote = null;
+    } else {
+      const book = readFlipBook(detail, Date.now());
+      if (book?.asset !== 'BTC' || (btcRelayQuote && (book.at < btcRelayQuote.at || book.close < btcRelayQuote.close))) return;
+      btcRelayQuote = {...book, fromSnapshot:detail.source === 'REST'};
+    }
+    if (selector.value === 'BTC') render();
   });
   window.addEventListener('banktrades:kalshi-stream-unavailable', ({detail:ticker}) => {
     for (const [asset, quote] of quotes) {
