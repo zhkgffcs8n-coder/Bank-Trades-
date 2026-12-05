@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {analysisEntry, createSpotTape, liveStructureTurn, spotBookPressure} from '../src/flip-market-reading.mjs';
+import {analysisEntry, createSpotTape, liveStructureTurn, observeStructureSetup, spotBookPressure} from '../src/flip-market-reading.mjs';
 import {entryCall} from '../src/flip-watcher.mjs';
 
 const at = 2_000_000;
@@ -89,4 +89,33 @@ test('five-minute range premium maps to BUY DOWN only after a supported turn', (
 
   const discount = [{minutes:5, structure:{trend:'RANGE',zone:'discount'}}];
   assert.equal(entryCall(book(16,82),flip,discount,0,180_000,at,{turn:'UP'})[0],'BUY UP');
+});
+
+test('observes the strong move, later pullback and 15m confirmation before calling either side', () => {
+  const ticker = 'KXBTC15M-TEST';
+  const chart = (side, fastZone, slowZone) => [
+    {minutes:1,structure:{trend:'RANGE',zone:fastZone}},
+    {minutes:5,structure:{trend:side,zone:'premium'}},
+    {minutes:15,structure:{trend:'RANGE',zone:slowZone}},
+  ];
+  for (const side of ['UP','DOWN']) {
+    const q = {...(side === 'UP' ? book(18,80) : book(80,18)), ticker};
+    const lead = chart(side,'premium','premium');
+    const pending = chart(side,'discount','discount');
+    const confirmed = chart(side,'discount','premium');
+    const flip = {candidate:null,strongSince:null};
+    const a = observeStructureSetup(null,ticker,lead,at);
+    assert.equal(a.pullbackAt,null);
+    assert.equal(observeStructureSetup(a,ticker,pending,at).pullbackAt,null);
+    assert.equal(entryCall(q,flip,lead,0,200_000,at,{sequence:a,turn:side})[0],'WAIT');
+    const b = observeStructureSetup(a,ticker,pending,at+1000);
+    assert.equal(b.pullbackAt,at+1000);
+    assert.equal(entryCall(q,flip,pending,0,200_000,at+1000,{sequence:b,turn:side})[0],'WAIT');
+    assert.equal(entryCall(q,flip,confirmed,0,200_000,at+2000,{sequence:b,turn:null})[0],'WAIT');
+    const call = entryCall(q,flip,confirmed,0,200_000,at+2000,{sequence:b,turn:side});
+    assert.equal(call[0],'BUY '+side);
+    assert.doesNotMatch(call[1],/premium|discount/i);
+    assert.equal(observeStructureSetup(b,'KXBTC15M-NEW',pending,at+2000).pullbackAt,null);
+    assert.equal(observeStructureSetup(b,ticker,pending,at+241_000).pullbackAt,null);
+  }
 });

@@ -1,4 +1,4 @@
-import {SPOT_ASSETS, analysisEntry, createSpotTape, liveStructureTurn, spotBookPressure} from './flip-market-reading.mjs';
+import {SPOT_ASSETS, analysisEntry, createSpotTape, liveStructureTurn, observeStructureSetup, spotBookPressure} from './flip-market-reading.mjs';
 
 const ASSETS = ['BTC', 'ETH', 'SOL', 'XRP', 'DOGE', 'BNB', 'HYPE', 'ZEC'];
 const MAX_QUOTE_AGE = 5000;
@@ -97,15 +97,29 @@ export function entryCall(quote, flip, frames, flow, remaining, now, context) {
   if (remaining <= 30_000) return ['WAIT', 'Kalshi settles on a benchmark average. A last-second spot cross can differ from settlement.'];
   if (remaining <= 60_000) return ['WAIT', 'The final benchmark averaging window is underway.'];
   const side = flip.candidate;
+  const frame = frames?.find(f => f.minutes === 5)?.structure;
+  const slow = frames?.find(f => f.minutes === 15)?.structure;
+  const fast = frames?.find(f => f.minutes === 1)?.structure;
+  const sequence = context?.sequence;
+  if (sequence && sequence.ticker === quote.ticker) {
+    if (sequence.pullbackAt === null) return ['WAIT', 'Strong ' + sequence.side + ' move. Watching for a pullback.'];
+    if (slow?.zone !== 'premium') return ['WAIT', 'Pullback detected. Watching the 15m structure for confirmation.'];
+    const {side:entrySide} = sequence;
+    const {bid, ask, askSize, hasAskLiquidity} = quote[entrySide];
+    const direction = entrySide === 'UP' ? 1 : -1;
+    const flowAgainst = Number.isFinite(flow) && direction * flow <= -20;
+    if (context.turn === entrySide && !flowAgainst && (hasAskLiquidity || askSize > 0) &&
+        bid > 0 && ask <= 85 && ask - bid <= Math.min(4, ask / 2)) {
+      return ['BUY ' + entrySide, 'Pullback turned ' + entrySide + ' with 15m structure confirmation.', entrySide, bid < FLIP_START];
+    }
+    return ['WAIT', '15m structure confirms the pullback. Waiting for a live turn and a tight quote.'];
+  }
   if (flip.flippedAt && now - flip.flippedAt <= 60_000 && side === flip.confirmed && quote[side].bid >= FLIP_CONFIRM) {
     const {ask, bid} = quote[side];
     if (ask < 95 && ask - bid <= 4) return ['BUY ' + side, side + ' held a 65%+ bid for a full minute.', side];
     const blocker = ask >= 95 ? 'The buy ask is already ' + ask.toFixed(1) + '%.' : 'The spread is too wide.';
     return ['WAIT', side + ' flip confirmed after 60 seconds at a 65%+ bid. ' + blocker];
   }
-  const frame = frames?.find(f => f.minutes === 5)?.structure;
-  const slow = frames?.find(f => f.minutes === 15)?.structure;
-  const fast = frames?.find(f => f.minutes === 1)?.structure;
   const bearishAgreement = frame?.trend === 'DOWN' && frame.zone === 'discount' &&
     slow?.trend === 'DOWN' && slow.zone === 'premium';
   const rangeSide = frame?.trend !== 'RANGE' ? null :
@@ -189,7 +203,7 @@ function mount(panel) {
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   let signalAnimation;
   const quotes = new Map(), markets = new Map(), flips = new Map(), spot = new Map(), spotRequested = new Map();
-  const tape = createSpotTape(), books = new Map(), bookRequested = new Map(), spotTicks = new Map(), recentSpot = new Map();
+  const tape = createSpotTape(), books = new Map(), bookRequested = new Map(), spotTicks = new Map(), recentSpot = new Map(), sequences = new Map();
   let btcPerps;
   function requestBook(asset, now) {
     if (!SPOT_ASSETS.has(asset) || now - (bookRequested.get(asset) ?? 0) < 4000) return;
@@ -266,7 +280,16 @@ function mount(panel) {
     const book = books.get(asset);
     const perps = asset === 'BTC' && now - btcPerps?.observedAt < 90_000 ? btcPerps : null;
     const perpFlow = window => perps?.slices?.find(row => row.window === window)?.delta;
+    const previousSequence = sequences.get(asset);
+    const sequence = quote && liveSpot && now - tick.t <= 2000
+      ? observeStructureSetup(previousSequence, quote.ticker, frames, tick.t)
+      : previousSequence?.ticker === quote?.ticker ? previousSequence : null;
+    if (quote && liveSpot && now - tick.t <= 2000) {
+      if (sequence) sequences.set(asset, sequence);
+      else sequences.delete(asset);
+    }
     const context = {
+      sequence,
       turn: liveStructureTurn(recentSpot.get(asset), now),
       short: spotFlow[30]?.delta ?? fallbackFlow, five:spotFlow[300]?.delta, fifteen:spotFlow[900]?.delta,
       book: now - book?.at <= 6500 ? book.pressure : null,
@@ -301,6 +324,8 @@ function mount(panel) {
       advice = signalDisplay(signal, quote, flip, now);
     } else if (signal && now >= signal.close) {
       advice = {action:'ROUND CLOSED', reason:'This contract has reached its close time.'};
+    } else if (signal?.exit) {
+      advice = signal.exit;
     } else if (signal) {
       advice = {action:'WAIT FOR QUOTES', reason:'Still tracking this call. Current bid and ask are unavailable.'};
     } else {
@@ -316,7 +341,7 @@ function mount(panel) {
     const headline = selling ? 'SELL ' + side : signal && ['HOLD','EXIT WATCH'].includes(action) ? action + ' ' + side : action;
     const changed = actionLabel.textContent !== headline;
     set('action', headline);
-    surface.dataset.tone = selling ? (action === 'EXIT' ? 'exit' : 'profit') :
+    surface.dataset.tone = selling ? 'exit' :
       buying ? side.toLowerCase() : action === 'HOLD' || action === 'EXIT WATCH' ? 'hold' : 'wait';
     if (changed) {
       signalAnimation?.cancel();
@@ -358,7 +383,7 @@ function mount(panel) {
   window.addEventListener('banktrades:spot-trades', ({detail}) => {
     if (!document.hidden && tape.push(detail, Date.now())) render();
   });
-  window.addEventListener('banktrades:spot-trades-reset', () => { tape.reset(); spotTicks.clear(); recentSpot.clear(); });
+  window.addEventListener('banktrades:spot-trades-reset', () => { tape.reset(); spotTicks.clear(); recentSpot.clear(); sequences.clear(); });
   window.addEventListener('banktrades:btc-perp-context', ({detail}) => {
     btcPerps = detail;
     if (selector.value === 'BTC') render();
@@ -407,6 +432,7 @@ function mount(panel) {
   document.addEventListener('visibilitychange', () => {
     // A period without observation must never count toward flip confirmation.
     if (document.hidden) {
+      sequences.clear();
       for (const [asset, flip] of flips) flips.set(asset, {...flip, candidate: null, strongSince: null, held: 0});
     } else render();
   });
