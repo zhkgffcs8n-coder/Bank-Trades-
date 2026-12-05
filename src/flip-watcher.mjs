@@ -6,6 +6,8 @@ const STREAM_QUOTE_AGE = 1800;
 const FLIP_START = 56;
 const FLIP_CONFIRM = 65;
 const FLIP_HOLD = 60_000;
+const REENTRY_MIN_SPAN = 350;
+const REENTRY_MAX_GAP = 2400;
 const ENTRY_DISPLAY_MS = 12_000;
 const SIGNAL_STAKE_DOLLARS = 20;
 const opposite = side => side === 'UP' ? 'DOWN' : 'UP';
@@ -189,8 +191,20 @@ export function advancePosition(position, quote, flip) {
   const previousPeak = position.peak;
   position.peak = Math.max(previousPeak, bid);
   const advice = reviewPosition(position, quote, flip);
-  if (advice.action === 'EXIT' || advice.action === 'TAKE PROFIT') position.exit = {...advice, bid};
+  if (advice.action === 'EXIT' || advice.action === 'TAKE PROFIT') position.exit = {...advice, bid, at:quote.at};
   return position.peak !== previousPeak || Boolean(position.exit);
+}
+
+export function observeReentry(previous, signal, quote) {
+  if (!signal?.exit || signal.ticker !== quote.ticker ||
+      quote.at <= (signal.exit.at ?? signal.at ?? 0) || quote.close - quote.at <= 60_000) return null;
+  const side = opposite(signal.side);
+  const {bid, ask} = quote[side];
+  if (!(bid >= FLIP_CONFIRM && ask >= bid && ask < 95 && ask - bid <= 4)) return null;
+  const continues = previous?.ticker === quote.ticker && previous.side === side &&
+    previous.exit === signal.exit && quote.at > previous.at && quote.at - previous.at <= REENTRY_MAX_GAP;
+  const since = continues ? previous.since : quote.at;
+  return {ticker:quote.ticker, side, exit:signal.exit, at:quote.at, since, ready:quote.at - since >= REENTRY_MIN_SPAN};
 }
 
 export function signalDisplay(signal, quote, flip, now) {
@@ -211,6 +225,7 @@ function mount(panel) {
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   let signalAnimation;
   const quotes = new Map(), markets = new Map(), flips = new Map(), spot = new Map(), spotRequested = new Map();
+  const reentries = new Map();
   const tape = createSpotTape(), books = new Map(), bookRequested = new Map(), spotTicks = new Map(), recentSpot = new Map(), sequences = new Map();
   let btcPerps;
   function requestBook(asset, now) {
@@ -362,7 +377,11 @@ function mount(panel) {
       }
     }
     if (buying) reason += ' Entry quote ' + format(signal.entry) + ' or lower.';
-    if (selling) reason = (action === 'TAKE PROFIT' ? 'Take profit. ' : 'Exit. ') + reason;
+    if (selling) {
+      reason = (action === 'TAKE PROFIT' ? 'Take profit. ' : 'Exit. ') + reason;
+      const next = reentries.get(asset);
+      if (next?.ticker === signal.ticker) reason += ' Checking a possible flip to ' + next.side + '.';
+    }
     if (liveAverage && remaining <= 60_000 && !signal) {
       reason += ' Coinbase final-minute average so far is ' + money.format(liveAverage - target) + ' vs. strike.';
     }
@@ -376,6 +395,9 @@ function mount(panel) {
     set('signalProfit', estimate ? money.format(estimate.profit) : '—');
     set('signalReturn', estimate ? roi.format(estimate.rate) + ' before fees' : '');
     field('signalProfit').dataset.result = estimate?.profit > 0 ? 'gain' : estimate?.profit < 0 ? 'loss' : 'flat';
+    const previous = signal?.previousSell;
+    set('previousSell', previous ? 'Previous signal: SELL ' + previous.side + ' at ' + format(previous.bid) +
+      (Number.isFinite(previous.profit) ? ' · ' + money.format(previous.profit) + ' before fees' : '') : '');
   }
   let btcFlow, btcFinalAverage;
   window.addEventListener('banktrades:spot-price', ({detail}) => {
@@ -411,7 +433,21 @@ function mount(panel) {
     quotes.set(asset, quote);
     const flip = observeFlip(flips.get(asset), quote);
     flips.set(asset, flip);
-    if (advancePosition(signals[asset], quote, flip)) saveSignals();
+    const signal = signals[asset];
+    if (advancePosition(signal, quote, flip)) saveSignals();
+    const reentry = observeReentry(reentries.get(asset), signal, quote);
+    if (reentry?.ready && quote.close - now > 60_000) {
+      const side = reentry.side;
+      const next = startSignal(quote, side, 'Flip confirmed after SELL ' + signal.side + '. Two fresh quotes support ' + side + '.', now);
+      next.previousSell = {side:signal.side, bid:signal.exit.bid, profit:signalEstimate(signal, null)?.profit};
+      signals[asset] = next;
+      reentries.delete(asset);
+      saveSignals();
+    } else if (reentry) {
+      reentries.set(asset, reentry);
+    } else {
+      reentries.delete(asset);
+    }
     if (selector.value === asset) render();
   }
   window.addEventListener('banktrades:kalshi-quote', ({detail}) => {
@@ -431,6 +467,7 @@ function mount(panel) {
     for (const [asset, quote] of quotes) {
       if (quote.fromStream && (!ticker || ticker === quote.ticker)) {
         quotes.delete(asset);
+        reentries.delete(asset);
         const flip = flips.get(asset);
         if (flip) flips.set(asset, {...flip, candidate:null, strongSince:null, held:0});
         if (selector.value === asset) render();
@@ -442,6 +479,7 @@ function mount(panel) {
     // A period without observation must never count toward flip confirmation.
     if (document.hidden) {
       sequences.clear();
+      reentries.clear();
       for (const [asset, flip] of flips) flips.set(asset, {...flip, candidate: null, strongSince: null, held: 0});
     } else render();
   });
