@@ -38,9 +38,8 @@ pre{white-space:pre-wrap;word-break:break-word;color:#d5e4ff;font-size:12px}
   border-radius:9px 18px 9px 18px;background:linear-gradient(110deg,var(--wash),#15142a 70%);color:var(--signal);
 }
 #flipWatcher .flip-surface[data-tone="up"]{--signal:#75ff9c;--wash:#143730;--glyph:"↑"}
-#flipWatcher .flip-surface[data-tone="down"]{--signal:#ffa7df;--wash:#421a40;--glyph:"↓"}
+#flipWatcher .flip-surface[data-tone="down"]{--signal:#b9ff83;--wash:#22391c;--glyph:"↓"}
 #flipWatcher .flip-surface[data-tone="hold"]{--signal:#ffdf80;--wash:#382c17;--glyph:"Ⅱ"}
-#flipWatcher .flip-surface[data-tone="profit"]{--signal:#81f5ff;--wash:#18344b;--glyph:"↗"}
 #flipWatcher .flip-surface[data-tone="exit"]{--signal:#ff9f98;--wash:#481e33;--glyph:"!"}
 #flipWatcher [data-flip="action"]{
   position:relative;z-index:1;margin:0;font-size:clamp(24px,6vw,38px);font-weight:900;line-height:1.06;
@@ -135,7 +134,7 @@ pre{white-space:pre-wrap;word-break:break-word;color:#d5e4ff;font-size:12px}
 </dl>
 <small data-flip="ticker"></small>
 <small data-flip="flowSource"></small>
-<small>Signal return uses quoted entry and exit prices before fees.</small>
+<small>Every buy call is tracked automatically from its quoted entry. Returns are before fees.</small>
 </section><section id="crossCoinCaller" aria-labelledby="crossCoinHeading">
 <h2 id="crossCoinHeading">KALSHI CROSS-COIN CALLER</h2>
 <div class="signal" id="crossCoinCall" role="status">NO CALL</div>
@@ -1130,7 +1129,7 @@ const desk=document.getElementById('signalDesk'),grid=document.getElementById('l
 if(desk&&grid){desk.classList.add('terminal-analysis');grid.append(desk)}
 document.querySelectorAll('[data-open-tab]').forEach(link=>link.addEventListener('click',()=>{const button=document.querySelector('[data-protab="'+link.dataset.openTab+'"]');if(button)button.click()}));
 })();
-</script><script defer src="/kaibot.js?v=paper-modes-5"></script><script defer src="/kaibot-command.js?v=live-state-6"></script><script defer src="/paper-monitor.js?v=1"></script><script defer src="/arcade-crew.js?v=1"></script><script defer src="/premium.js?v=nov23-live-bids"></script><script defer src="/terminal-enhancements.js?v=1"></script><script defer src="/spot-timeframes.js?v=1"></script><script defer src="/btc-spot-chart.js?v=voice-candle-evidence"></script><script defer src="/btc-lock-radar.js?v=official-btc-round"></script><script defer src="/command-layout.js?v=radar-context-4"></script><script defer src="/flip-watcher.js?v=8"></script><script defer src="/btc-market-intel.js?v=2"></script><script defer src="/dashboard-session.js"></script><script defer src="/learning-lab.js"></script><script defer src="/upgrade-status.js?v=kai-reconcile-fix"></script><script defer src="/coinbase-direct.js?v=market-desk-5"></script><script>
+</script><script defer src="/kaibot.js?v=paper-modes-5"></script><script defer src="/kaibot-command.js?v=live-state-6"></script><script defer src="/paper-monitor.js?v=1"></script><script defer src="/arcade-crew.js?v=1"></script><script defer src="/premium.js?v=nov23-live-bids"></script><script defer src="/terminal-enhancements.js?v=1"></script><script defer src="/spot-timeframes.js?v=1"></script><script defer src="/btc-spot-chart.js?v=voice-candle-evidence"></script><script defer src="/btc-lock-radar.js?v=official-btc-round"></script><script defer src="/command-layout.js?v=radar-context-4"></script><script defer src="/flip-watcher.js?v=9"></script><script defer src="/btc-market-intel.js?v=2"></script><script defer src="/dashboard-session.js"></script><script defer src="/learning-lab.js"></script><script defer src="/upgrade-status.js?v=kai-reconcile-fix"></script><script defer src="/coinbase-direct.js?v=market-desk-5"></script><script>
 (()=>{'use strict';
 const tbody=document.getElementById('premiumRows'),strip=document.getElementById('premiumStrip'),badge=document.getElementById('premiumHealth');if(!tbody||!strip||!badge)return;
 const feedKey='banktrades:verified-alert-feed-v1';

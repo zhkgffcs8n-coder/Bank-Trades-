@@ -99,6 +99,25 @@ export function liveStructureTurn(samples, now) {
   return null;
 }
 
+const STRUCTURE_SETUP_MS = 4 * 60_000;
+
+export function observeStructureSetup(previous, ticker, frames, at) {
+  const trend = frames?.find(frame => frame.minutes === 5)?.structure;
+  const fast = frames?.find(frame => frame.minutes === 1)?.structure;
+  if (!trend || !Number.isFinite(at)) return null;
+  const sameRound = previous?.ticker === ticker;
+  if (sameRound && at <= previous.at) return previous;
+  const strongSide = trend.trend === 'UP' || trend.trend === 'DOWN' ? trend.trend : null;
+  const active = sameRound && at - previous.leadAt <= STRUCTURE_SETUP_MS &&
+    (!strongSide || strongSide === previous.side);
+  if (active) {
+    const pullingBack = fast?.zone === 'discount' || trend.zone === 'discount';
+    return {...previous, at, pullbackAt:previous.pullbackAt ?? (pullingBack ? at : null)};
+  }
+  if (strongSide && trend.zone === 'premium') return {ticker, side:strongSide, leadAt:at, pullbackAt:null, at};
+  return null;
+}
+
 export function analysisEntry(quote, frames, context) {
   const {short, five, fifteen, book} = context ?? {};
   if (!Number.isFinite(book)) return null;
