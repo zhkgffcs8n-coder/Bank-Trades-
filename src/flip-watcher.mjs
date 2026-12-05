@@ -11,6 +11,8 @@ const REENTRY_MAX_GAP = 2400;
 const ENTRY_DISPLAY_MS = 12_000;
 const SIGNAL_STAKE_DOLLARS = 20;
 const opposite = side => side === 'UP' ? 'DOWN' : 'UP';
+const freshQuote = (quote, now) => quote && quote.close > now &&
+  now - quote.at <= (quote.fromStream ? STREAM_QUOTE_AGE : MAX_QUOTE_AGE) ? quote : null;
 
 function price(market, field) {
   const dollars = market[field + '_dollars'];
@@ -294,8 +296,9 @@ function mount(panel) {
   function render() {
     if (document.hidden) return;
     const asset = selector.value, now = Date.now();
-    const latest = quotes.get(asset), flip = flips.get(asset);
-    const quote = latest && latest.close > now && now - latest.at <= (latest.fromStream ? STREAM_QUOTE_AGE : MAX_QUOTE_AGE) ? latest : null;
+    const quote = freshQuote(quotes.get(asset), now), flip = flips.get(asset);
+    const market = markets.get(asset);
+    const displayQuote = quote ?? freshQuote(market, now);
     requestSpot(asset, now);
     requestBook(asset, now);
     const data = spot.get(asset);
@@ -311,18 +314,17 @@ function mount(panel) {
       }};
     }) : null;
     const remaining = quote ? quote.close - now : 0;
-    const seconds = Math.ceil(remaining / 1000);
-    set('round', quote ? Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0') + ' left' : 'Waiting for market');
-    set('ticker', quote?.ticker ?? '');
+    const seconds = displayQuote ? Math.ceil((displayQuote.close - now) / 1000) : 0;
+    set('round', displayQuote ? Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0') + ' left' : 'Waiting for market');
+    set('ticker', displayQuote?.ticker ?? '');
     for (const side of ['UP', 'DOWN']) {
-      set(side + 'Ask', format(quote?.[side].ask));
-      set(side + 'Bid', format(quote?.[side].bid));
+      set(side + 'Ask', format(displayQuote?.[side].ask));
+      set(side + 'Bid', format(displayQuote?.[side].bid));
     }
     for (const minutes of [1, 5, 15, 60]) {
       const trend = frames?.find(f => f.minutes === minutes)?.structure;
       set('trend' + minutes, trend?.trend ?? '—');
     }
-    const market = markets.get(asset);
     const target = quote?.strike ?? (quote?.ticker === market?.ticker ? market?.strike : null);
     set('target', target ? '$' + target.toLocaleString('en-US', {maximumFractionDigits: 4}) +
       (liveSpot ? ' · Coinbase ' + money.format(liveSpot - target) + ' vs. target' : '') : '—');
@@ -379,7 +381,9 @@ function mount(panel) {
     } else if (signal?.exit) {
       advice = signal.exit;
     } else if (signal) {
-      advice = {action:'WAIT FOR QUOTES', reason:'Still tracking this call. Current bid and ask are unavailable.'};
+      advice = {action:'WAIT FOR QUOTES', reason:displayQuote?.ticker === signal.ticker
+        ? 'Still tracking this call. Showing the latest Kalshi snapshot while the feed reconnects.'
+        : 'Still tracking this call. Current bid and ask are unavailable.'};
     } else {
       const [action, reason] = quote ? entryCall(quote, flip, frames, context.short, remaining, now, context) :
         ['WAIT', 'Live Kalshi bid and ask unavailable.'];
@@ -415,12 +419,16 @@ function mount(panel) {
       reason += ' Coinbase final-minute average so far is ' + money.format(liveAverage - target) + ' vs. strike.';
     }
     set('reason', reason);
-    const liveBid = quote && side ? quote[side].bid : null;
+    const matchingQuote = signal && displayQuote?.ticker === signal.ticker ? displayQuote : null;
+    const bid = matchingQuote?.[side].bid;
+    const liveBid = bid > 0 ? bid : null;
     const estimate = signalEstimate(signal, liveBid);
     set('entryPrice', format(signal?.entry));
+    set('liveBidLabel', matchingQuote && !matchingQuote.fromStream ? 'Snapshot bid' : 'Live bid');
     set('liveBid', format(liveBid));
     set('exitPrice', format(signal?.exit?.bid));
-    set('returnLabel', (signal?.exit ? 'Exit P&L on $' : 'Est. P&L on $') + (estimate?.stake ?? SIGNAL_STAKE_DOLLARS));
+    const returnLabel = signal?.exit ? 'Sell est. P&L' : matchingQuote?.fromStream ? 'Live est. P&L' : 'Est. P&L';
+    set('returnLabel', returnLabel + ' on $' + (estimate?.stake ?? SIGNAL_STAKE_DOLLARS));
     set('signalProfit', estimate ? money.format(estimate.profit) : '—');
     set('signalReturn', estimate ? roi.format(estimate.rate) + ' before fees' : '');
     field('signalProfit').dataset.result = estimate?.profit > 0 ? 'gain' : estimate?.profit < 0 ? 'loss' : 'flat';
@@ -487,7 +495,8 @@ function mount(panel) {
     const now = Date.now();
     const quote = readFlipQuote(detail, now);
     if (!quote) return;
-    markets.set(detail.asset, quote);
+    const previous = markets.get(detail.asset);
+    if (!previous || (quote.close >= previous.close && quote.at > previous.at)) markets.set(detail.asset, quote);
     acceptQuote(detail.asset, quote, now);
   });
   window.addEventListener('banktrades:kalshi-stream-quote', ({detail}) => {
