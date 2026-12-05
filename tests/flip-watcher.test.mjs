@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {advancePosition, entryCall, observeFlip, readFlipBook, readFlipQuote, reviewPosition, signalDisplay, signalEstimate, signalReturn, startSignal} from '../src/flip-watcher.mjs';
+import {advancePosition, entryCall, observeFlip, observeReentry, readFlipBook, readFlipQuote, reviewPosition, signalDisplay, signalEstimate, signalReturn, startSignal} from '../src/flip-watcher.mjs';
 import {summarizeSpotCandles} from '../netlify/functions/spot-timeframes.mjs';
 
 const quote = (at, up, ticker = 'BTC1') => ({
@@ -152,4 +152,26 @@ test('each signal tracks an estimated $20 entry and locks dollar P&L to its exit
   assert.deepEqual(signalEstimate(tracked,18),{stake:20,rate:-0.1,profit:-2});
   assert.deepEqual(signalEstimate({...tracked,exit:{bid:23}},27),{stake:20,rate:0.15,profit:3});
   assert.equal(signalEstimate(tracked,null),null);
+});
+
+test('fast flip requires two fresh post-exit quotes on the opposite side of the same round', () => {
+  const now = 10_000;
+  for (const initialSide of ['UP', 'DOWN']) {
+    const signal = {ticker:'BTC1', side:initialSide, at:now-1000, exit:{at:now,bid:54}};
+    const snapshot = (at, bid=80) => ({
+      ...quote(at, initialSide === 'UP' ? 98-bid : bid), close:now+120_000,
+    });
+    assert.equal(observeReentry(null,signal,snapshot(now)),null);
+    const first = observeReentry(null,signal,snapshot(now+100));
+    assert.equal(first.ready,false);
+    assert.equal(observeReentry(first,signal,snapshot(now+100)).ready,false);
+    assert.equal(observeReentry(first,signal,snapshot(now+200)).ready,false);
+    assert.equal(observeReentry(first,signal,snapshot(now+500)).ready,true);
+    assert.equal(observeReentry(first,signal,snapshot(now+500)).side,initialSide === 'UP' ? 'DOWN' : 'UP');
+    assert.equal(observeReentry(first,signal,snapshot(now+4000)).ready,false);
+    assert.equal(observeReentry(first,signal,snapshot(now+500,64)),null);
+    assert.equal(observeReentry(first,signal,snapshot(now+500,94)),null);
+    assert.equal(observeReentry(first,signal,{...snapshot(now+500),ticker:'BTC2'}),null);
+    assert.equal(observeReentry(first,signal,{...snapshot(now+500),close:now+59_000}),null);
+  }
 });
