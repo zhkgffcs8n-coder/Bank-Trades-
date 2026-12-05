@@ -85,6 +85,20 @@ export function spotBookPressure(book) {
   return (buy - sell) / (buy + sell) * 100;
 }
 
+export function liveStructureTurn(samples, now) {
+  const recent = (samples ?? []).filter(tick => tick.t >= now - 12_000 && tick.t <= now);
+  const latest = recent.at(-1);
+  if (recent.length < 5 || now - latest.t > 2000 || latest.t - recent[0].t < 4000) return null;
+  const earlier = recent.slice(0, -1);
+  const low = Math.min(...earlier.map(tick => tick.price));
+  const high = Math.max(...earlier.map(tick => tick.price));
+  const nearby = earlier.slice(-2).map(tick => tick.price);
+  const minimumMove = Math.max(latest.price * 0.0002, (high - low) * 0.2);
+  if (latest.price > Math.max(...nearby) && latest.price - low >= minimumMove) return 'UP';
+  if (latest.price < Math.min(...nearby) && high - latest.price >= minimumMove) return 'DOWN';
+  return null;
+}
+
 export function analysisEntry(quote, frames, context) {
   const {short, five, fifteen, book} = context ?? {};
   if (!Number.isFinite(book)) return null;
