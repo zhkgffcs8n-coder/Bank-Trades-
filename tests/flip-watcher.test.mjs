@@ -70,7 +70,7 @@ test('a 1% ask can signal with depth and aligned evidence, then follows through 
   const frames = [
     {minutes: 1, structure: {trend: 'UP'}},
     {minutes: 5, structure: {trend: 'UP', zone: 'discount'}},
-    {minutes: 15, structure: {trend: 'UP'}},
+    {minutes: 15, structure: {trend: 'DOWN', zone: 'equilibrium'}},
   ];
   const flip = {candidate: 'DOWN', confirmed: 'DOWN', held: 120_000};
   const cheap = {...quote(now, 0.75), UP: {bid: 0.75, ask: 1, askSize: 100}};
@@ -87,4 +87,21 @@ test('a 1% ask can signal with depth and aligned evidence, then follows through 
   advancePosition(tracked, quote(now + 14_000, 3.25), flip);
   assert.equal(signalDisplay(tracked, quote(now + 16_000, 6), flip, now + 16_000).action, 'TAKE PROFIT');
   assert.equal(tracked.exit.bid, 3.25);
+});
+
+
+test('bearish 5m and 15m structure becomes a buy call only with confirmation', () => {
+  const now = 125_000;
+  const frames = [
+    {minutes: 5, structure: {trend: 'DOWN', zone: 'discount'}},
+    {minutes: 15, structure: {trend: 'DOWN', zone: 'premium'}},
+  ];
+  const flip = {candidate: 'DOWN', confirmed: 'DOWN'};
+  const qualified = entryCall(quote(now, 30), flip, frames, 0, 90_000, now);
+  assert.equal(qualified[0], 'BUY DOWN');
+  assert.doesNotMatch(qualified[1], /premium|discount/i);
+  assert.equal(entryCall(quote(now, 30), flip, frames.slice(0, 1), 0, 90_000, now)[0], 'WAIT');
+  const wide = {...quote(now, 30), DOWN: {bid: 68, ask: 74}};
+  assert.equal(entryCall(wide, flip, frames, 0, 90_000, now)[0], 'WAIT');
+  assert.equal(entryCall(quote(now, 30), flip, frames, 0, 30_000, now)[0], 'WAIT');
 });

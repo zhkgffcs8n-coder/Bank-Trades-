@@ -27,8 +27,7 @@ pre{white-space:pre-wrap;word-break:break-word;color:#d5e4ff;font-size:12px}
 #flipWatcher .flip-market{justify-content:flex-end}
 #flipWatcher .flip-market select{width:auto}
 #flipWatcher h2{margin:0;font-size:16px}
-#flipWatcher select,#flipWatcher input,#flipWatcher button{min-width:0;min-height:40px;border:1px solid #526585;border-radius:6px;background:#172943;color:#e9f2ff;padding:4px 8px;font-size:16px;box-sizing:border-box}
-#flipWatcher button:disabled{opacity:.55}
+#flipWatcher select{min-width:0;min-height:40px;border:1px solid #526585;border-radius:6px;background:#172943;color:#e9f2ff;padding:4px 8px;font-size:16px;box-sizing:border-box}
 #flipWatcher p{margin:5px 0;overflow-wrap:anywhere}
 #flipWatcher [data-flip="round"]{margin:0;font-size:12px;color:#cdd5ef}
 #flipWatcher .flip-surface{
@@ -49,24 +48,25 @@ pre{white-space:pre-wrap;word-break:break-word;color:#d5e4ff;font-size:12px}
 #flipWatcher .flip-glyph{position:relative;z-index:1;display:grid;place-items:center;width:42px;height:42px;font-size:32px;font-weight:900}
 #flipWatcher .flip-glyph::before{content:var(--glyph)}
 #flipWatcher .flip-sweep{position:absolute;inset:0;opacity:0;pointer-events:none;background:linear-gradient(115deg,transparent 30%,var(--signal) 50%,transparent 70%)}
-#flipWatcher .flip-reason{font-size:14px}
-#flipWatcher .flip-quotes,#flipWatcher dl,#flipWatcher .flip-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:8px 0}
-#flipWatcher .flip-quotes>div{min-width:0;border-radius:7px;background:#182b45;padding:6px 8px}
-#flipWatcher .flip-quotes strong{color:#81f3b3}
-#flipWatcher .flip-quotes>div+div strong{color:#ffb0bd}
-#flipWatcher .flip-quotes b{color:#a4efff}
-#flipWatcher .flip-quotes span{display:block;font-size:13px}
-#flipWatcher .flip-prices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:8px 0}
-#flipWatcher .flip-prices>div{padding:7px 8px;border:1px solid #435b80;border-radius:7px;background:#182b45}
-#flipWatcher .flip-prices b{display:block;color:#f2f5ff;font-size:clamp(23px,5vw,32px);line-height:1.15}
-#flipWatcher .flip-prices>div+div b{color:#99f4ff}
-#flipWatcher [data-flip="sellSummary"]:empty{display:none}
-#flipWatcher details{margin-top:6px;border-top:1px solid #3f5474;padding-top:4px}
-#flipWatcher summary{padding:6px 0;cursor:pointer;font-weight:700}
-#flipWatcher label,#flipWatcher dt{display:block;font-size:12px;color:#c5d8ee}
-#flipWatcher dd{margin:2px 0 0;overflow-wrap:anywhere}
-#flipWatcher label input,#flipWatcher label select{display:block;width:100%}
-#flipWatcher small{display:block;color:#b9cbe3;line-height:1.4}
+#flipWatcher .flip-reason{margin:8px 0;font-size:13px;line-height:1.35;color:#e5eafb}
+#flipWatcher .flip-prices,#flipWatcher .flip-evidence{display:grid;gap:5px;margin:7px 0}
+#flipWatcher .flip-prices{grid-template-columns:repeat(3,minmax(0,1fr))}
+#flipWatcher .flip-prices>div{padding:6px 7px;border:1px solid #435b80;border-radius:7px;background:#182b45}
+#flipWatcher .flip-prices b{display:block;color:#f2f5ff;font-size:clamp(19px,5vw,29px);line-height:1.15}
+#flipWatcher .flip-prices>div:last-child b{color:#99f4ff}
+#flipWatcher .flip-quotes{width:100%;border-collapse:collapse;text-align:right;font-size:13px}
+#flipWatcher .flip-quotes th,#flipWatcher .flip-quotes td{padding:4px 7px;border-bottom:1px solid #3f5474}
+#flipWatcher .flip-quotes th:first-child{text-align:left}
+#flipWatcher .flip-quotes thead{color:#c5d8ee;font-size:11px}
+#flipWatcher .flip-quotes tbody tr:first-child th{color:#81f3b3}
+#flipWatcher .flip-quotes tbody tr:last-child th{color:#ffa7df}
+#flipWatcher .flip-evidence{grid-template-columns:repeat(4,minmax(0,1fr))}
+#flipWatcher .flip-evidence>div{min-width:0;padding:4px 5px;border-left:2px solid #5d4d7e}
+#flipWatcher .flip-evidence .flip-benchmark{grid-column:span 2}
+#flipWatcher .flip-evidence dt,#flipWatcher small{font-size:11px;color:#b9cbe3;line-height:1.3}
+#flipWatcher .flip-evidence dd{margin:2px 0 0;font-size:12px;color:#e9f2ff;line-height:1.3;overflow-wrap:anywhere}
+#flipWatcher small{display:block}
+#flipWatcher [data-flip="ticker"]:empty{display:none}
 #crossCoinCaller{margin:0 0 8px;padding:8px 12px;text-align:center;border:1px solid #40587b;border-radius:10px;background:#101d35}
 #crossCoinHeading{margin:0;color:#a7b9d2;font-size:11px;letter-spacing:.08em}
 #crossCoinCaller #crossCoinCall{margin:2px 0;font-size:clamp(19px,3vw,28px);font-weight:850}
@@ -105,47 +105,27 @@ pre{white-space:pre-wrap;word-break:break-word;color:#d5e4ff;font-size:12px}
 <p data-flip="action" role="status">WAIT</p><span class="flip-glyph" aria-hidden="true"></span>
 </div>
 <div class="flip-prices">
-<div><small><span data-flip="entryLabel">Buy signal</span></small><b data-flip="entryPrice">—</b></div>
+<div><small>Entry ask</small><b data-flip="entryPrice">—</b></div>
+<div><small>Live bid</small><b data-flip="liveBid">—</b></div>
 <div><small>Sell signal</small><b data-flip="exitPrice">—</b></div>
 </div>
-<small data-flip="position">Waiting for an entry signal</small>
-<small data-flip="sellSummary"></small>
-<details><summary>Live UP and DOWN prices</summary>
-<div class="flip-quotes">
-<div><strong>UP</strong><span>Buy ask <b data-flip="UPAsk">—</b></span><span>Sell bid <b data-flip="UPBid">—</b></span></div>
-<div><strong>DOWN</strong><span>Buy ask <b data-flip="DOWNAsk">—</b></span><span>Sell bid <b data-flip="DOWNBid">—</b></span></div>
-</div></details>
-<details>
-<summary>Track my fill</summary>
-<dl><div><dt>Estimated P&amp;L at top bid</dt><dd data-flip="sell">—</dd></div><div><dt>Opposite-side bid</dt><dd data-flip="reversal">—</dd></div>
-<div><dt>P&amp;L if the position wins</dt><dd data-flip="win">—</dd></div><div><dt>P&amp;L if the position loses</dt><dd data-flip="loss">—</dd></div></dl>
-<form data-flip="form">
-<div class="flip-fields">
-<label>Filled side<select name="side"><option>UP</option><option>DOWN</option></select></label>
-<label>Actual fill %<input required name="entry" type="number" min="0.01" max="99.99" step="0.01" inputmode="decimal"></label>
-<label>Contracts<input required name="count" type="number" min="0.01" max="1000000" step="0.01" inputmode="decimal"></label>
-<label>Total fees in $<input name="fees" type="number" min="0" step="0.01" inputmode="decimal"></label>
-<label>Start trail at bid %<input required name="follow" type="number" min="1" max="99" step="0.1" value="70" inputmode="decimal"></label>
-<label>Trail drop in points<input required name="trail" type="number" min="0.1" max="99" step="0.1" value="8" inputmode="decimal"></label>
-<label>Cash-out target %<input name="target" type="number" min="1" max="99" step="0.1" placeholder="Optional" inputmode="decimal"></label>
-<label>Also start trail at profit $<input name="lockProfit" type="number" min="0.01" step="0.01" placeholder="Optional" inputmode="decimal"></label>
-<label>Safety stop %<input name="stop" type="number" min="1" max="99" step="0.1" placeholder="Optional" inputmode="decimal"></label>
-</div>
-<button type="submit" disabled>Track fill</button> <button type="button" data-flip="clear" hidden>Clear tracking</button>
-<small role="status" data-flip="message"></small>
-</form>
-<small>Tracking and alerts run on this device while the dashboard is open. P&amp;L assumes all contracts fill at the top bid and uses the fees you entered.</small>
-</details>
-<details>
-<summary>Why this call?</summary>
 <p class="flip-reason" data-flip="reason">Loading live quotes.</p>
+<table class="flip-quotes" aria-label="Live Kalshi quotes">
+<thead><tr><th scope="col">Side</th><th scope="col">Buy ask</th><th scope="col">Sell bid</th></tr></thead>
+<tbody><tr><th scope="row">UP</th><td data-flip="UPAsk">—</td><td data-flip="UPBid">—</td></tr>
+<tr><th scope="row">DOWN</th><td data-flip="DOWNAsk">—</td><td data-flip="DOWNBid">—</td></tr></tbody>
+</table>
+<dl class="flip-evidence" aria-label="Market evidence">
+<div><dt>1m spot</dt><dd data-flip="trend1">—</dd></div>
+<div><dt>5m spot</dt><dd data-flip="trend5">—</dd></div>
+<div><dt>15m spot</dt><dd data-flip="trend15">—</dd></div>
+<div><dt>1h spot</dt><dd data-flip="trend60">—</dd></div>
+<div class="flip-benchmark"><dt>Kalshi target</dt><dd data-flip="target">—</dd></div>
+<div class="flip-benchmark"><dt>BTC spot flow · 30s</dt><dd data-flip="flow">—</dd></div>
+<div class="flip-benchmark"><dt>BTC final-minute average</dt><dd data-flip="finalAverage">—</dd></div>
+</dl>
 <small data-flip="ticker"></small>
-<dl><div><dt>1m spot structure</dt><dd data-flip="trend1">—</dd></div><div><dt>5m spot structure</dt><dd data-flip="trend5">—</dd></div>
-<div><dt>15m spot structure</dt><dd data-flip="trend15">—</dd></div><div><dt>1h spot structure</dt><dd data-flip="trend60">—</dd></div>
-<div><dt>Kalshi target</dt><dd data-flip="target">—</dd></div><div><dt>BTC spot flow · 30s</dt><dd data-flip="flow">—</dd></div>
-<div><dt>BTC final-minute average so far</dt><dd data-flip="finalAverage">—</dd></div></dl>
-<small>Discount means below the recent spot range midpoint. Premium means above it. Signals follow quoted prices while your dashboard is open. Record your fill to track your own position. Orders are manual.</small>
-</details>
+<small>Tracks signal quotes automatically while the dashboard is open.</small>
 </section><section id="crossCoinCaller" aria-labelledby="crossCoinHeading">
 <h2 id="crossCoinHeading">KALSHI CROSS-COIN CALLER</h2>
 <div class="signal" id="crossCoinCall" role="status">NO CALL</div>
@@ -1137,7 +1117,7 @@ const desk=document.getElementById('signalDesk'),grid=document.getElementById('l
 if(desk&&grid){desk.classList.add('terminal-analysis');grid.append(desk)}
 document.querySelectorAll('[data-open-tab]').forEach(link=>link.addEventListener('click',()=>{const button=document.querySelector('[data-protab="'+link.dataset.openTab+'"]');if(button)button.click()}));
 })();
-</script><script defer src="/kaibot.js?v=paper-modes-5"></script><script defer src="/kaibot-command.js?v=live-state-6"></script><script defer src="/paper-monitor.js?v=1"></script><script defer src="/arcade-crew.js?v=1"></script><script defer src="/premium.js?v=nov23-live-bids"></script><script defer src="/terminal-enhancements.js?v=1"></script><script defer src="/spot-timeframes.js?v=1"></script><script defer src="/btc-spot-chart.js?v=voice-candle-evidence"></script><script defer src="/btc-lock-radar.js?v=official-btc-round"></script><script defer src="/command-layout.js?v=radar-context-3"></script><script defer src="/flip-watcher.js?v=3"></script><script defer src="/btc-market-intel.js?v=2"></script><script defer src="/dashboard-session.js"></script><script defer src="/learning-lab.js"></script><script defer src="/upgrade-status.js?v=kai-reconcile-fix"></script><script defer src="/coinbase-direct.js?v=market-desk-4"></script><script>
+</script><script defer src="/kaibot.js?v=paper-modes-5"></script><script defer src="/kaibot-command.js?v=live-state-6"></script><script defer src="/paper-monitor.js?v=1"></script><script defer src="/arcade-crew.js?v=1"></script><script defer src="/premium.js?v=nov23-live-bids"></script><script defer src="/terminal-enhancements.js?v=1"></script><script defer src="/spot-timeframes.js?v=1"></script><script defer src="/btc-spot-chart.js?v=voice-candle-evidence"></script><script defer src="/btc-lock-radar.js?v=official-btc-round"></script><script defer src="/command-layout.js?v=radar-context-3"></script><script defer src="/flip-watcher.js?v=4"></script><script defer src="/btc-market-intel.js?v=2"></script><script defer src="/dashboard-session.js"></script><script defer src="/learning-lab.js"></script><script defer src="/upgrade-status.js?v=kai-reconcile-fix"></script><script defer src="/coinbase-direct.js?v=market-desk-4"></script><script>
 (()=>{'use strict';
 const tbody=document.getElementById('premiumRows'),strip=document.getElementById('premiumStrip'),badge=document.getElementById('premiumHealth');if(!tbody||!strip||!badge)return;
 const feedKey='banktrades:verified-alert-feed-v1';
