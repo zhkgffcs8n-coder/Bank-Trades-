@@ -13,7 +13,12 @@ function describeStructure(current, previous) {
  const midpoint = (Math.max(currentHigh, previousHigh) + Math.min(currentLow, previousLow)) / 2;
  const close = current.at(-1).close;
  const zone = close > midpoint ? 'premium' : close < midpoint ? 'discount' : 'equilibrium';
- return {trend, zone, midpoint};
+ const structure = {trend, zone, midpoint};
+ if (current.length === 1) {
+  structure.rangeLow = previousLow;
+  structure.breakdown = close < previousLow;
+ }
+ return structure;
 }
 export function summarizeSpotCandles(rows,now=Date.now()){
  const candles=rows.map(r=>({t:Number(r[0])*1000,close:Number(r[4]),low:Number(r[1]),high:Number(r[2])})).filter(r=>Number.isFinite(r.t)&&Number.isFinite(r.close)&&r.close>0&&r.t<=now-60000&&r.t>=now-4*3600000).sort((a,b)=>a.t-b.t);
