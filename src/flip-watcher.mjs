@@ -138,6 +138,9 @@ function mount(panel) {
   const field = key => panel.querySelector('[data-flip="' + key + '"]');
   const set = (key, value) => { const node = field(key); if (node.textContent !== value) node.textContent = value; };
   const selector = field('asset'), form = field('form');
+  const actionLabel = field('action'), surface = field('surface'), sweep = field('sweep');
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let signalAnimation;
   const quotes = new Map(), flips = new Map(), spot = new Map(), spotRequested = new Map();
   const key = 'banktrades:flip-watcher:v1:' + (window.__BANK_TRADES_USER_ID__ || 'local');
   const signalKey = key + ':signals';
@@ -174,7 +177,8 @@ function mount(panel) {
     const frames = now - data?.latestCandleAt <= 180_000 ? data?.timeframes : null;
     const remaining = quote ? quote.close - now : 0;
     const seconds = Math.ceil(remaining / 1000);
-    set('round', quote ? Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0') + ' left · ' + quote.ticker : 'Waiting for a fresh Kalshi round');
+    set('round', quote ? Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0') + ' left' : 'Waiting for market');
+    set('ticker', quote?.ticker ?? '');
     for (const side of ['UP', 'DOWN']) {
       set(side + 'Ask', format(quote?.[side].ask));
       set(side + 'Bid', format(quote?.[side].bid));
@@ -223,9 +227,20 @@ function mount(panel) {
     const buying = action.startsWith('BUY ');
     const selling = action === 'EXIT' || action === 'TAKE PROFIT';
     const headline = selling ? 'SELL ' + side : tracked && ['HOLD','EXIT WATCH'].includes(action) ? action + ' ' + side : action;
+    const changed = actionLabel.textContent !== headline;
     set('action', headline);
-    field('action').dataset.tone = selling ? (action === 'EXIT' ? 'exit' : 'profit') :
-      buying ? side.toLowerCase() : action === 'HOLD' ? 'up' : 'wait';
+    surface.dataset.tone = selling ? (action === 'EXIT' ? 'exit' : 'profit') :
+      buying ? side.toLowerCase() : action === 'HOLD' || action === 'EXIT WATCH' ? 'hold' : 'wait';
+    if (changed) {
+      signalAnimation?.cancel();
+      if (!reducedMotion.matches && (buying || selling)) {
+        signalAnimation = sweep.animate([
+          {transform:'translateX(-85%)', opacity:0},
+          {opacity:0.24, offset:0.45},
+          {transform:'translateX(85%)', opacity:0},
+        ], {duration:620, easing:'ease-out'});
+      }
+    }
     if (buying) reason += ' Entry quote ' + format(tracked.entry) + ' or lower.';
     if (selling) reason = (action === 'TAKE PROFIT' ? 'Take profit. ' : 'Exit. ') + reason;
     if (liveAverage && remaining <= 60_000 && !tracked) {
@@ -233,6 +248,7 @@ function mount(panel) {
     }
     set('reason', reason);
     const liveBid = quote && side ? quote[side].bid : null;
+    set('entryLabel', activePosition ? 'Your fill' : 'Buy signal');
     set('entryPrice', format(tracked?.entry));
     set('exitPrice', format(tracked?.exit?.bid));
     set('sellSummary', Number.isFinite(liveBid) && liveBid > 0
