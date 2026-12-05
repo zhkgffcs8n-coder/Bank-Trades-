@@ -77,11 +77,16 @@ export function observeFlip(previous, quote) {
   };
 }
 
+function heldDirection(quote, flip, side) {
+  return (side === 'UP' || side === 'DOWN') && flip.confirmed === side &&
+    flip.held >= FLIP_HOLD && quote[side].bid >= FLIP_CONFIRM;
+}
+
 const proceeds = (position, bid) => (bid - position.entry) * position.count / 100 - position.fees;
 const trailed = (position, peak) => peak >= position.follow ||
   (position.lockProfit != null && proceeds(position, peak) >= position.lockProfit);
 
-export function reviewPosition(position, quote, flip) {
+export function reviewPosition(position, quote, flip, structureTrend) {
   if (quote.ticker !== position.ticker) return {action: 'ROUND CLOSED', reason: 'Check Kalshi for the fill or settlement.'};
   if (position.exit) return position.exit;
   const bid = quote[position.side].bid;
@@ -89,9 +94,10 @@ export function reviewPosition(position, quote, flip) {
   const opposingBid = quote[otherSide].bid;
   if (bid <= 0) return {action: 'NO CASH-OUT BID', reason: 'Kalshi has no positive bid for this side.'};
   const peak = position.peak ?? position.entry;
-  // A cheap reversal starts with the other side favored. Only fresh pressure after a recovery is a reversal.
-  const opposingPressure = !position.early || peak >= FLIP_START || flip.flippedAt > position.at;
-  if (opposingPressure && flip.confirmed === otherSide && flip.held >= FLIP_HOLD && opposingBid >= FLIP_CONFIRM) {
+  // A cheap entry can begin against the favorite. A confirmed move with opposing spot structure invalidates it.
+  const opposingPressure = !position.early || peak >= FLIP_START || flip.flippedAt > position.at ||
+    structureTrend === otherSide;
+  if (opposingPressure && heldDirection(quote, flip, otherSide)) {
     return {action: 'EXIT', reason: otherSide + ' held a 65%+ bid for a full minute.'};
   }
   if (position.stop !== null && bid <= position.stop) return {action: 'EXIT', reason: 'Bid hit your safety stop.'};
@@ -110,6 +116,20 @@ export function entryCall(quote, flip, frames, flow, remaining, now, context) {
   const frame = frames?.find(f => f.minutes === 5)?.structure;
   const slow = frames?.find(f => f.minutes === 15)?.structure;
   const fast = frames?.find(f => f.minutes === 1)?.structure;
+  const alignedConfirmation = frame?.trend === side && heldDirection(quote, flip, side);
+  const recentFlip = flip.flippedAt && now - flip.flippedAt <= 60_000 &&
+    side && side === flip.confirmed && quote[side].bid >= FLIP_CONFIRM;
+  if (recentFlip && frame?.trend === opposite(side)) {
+    return ['WAIT', 'The 5m spot trend still supports ' + frame.trend + ' after the ' + side + ' flip.'];
+  }
+  if (alignedConfirmation || recentFlip) {
+    const {ask, bid} = quote[side];
+    const reason = side + ' held a 65%+ bid for a full minute.' +
+      (alignedConfirmation ? ' The 5m spot trend agrees.' : '');
+    if (ask < 95 && ask - bid <= 4) return ['BUY ' + side, reason, side];
+    const blocker = ask >= 95 ? 'The buy ask is already ' + ask.toFixed(1) + '%.' : 'The spread is too wide.';
+    return ['WAIT', side + ' flip confirmed after 60 seconds at a 65%+ bid. ' + blocker];
+  }
   const sequence = context?.sequence;
   if (sequence && sequence.ticker === quote.ticker) {
     if (sequence.pullbackAt === null) return ['WAIT', 'Strong ' + sequence.side + ' move. Watching for a pullback.'];
@@ -123,12 +143,6 @@ export function entryCall(quote, flip, frames, flow, remaining, now, context) {
       return ['BUY ' + entrySide, 'Pullback turned ' + entrySide + ' with 15m structure confirmation.', entrySide, bid < FLIP_START];
     }
     return ['WAIT', '15m structure confirms the pullback. Waiting for a live turn and a tight quote.'];
-  }
-  if (flip.flippedAt && now - flip.flippedAt <= 60_000 && side === flip.confirmed && quote[side].bid >= FLIP_CONFIRM) {
-    const {ask, bid} = quote[side];
-    if (ask < 95 && ask - bid <= 4) return ['BUY ' + side, side + ' held a 65%+ bid for a full minute.', side];
-    const blocker = ask >= 95 ? 'The buy ask is already ' + ask.toFixed(1) + '%.' : 'The spread is too wide.';
-    return ['WAIT', side + ' flip confirmed after 60 seconds at a 65%+ bid. ' + blocker];
   }
   const bearishAgreement = frame?.trend === 'DOWN' && frame.zone === 'discount' &&
     slow?.trend === 'DOWN' && slow.zone === 'premium';
@@ -185,12 +199,12 @@ export function startSignal(quote, side, reason, now, early = false) {
   };
 }
 
-export function advancePosition(position, quote, flip) {
+export function advancePosition(position, quote, flip, structureTrend) {
   if (position?.ticker !== quote.ticker || position.exit) return false;
   const bid = quote[position.side].bid;
   const previousPeak = position.peak;
   position.peak = Math.max(previousPeak, bid);
-  const advice = reviewPosition(position, quote, flip);
+  const advice = reviewPosition(position, quote, flip, structureTrend);
   if (advice.action === 'EXIT' || advice.action === 'TAKE PROFIT') position.exit = {...advice, bid, at:quote.at};
   return position.peak !== previousPeak || Boolean(position.exit);
 }
@@ -434,7 +448,10 @@ function mount(panel) {
     const flip = observeFlip(flips.get(asset), quote);
     flips.set(asset, flip);
     const signal = signals[asset];
-    if (advancePosition(signal, quote, flip)) saveSignals();
+    const data = spot.get(asset);
+    const structureTrend = now - data?.latestCandleAt <= 180_000
+      ? data.timeframes?.find(frame => frame.minutes === 5)?.structure?.trend : null;
+    if (advancePosition(signal, quote, flip, structureTrend)) saveSignals();
     const reentry = observeReentry(reentries.get(asset), signal, quote);
     if (reentry?.ready && quote.close - now > 60_000) {
       const side = reentry.side;
