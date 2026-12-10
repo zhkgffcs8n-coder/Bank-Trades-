@@ -2,7 +2,7 @@ import { advancePolymarketCall } from './src/polymarket-call.mjs';
 import { evaluateScalperV8 } from './src/scalper-v8.mjs';
 
 (() => {
-  const coins = ['BTC', 'ETH', 'SOL', 'XRP'];
+  const coins = ['BTC', 'ETH', 'SOL', 'XRP', 'DOGE', 'BNB', 'HYPE', 'ZEC'];
   const picker = document.querySelector('#poly-coins');
   const title = document.querySelector('#poly-title');
   const clock = document.querySelector('#poly-clock');
@@ -297,11 +297,46 @@ import { evaluateScalperV8 } from './src/scalper-v8.mjs';
     }));
   }
 
+  function renderCrossCoinCaller() {
+    const host = document.querySelector('#poly-cross-calls');
+    const status = document.querySelector('#poly-cross-status');
+    if (!host || !status) return;
+    const cards = coins.map(coin => {
+      const market = freshMarket(coin);
+      const state = tracking[coin];
+      const active = state && state.ticker === market?.slug
+        ? Object.entries(state.positions || {}).find(([, position]) => position && !position.exit)
+        : null;
+      const node = document.createElement('article');
+      node.className = 'poly-cross-item';
+      const name = document.createElement('strong'); name.textContent = coin;
+      const action = document.createElement('b');
+      const details = document.createElement('small');
+      if (!market) {
+        action.textContent = 'NO CALL';
+        details.textContent = 'No fresh Polymarket book';
+      } else if (active) {
+        action.textContent = 'HOLD ' + active[1].side.toUpperCase();
+        const bid = market.quotes.find(q => q.label.toLowerCase() === active[1].side)?.bid;
+        details.textContent = 'Entry ' + formatPrice(active[1].entry / 100) + ' · Live bid ' + formatPrice(bid);
+      } else {
+        action.textContent = 'NO CALL';
+        details.textContent = 'Waiting for qualified entry evidence';
+      }
+      node.append(name, action, details);
+      return node;
+    });
+    const ready = coins.filter(coin => freshMarket(coin)).length;
+    status.textContent = ready + '/' + coins.length + ' Polymarket books fresh · calls require confirmed signal evidence';
+    host.replaceChildren(...cards);
+  }
+
   function render() {
     const remaining = Math.ceil((snapshot?.end - Date.now()) / 1000);
     const fresh = remaining > 0 && Date.now() - snapshot.observedAt < 15000;
     const market = freshMarket(selected);
     renderCoinCalls();
+    renderCrossCoinCaller();
     title.textContent = `${selected} Up or Down`;
     clock.hidden = !fresh;
     clock.textContent = fresh ? `Round ends in ${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}` : '';
