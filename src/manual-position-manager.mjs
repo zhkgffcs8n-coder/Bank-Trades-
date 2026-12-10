@@ -33,7 +33,8 @@ export function evaluateManualPosition({ position, quote, now = Date.now(), poli
 
   if (!quote || !finite(quote.bid) || quote.bid <= 0 || quote.bid >= 1 ||
       !finite(quote.receivedAt) || !finite(now) || quote.receivedAt > now ||
-      !finite(quote.bidSize) || quote.bidSize < 0) {
+      !finite(quote.bidSize) || quote.bidSize < 0 ||
+      !finite(quote.estimatedExitFees) || quote.estimatedExitFees < 0) {
     return { action: 'WAIT FOR FRESH QUOTE', reason: 'MISSING_OR_INVALID_EXECUTABLE_BID' };
   }
 
@@ -47,8 +48,7 @@ export function evaluateManualPosition({ position, quote, now = Date.now(), poli
   if (!(totalEntryCost > 0)) throw new TypeError('Position entry cost must be positive');
 
   // Exit fees are an estimate until an exchange sell fill is reconciled.
-  const estimatedExitFees = finite(quote.estimatedExitFees) && quote.estimatedExitFees >= 0
-    ? quote.estimatedExitFees : 0;
+  const estimatedExitFees = quote.estimatedExitFees;
   const grossPnl = (quote.bid - position.averageFillPrice) * position.filledQuantity;
   const estimatedNetPnl = grossPnl - position.entryFees - estimatedExitFees;
   const netReturnPct = estimatedNetPnl / totalEntryCost;
