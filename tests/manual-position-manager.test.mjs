@@ -87,3 +87,14 @@ test('rejects missing risk policy instead of inventing trading thresholds', () =
     position: position(), quote: quote(), now: 1100, policy: {}
   }), /risk policy/);
 });
+
+test('waits when the exit-fee estimate is unavailable', () => {
+  const result = evaluateManualPosition({
+    position: position(),
+    quote: quote({ estimatedExitFees: undefined }),
+    now: 1100,
+    policy
+  });
+  assert.equal(result.action, 'WAIT FOR FRESH QUOTE');
+  assert.equal(result.reason, 'MISSING_OR_INVALID_EXECUTABLE_BID');
+});
