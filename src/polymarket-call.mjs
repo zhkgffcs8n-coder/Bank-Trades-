@@ -36,6 +36,10 @@ export function advancePolymarketCall(previous, { ticker, end, at, now, quotes, 
     }, held);
     return next.position.exit ? { ...next.position, updatedAt: at } : held;
   }
+  // New Polymarket entries are evaluated only in the opening window:
+  // 14:00 through 11:00 remaining in each 15-minute round.
+  // Existing positions and confirmed flip/exit handling continue outside this window.
+  if (!held && (secondsLeft > 14 * 60 || secondsLeft < 11 * 60)) return null;
   if (secondsLeft < 120 || held?.updatedAt >= at) return held;
   if (live && (!Number.isFinite(live.feeRate) || (live.coin === 'BTC' && (secondsLeft < 420 || held)))) return held;
   const entry = side ? quotes[side].ask : null;
