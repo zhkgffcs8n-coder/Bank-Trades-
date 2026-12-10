@@ -52,7 +52,7 @@ test('live Polymarket BTC uses fresh TradingView direction and Polymarket execut
   const end = 900000;
   const at = 65000;
   const quotes = { up: { bid: 58, ask: 60 }, down: { bid: 39, ask: 41 } };
-  const live = { coin: 'BTC', feeRate: .05, tradingView: { status: 'FRESH', direction: 'UP', candleCloseAt: at } };
+  const live = { coin: 'BTC', feeRate: .05, tradingView: { status: 'FRESH', direction: 'UP', candleCloseAt: at }, coinbase: { t: at, price: 65000 } };
   const input = { ticker: 'btc-updown-15m-0', end, at, now: at, quotes, decision: 'DOWN', live };
   assert.equal(advancePolymarketCall(null, { ...input, now: 86000, at: 86000 }), null);
   const bought = advancePolymarketCall(null, input);
@@ -64,4 +64,12 @@ test('live Polymarket BTC uses fresh TradingView direction and Polymarket execut
   assert.equal(advancePolymarketCall(bought, {
     ...input, quotes: { up: { bid: 73, ask: 74 }, down: { bid: 26, ask: 27 } },
   }).exit, 'TAKE PROFIT');
+});
+
+
+test('live Polymarket entries require fresh Coinbase spot confirmation', () => {
+ const base={ticker:'btc-updown-15m-0',at:65000,now:65000,end:900000,quotes:{up:{bid:58,ask:60},down:{bid:39,ask:41}},decision:'UP',live:{coin:'BTC',feeRate:.05,tradingView:{status:'FRESH',direction:'UP',candleCloseAt:65000},coinbase:{t:65000,price:65000}}};
+ assert.equal(advancePolymarketCall(null,{...base,live:{...base.live,coinbase:null}}),null);
+ assert.equal(advancePolymarketCall(null,{...base,live:{...base.live,coinbase:{t:40000,price:65000}}}),null);
+ assert.equal(advancePolymarketCall(null,base).side,'up');
 });
