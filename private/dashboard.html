@@ -1478,85 +1478,13 @@ window.addEventListener('banktrades:kaibot-delivery',({detail})=>{
  const pct=v=>Number.isFinite(v)?(v*100).toFixed(1)+'%':'—';
  const money=v=>Number.isFinite(v)?(v<0?'−':'')+'$'+Math.abs(v).toFixed(2):'—';
  const quotePrice=(m,key)=>m?.[key+'_dollars']!=null?Number(m[key+'_dollars']):m?.[key]!=null?Number(m[key])/100:NaN;
- window.addEventListener('banktrades:kalshi-quote',({detail:r})=>{
-  const m=r?.market,at=Date.parse(r?.quote_received_at);
-  if(!r?.available||!m?.ticker||!Number.isFinite(at)||Date.now()-at>4000||at>Date.now()+1500)return;
-  const yes=quotePrice(m,'yes_bid'),no=quotePrice(m,'no_bid');
+ window.addEventListener('banktrades:kalshi-stream-quote',({detail:q})=>{
+  if(!q?.ticker||!Number.isFinite(q.receivedAt)||Date.now()-q.receivedAt>4000||q.receivedAt>Date.now()+1500)return;
+  const yes=Number(q.yesBid)/100,no=Number(q.noBid)/100;
   if(!(yes>0&&yes<1&&no>0&&no<1))return;
-  quotes.set(m.ticker,{yes,no,at});
-  for(const p of positions.values())if(p.ticker===m.ticker)paint(p);
+  quotes.set(q.ticker,{yes,no,at:q.receivedAt});
+  for(const p of positions.values())if(p.ticker===q.ticker)paint(p);
  });
- function evaluate(p,q,now){
-  const sideBid=p.side==='UP'?q?.yes:q?.no,otherBid=p.side==='UP'?q?.no:q?.yes;
-  if(!Number.isFinite(sideBid)||now-q.at>3500)return {action:'WAIT FOR FRESH BID',bid:null,pnl:null,reason:'No fresh executable Kalshi bid.'};
-  const samplesFor=samples.get(p.ticker)||[];
-  const baseline=samplesFor.find(x=>q.at-x.at>=2500);
-  const move=baseline?sideBid-baseline.bid:null;
-  const entryCost=p.averageFillPrice*p.quantity+(p.entryFees||0);
-  const gross=(sideBid-p.averageFillPrice)*p.quantity-(p.entryFees||0);
-  const ret=entryCost>0?gross/entryCost:null;
-  const peak=Math.max(p.peakReturn??-Infinity,ret??-Infinity);
-  p.peakReturn=Number.isFinite(peak)?peak:0;
-  let action='HOLD',reason='Position is within the configured risk band.';
-  if(ret!==null&&ret<=-.08){action='SELL FAST';reason='Protective stop threshold reached.';}
-  else if(ret!==null&&ret>=.15){action='TAKE PROFIT';reason='Configured profit target reached.';}
-  else if(p.peakReturn>=.05&&ret!==null&&p.peakReturn-ret>=.04){action='TAKE PROFIT';reason='Trailing-profit protection triggered.';}
-  else if(Number.isFinite(otherBid)&&otherBid>=.65&&move!==null&&move<=-.03){action='SELL FAST';reason='Opposite-side pressure is strong and your side bid is falling; flip-risk exit alert.';}
-  else if(ret!==null&&ret<0&&move!==null&&move>=.02&&otherBid<.65){action='HOLD · RECOVERY WATCH';reason='Bid is recovering and opposite-side pressure is not dominant. Recovery is not guaranteed.';}
-  samplesFor.push({at:q.at,bid:sideBid});while(samplesFor.length>8)samplesFor.shift();samples.set(p.ticker,samplesFor);
-  return {action,bid:sideBid,pnl:gross,ret,reason,otherBid,move};
- }
- function paint(p){
-  const q=quotes.get(p.ticker),now=Date.now(),ev=evaluate(p,q,now);
-  const card=rows.querySelector('[data-ticker="'+CSS.escape(p.ticker)+'"]');if(!card)return;
-  card.dataset.action=ev.action;
-  card.querySelector('[data-live-action]').textContent=ev.action;
-  card.querySelector('[data-live-bid]').textContent=pct(ev.bid);
-  card.querySelector('[data-live-pnl]').textContent=money(ev.pnl);
-  card.querySelector('[data-live-reason]').textContent=ev.reason;
-  card.querySelector('[data-live-pnl]').style.color=ev.pnl==null?'#f3f7ff':ev.pnl>=0?'#72ffc0':'#ff91a5';
- }
- function render(list){
-  positions.clear();
-  const open=(list||[]).filter(p=>p.entryVerified&&Number.isFinite(p.averageFillPrice)&&p.quantity>0);
-  for(const p of open)positions.set(p.ticker,{...p,peakReturn:0});
-  if(!open.length){
-   rows.innerHTML='<p>No verified open Kalshi positions found. If you just bought, refresh your account snapshot and confirm the order has a fill—not just an open order.</p>';
-   return;
-  }
-  rows.replaceChildren(...open.map(p=>{
-   const card=document.createElement('article');card.className='bt-live-position-card';card.dataset.ticker=p.ticker;card.dataset.action='HOLD';
-   const head=document.createElement('header'),title=document.createElement('strong'),action=document.createElement('b');
-   title.textContent=p.side+' · '+p.ticker;action.dataset.liveAction='';action.textContent='WAIT FOR QUOTE';head.append(title,action);
-   const grid=document.createElement('div');grid.className='bt-live-position-grid';
-   const add=(label,value,attr)=>{const cell=document.createElement('div'),small=document.createElement('small'),b=document.createElement('b');small.textContent=label;b.textContent=value;if(attr)b.dataset[attr]='';cell.append(small,b);grid.append(cell);};
-   add('YOUR FILLED ENTRY',pct(p.averageFillPrice));
-   add('CONTRACTS',String(p.quantity));
-   add('LIVE SELL BID','—','liveBid');
-   add('EST. P&L BEFORE EXIT FEES','—','livePnl');
-   const note=document.createElement('p');note.className='bt-live-position-note';note.dataset.liveReason='';note.textContent='Waiting for a fresh Kalshi order-book bid.';
-   card.append(head,grid,note);return card;
-  }));
-  for(const p of positions.values())paint(p);
- }
- async function refresh(){
-  if(busy||Date.now()-lastAccountFetch<12000)return;
-  busy=true;lastAccountFetch=Date.now();
-  try{
-   const response=await fetch('/.netlify/functions/kalshi-account-snapshot',{cache:'no-store',credentials:'same-origin'});
-   const data=await response.json();if(!response.ok)throw Error(data.error||'Account snapshot unavailable');
-   status.textContent='ACCOUNT CONNECTED · '+new Date(data.checkedAt).toLocaleTimeString()+' · '+data.positionsReturned+' positions';
-   render(data.livePositions||[]);
-  }catch(e){status.textContent='ACCOUNT READ ERROR · '+String(e.message||e);rows.textContent='Cannot verify live positions. No paper position will be substituted.';}
-  finally{busy=false;}
- }
- refresh();setInterval(refresh,15000);
- setInterval(()=>{for(const p of positions.values())paint(p);},1000);
-})();
-</script>
-</body></html>
-+Math.abs(v).toFixed(2):'—';
- const quotePrice=(m,key)=>m?.[key+'_dollars']!=null?Number(m[key+'_dollars']):m?.[key]!=null?Number(m[key])/100:NaN;
  window.addEventListener('banktrades:kalshi-quote',({detail:r})=>{
   const m=r?.market,at=Date.parse(r?.quote_received_at);
   if(!r?.available||!m?.ticker||!Number.isFinite(at)||Date.now()-at>4000||at>Date.now()+1500)return;
