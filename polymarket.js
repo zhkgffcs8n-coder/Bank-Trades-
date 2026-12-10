@@ -36,6 +36,13 @@ import { evaluateScalperV8 } from './src/scalper-v8.mjs';
   let selected = 'BTC';
   let snapshot;
   let feedError = '';
+  const coinbaseSpot = new Map();
+  const coinbaseProducts = { BTC:'BTC', ETH:'ETH', SOL:'SOL', XRP:'XRP', DOGE:'DOGE', ZEC:'ZEC' };
+  window.addEventListener('banktrades:spot-price', event => {
+    const { asset, t, price } = event.detail || {};
+    if (Number.isFinite(price) && Number.isFinite(t)) coinbaseSpot.set(asset, { t, price });
+    render();
+  });
 
   const formatPrice = price => price === null ? '—' : `${Number((price * 100).toFixed(2))}%`;
   function actionBadge(action) {
@@ -133,7 +140,7 @@ import { evaluateScalperV8 } from './src/scalper-v8.mjs';
       const next = advancePolymarketCall(position, {
         ticker: market.slug, end: data.end, at: market.quoteAt, now: Date.now(),
         quotes, decision: assessment?.engines[key]?.decision,
-        live: { coin, feeRate: market.feeRate, tradingView: data.tradingView },
+        live: { coin, feeRate: market.feeRate, tradingView: data.tradingView, coinbase: coinbaseSpot.get(coin) },
       });
       if (!next || next === position) continue;
       state.positions[key] = next;
@@ -312,9 +319,14 @@ import { evaluateScalperV8 } from './src/scalper-v8.mjs';
       const name = document.createElement('strong'); name.textContent = coin;
       const action = document.createElement('b');
       const details = document.createElement('small');
+      const spot = coinbaseSpot.get(coin);
+      const spotFresh = spot && Date.now() - spot.t < 15000 && Date.now() >= spot.t;
       if (!market) {
         action.textContent = 'NO CALL';
         details.textContent = 'No fresh Polymarket book';
+      } else if (!coinbaseProducts[coin] || !spotFresh) {
+        action.textContent = 'NO CALL';
+        details.textContent = coinbaseProducts[coin] ? 'Waiting for fresh Coinbase spot stream' : 'Coinbase spot pair unavailable';
       } else if (active) {
         action.textContent = 'HOLD ' + active[1].side.toUpperCase();
         const bid = market.quotes.find(q => q.label.toLowerCase() === active[1].side)?.bid;
@@ -327,7 +339,8 @@ import { evaluateScalperV8 } from './src/scalper-v8.mjs';
       return node;
     });
     const ready = coins.filter(coin => freshMarket(coin)).length;
-    status.textContent = ready + '/' + coins.length + ' Polymarket books fresh · calls require confirmed signal evidence';
+    const spotReady = coins.filter(coin => coinbaseProducts[coin] && coinbaseSpot.get(coin) && Date.now() - coinbaseSpot.get(coin).t < 15000).length;
+    status.textContent = ready + '/' + coins.length + ' Polymarket books fresh · ' + spotReady + '/' + coins.length + ' Coinbase spot feeds fresh · BTC also requires TradingView 1s';
     host.replaceChildren(...cards);
   }
 
