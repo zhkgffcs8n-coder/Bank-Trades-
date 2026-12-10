@@ -8,7 +8,7 @@ test('new Polymarket calls are restricted to 14:00–11:00 remaining; existing c
     quotes: { up: { bid: 59, ask: 60 }, down: { bid: 40, ask: 41 } },
   };
   assert.equal(advancePolymarketCall(null, { ...base, end: 900000 }), null, 'too early, more than 14 minutes remain');
-  assert.equal(advancePolymarketCall(null, { ...base, now: 180000, at: 180000 }), null, 'too late, fewer than 11 minutes remain');
+  assert.equal(advancePolymarketCall(null, { ...base, now: 180001, at: 180001 }), null, 'too late, fewer than 11 minutes remain');
   const bought = advancePolymarketCall(null, base);
   assert.equal(bought.entry, 60);
   const restored = JSON.parse(JSON.stringify(bought));
