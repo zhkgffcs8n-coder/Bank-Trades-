@@ -18,7 +18,8 @@ function livePositionBasis(snapshot){
    const qty=Number(f.count_fp??f.count),yes=Number(f.yes_price_dollars),fee=Number(f.fee_cost);
    const at=Date.parse(f.created_time);
    if(!['buy','sell'].includes(action)||!['yes','no'].includes(fillSide)||
-      !(qty>0&&Number.isFinite(qty))||!(yes>=0&&yes<=1)||!(fee>=0&&Number.isFinite(fee))||!Number.isFinite(at)){
+      f.yes_price_dollars==null||f.fee_cost==null||!(qty>0&&Number.isFinite(qty))||
+      !(yes>=0&&yes<=1&&Number.isFinite(yes))||!(fee>=0&&Number.isFinite(fee))||!Number.isFinite(at)){
     complete=false;continue;
    }
    const sign=(fillSide==='yes'?1:-1)*(action==='buy'?1:-1);
