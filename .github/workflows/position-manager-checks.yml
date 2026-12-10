@@ -1,0 +1,25 @@
+name: Position manager checks
+on:
+  pull_request:
+    paths:
+      - 'premium.js'
+      - 'src/manual-position-manager.mjs'
+      - 'tests/manual-position-manager.test.mjs'
+      - 'scripts/build.mjs'
+      - '.github/workflows/position-manager-checks.yml'
+  push:
+    branches:
+      - feature/manual-position-manager-isolated
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: node --check premium.js
+      - run: node --test tests/manual-position-manager.test.mjs
+      - run: npm run build
