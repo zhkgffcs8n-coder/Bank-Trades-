@@ -43,7 +43,7 @@ export function advancePolymarketCall(previous, { ticker, end, at, now, quotes, 
   // 14:00 through 11:00 remaining in each 15-minute round.
   // Existing positions and confirmed flip/exit handling continue outside this window.
   if (!held && (secondsLeft > 14 * 60 || secondsLeft < 11 * 60)) return null;
-  if (!held && !freshCoinbase) return null;
+  if (live && !held && !freshCoinbase) return null;
   if (secondsLeft < 120 || held?.updatedAt >= at) return held;
   if (live && (!Number.isFinite(live.feeRate) || !freshCoinbase || (live.coin === 'BTC' && (secondsLeft < 420 || held)))) return held;
   const entry = side ? quotes[side].ask : null;
