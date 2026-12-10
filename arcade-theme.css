@@ -184,3 +184,106 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--arc-gold)!important
 .bt-command-v9 #paperTradeLivePnl {
  text-shadow:0 1px 3px #02050c;
 }
+
+
+/* BANK ENTRY & EXIT — neon arcade battle HUD (visual-only; no strategy/order changes). */
+#flipWatcher{
+  position:relative;
+  isolation:isolate;
+  overflow:hidden;
+  border:1px solid #7c5cff!important;
+  border-radius:22px!important;
+  padding:15px!important;
+  background:
+    radial-gradient(ellipse at 8% 0%,#1c4775aa,transparent 42%),
+    radial-gradient(ellipse at 100% 100%,#5b1f70aa,transparent 44%),
+    linear-gradient(145deg,#111a36 0%,#0b1024 55%,#17102d 100%)!important;
+  box-shadow:inset 0 1px #d7e5ff38,inset 0 0 34px #704dff1c,
+    0 0 0 1px #3f7cff55,0 0 25px #6c4dff42,0 16px 40px #0009!important;
+}
+#flipWatcher::before{
+  content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;opacity:.18;
+  background:repeating-linear-gradient(0deg,transparent 0 5px,#9ad8ff 5px 6px);
+  mask-image:linear-gradient(180deg,#000,transparent 80%);
+}
+#flipWatcher header{position:relative;z-index:1}
+#flipWatcher h2{color:#f3f6ff;text-shadow:0 0 12px #70cfff99}
+#flipWatcher .flip-market select{
+  border-color:#64dfff!important;background:linear-gradient(145deg,#172d50,#10162c)!important;
+  box-shadow:0 0 12px #37caff2b;color:#e8faff!important;font-weight:850;
+}
+#flipWatcher .flip-surface{
+  min-height:104px!important;margin:13px 0 10px!important;padding:15px 18px!important;
+  border-width:2px!important;border-radius:15px!important;
+  box-shadow:inset 0 0 22px color-mix(in srgb,var(--signal) 17%,transparent),0 0 18px color-mix(in srgb,var(--signal) 25%,transparent);
+  transition:border-color .2s ease,background .2s ease,box-shadow .2s ease;
+}
+#flipWatcher .flip-surface[data-tone="wait"]{
+  --signal:#b8c8e8;--wash:#1a2945;
+  border-color:#7c91b8!important;color:#dce8ff;
+}
+#flipWatcher .flip-surface[data-tone="up"]{
+  --signal:#58ffad;--wash:#063d35;
+  border-color:#58ffad!important;color:#aaffd4;
+  box-shadow:inset 0 0 28px #24ff9a2c,0 0 24px #24ff9a55,0 0 48px #24ff9a20!important;
+}
+#flipWatcher .flip-surface[data-tone="down"]{
+  --signal:#ff6d9b;--wash:#4a1235;
+  border-color:#ff6d9b!important;color:#ffc0d5;
+  box-shadow:inset 0 0 28px #ff3d862c,0 0 24px #ff3d8655,0 0 48px #ff3d8620!important;
+}
+#flipWatcher .flip-surface[data-tone="hold"]{
+  --signal:#ffd76b;--wash:#44300b;
+  border-color:#ffd76b!important;color:#fff0b4;
+  box-shadow:inset 0 0 28px #ffc52c2c,0 0 22px #ffc52c55!important;
+}
+#flipWatcher .flip-surface[data-tone="exit"]{
+  --signal:#ff596e;--wash:#4c1020;
+  border-color:#ff596e!important;color:#ffd0d5;
+  box-shadow:inset 0 0 28px #ff344b38,0 0 26px #ff344b77!important;
+}
+#flipWatcher [data-flip="action"]{
+  font-size:clamp(30px,8vw,48px)!important;letter-spacing:.035em;
+  text-shadow:0 0 9px currentColor,0 0 24px currentColor;
+}
+#flipWatcher .flip-glyph{width:50px;height:50px;border:1px solid currentColor;border-radius:14px;background:#07102066;text-shadow:0 0 15px currentColor;box-shadow:0 0 18px currentColor}
+#flipWatcher .flip-prices>div{
+  border:1px solid #496b9b!important;border-radius:11px!important;
+  background:linear-gradient(145deg,#1a3151,#111d37)!important;
+  box-shadow:inset 0 1px #d8edff20,0 5px 13px #0004;
+}
+#flipWatcher .flip-prices>div:nth-child(1){border-color:#42e8ff!important}
+#flipWatcher .flip-prices>div:nth-child(2){border-color:#55f4b1!important}
+#flipWatcher .flip-prices>div:nth-child(3){border-color:#ff72a5!important}
+#flipWatcher .flip-prices>div:nth-child(4){border-color:#b58cff!important}
+#flipWatcher .flip-prices>div:nth-child(1) b{color:#8cefff}
+#flipWatcher .flip-prices>div:nth-child(2) b{color:#82ffc5}
+#flipWatcher .flip-prices>div:nth-child(3) b{color:#ff9abc}
+#flipWatcher .flip-prices>div:nth-child(4) b{color:#d2b4ff}
+#flipWatcher .flip-reason{padding:9px 11px;border-left:3px solid #63dfff;border-radius:0 8px 8px 0;background:#172b4b;color:#e8f4ff}
+#flipWatcher .flip-quotes{border:1px solid #344e79;border-radius:10px;overflow:hidden;background:#0c1730}
+#flipWatcher .flip-quotes th,#flipWatcher .flip-quotes td{padding:8px 9px!important}
+#flipWatcher .flip-quotes tbody tr:first-child{background:#07372d66}
+#flipWatcher .flip-quotes tbody tr:last-child{background:#4b163466}
+#flipWatcher .flip-quotes tbody tr:first-child td{color:#78ffc0;font-weight:850}
+#flipWatcher .flip-quotes tbody tr:last-child td{color:#ff9ec4;font-weight:850}
+#flipWatcher .flip-evidence>div{border-left-color:#6d63b6!important;background:#151c36aa;border-radius:0 6px 6px 0;padding:7px!important}
+#flipWatcher .flip-evidence dt{color:#9fb8e4}
+#flipWatcher .flip-evidence dd{color:#f1f5ff;font-weight:750}
+@media(prefers-reduced-motion:no-preference){
+  #flipWatcher .flip-surface[data-tone="up"]{animation:btFlipUpPulse 1.35s ease-in-out infinite}
+  #flipWatcher .flip-surface[data-tone="down"]{animation:btFlipDownPulse 1.05s ease-in-out infinite}
+  #flipWatcher .flip-surface[data-tone="exit"]{animation:btFlipExitAlert .72s steps(2,end) infinite}
+  #flipWatcher .flip-surface[data-tone="hold"]{animation:btFlipHoldPulse 2s ease-in-out infinite}
+  #flipWatcher .flip-surface[data-tone="up"] .flip-sweep,
+  #flipWatcher .flip-surface[data-tone="down"] .flip-sweep,
+  #flipWatcher .flip-surface[data-tone="exit"] .flip-sweep{opacity:.12;animation:btFlipSweep 2.2s linear infinite}
+  @keyframes btFlipUpPulse{50%{box-shadow:inset 0 0 35px #24ff9a48,0 0 34px #24ff9a88}}
+  @keyframes btFlipDownPulse{50%{box-shadow:inset 0 0 35px #ff3d8648,0 0 34px #ff3d8688}}
+  @keyframes btFlipExitAlert{50%{filter:brightness(1.35);box-shadow:0 0 35px #ff344b99}}
+  @keyframes btFlipHoldPulse{50%{box-shadow:inset 0 0 30px #ffc52c3d,0 0 28px #ffc52c66}}
+  @keyframes btFlipSweep{from{transform:translateX(-110%)}to{transform:translateX(110%)}}
+}
+@media(prefers-reduced-motion:reduce){
+  #flipWatcher *,#flipWatcher *::before,#flipWatcher *::after{animation:none!important;transition:none!important}
+}
