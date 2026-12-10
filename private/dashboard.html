@@ -92,6 +92,32 @@ pre{white-space:pre-wrap;word-break:break-word;color:#d5e4ff;font-size:12px}
 #crossCoinPrices .cross-coin-price-context{display:block;font-size:10px;line-height:1.2;color:#cbd5e1}
 #crossCoinDetail{margin:2px 0;font-size:12px;color:#d5e4ff}
 #crossCoinMarkets{display:block;color:#a7b9d2;font-size:10px}
+
+/* Bank Entry & Exit: make account, position and exit controls unmistakable and readable. */
+#flipWatcher{padding:16px;border-width:2px}
+#flipWatcher .card{margin:10px 0;padding:14px}
+#flipWatcher .bt-live-position-panel{margin:14px 0;padding:16px;border-width:2px}
+#flipWatcher .bt-live-position-heading{font-size:15px}
+#flipWatcher #btLiveConnection{font-size:13px;font-weight:800}
+#flipWatcher .bt-live-position-card{padding:14px}
+#flipWatcher .bt-live-position-card header strong{font-size:19px}
+#flipWatcher .bt-live-position-card header b{font-size:15px}
+#flipWatcher .bt-live-position-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+#flipWatcher .bt-live-position-grid div{padding:11px}
+#flipWatcher .bt-live-position-grid small{font-size:13px}
+#flipWatcher .bt-live-position-grid b{font-size:22px}
+#flipWatcher .bt-live-position-note{font-size:14px;line-height:1.5}
+#flipWatcher .bt-live-exit-lock{padding:12px;font-size:14px}
+#flipWatcher .bt-auto-sell-control{margin:14px 0;padding:15px;border:2px solid #ffbd58;border-radius:12px;background:linear-gradient(135deg,#38260e,#211b18);color:#fff2d5}
+#flipWatcher .bt-auto-sell-title{display:flex;justify-content:space-between;gap:10px;align-items:center;font-size:17px}
+#flipWatcher .bt-auto-sell-state{padding:5px 9px;border:1px solid #ffbd58;border-radius:7px;color:#ffd58a;font-size:13px;font-weight:900}
+#flipWatcher .bt-auto-sell-check{display:flex;align-items:center;gap:10px;margin:12px 0;font-size:16px;font-weight:900;color:#fff}
+#flipWatcher .bt-auto-sell-check input{width:22px;height:22px;max-width:none}
+#flipWatcher #btAutoSellHelp{margin:8px 0 0;color:#ffe4b4;font-size:14px;line-height:1.55}
+#flipWatcher #kalshiPrivateKey{max-width:100%;font-size:14px}
+#flipWatcher #kalshiKeyId{max-width:100%;font-size:14px}
+#flipWatcher .notice{font-size:14px;line-height:1.55}
+@media(max-width:520px){#flipWatcher{padding:10px}#flipWatcher .bt-auto-sell-title{align-items:flex-start;flex-direction:column}#flipWatcher .bt-live-position-grid b{font-size:19px}}
 </style><link rel="stylesheet" href="/premium.css?v=iphone-dashboard-fit"><link rel="stylesheet" href="/arcade-theme.css?v=neon-polish"><script defer src="/push-client.js"></script><link rel="stylesheet" href="/kaibot-command.css?v=live-state-4"><link rel="stylesheet" href="/polymarket.css"><link rel="stylesheet" href="/btc-market-intel.css?v=1">
 <style>
 #flipWatcher .bt-live-position-panel{margin:12px 0 4px;padding:12px;border:1px solid #43d9ff;border-radius:13px;background:linear-gradient(145deg,#102b43,#11152e);box-shadow:inset 0 0 20px #27cfff16,0 0 17px #27cfff20}
@@ -115,7 +141,7 @@ pre{white-space:pre-wrap;word-break:break-word;color:#d5e4ff;font-size:12px}
 </style>
 </head><body class="bt-command-v9"><main>
 <header><div><div class="brand">BANK <span>TRADES</span> PRO</div><div class="tag">KALSHI • 15-MINUTE INTELLIGENCE</div></div><div id="health" class="pill">CHECKING DATA</div></header>
-<div class="card"><h2>Real Kalshi account · read only</h2><button type="button" id="liveAccountRefresh">REFRESH BALANCE &amp; POSITIONS</button><p id="liveAccountStatus" role="status">Not checked. Paper balances are separate.</p><div id="liveAccountPositions"></div></div><h2>🔐 Kalshi Account Connection</h2><div class="notice">REAL-MONEY TRADING OFF · Check secure storage readiness and verify a new Kalshi API key before saving. Do not reuse exposed private keys. Saving credentials never enables real orders.</div><div class="card"><h2>Connection status</h2><p id="kalshiConnectionStatus" role="status">Not checked</p><button type="button" id="kalshiConnectionRefresh">CHECK CONNECTION STATUS</button><div class="toolbar"><label>Kalshi API key ID <input id="kalshiKeyId" autocomplete="off" spellcheck="false" style="max-width:280px" placeholder="API key ID"></label></div><label>Kalshi RSA private key (PEM; sent only to this site's server)<textarea id="kalshiPrivateKey" autocomplete="off" spellcheck="false" rows="5" style="display:block;width:100%;background:#0c1b2e;color:white;border:1px solid #4a6182;border-radius:8px" placeholder="-----BEGIN PRIVATE KEY-----"></textarea></label><div class="toolbar"><label><input type="checkbox" id="kalshiRotationConfirmed"> I revoked exposed keys and generated a new API key.</label><button type="button" id="kalshiSaveKey">CONNECT KALSHI &amp; VERIFY</button><button type="button" id="kalshiDeleteKey">DELETE SAVED KEY</button></div><p>Owner only. Requires server encryption configuration. Never paste credentials into chat. Saving and verifying credentials does not enable real orders.</p><p>Stored credentials do not mean Kalshi is connected. Auto buy and auto sell remain disabled.</p></div></div>
+
 
 <nav class="market-venue-nav" aria-label="Market venue"><a href="/dashboard" aria-current="page">Kalshi</a><a href="/dashboard?venue=polymarket">Polymarket</a></nav>
 <aside class="terminal-sidebar"><div class="sidebar-caption">WORKSPACE</div><nav class="terminal-nav" aria-label="Main navigation"><a href="/">♙ Account &amp; access codes</a><a href="#liveTerminal">◈ Live signals</a><a href="#premiumChart">▥ Charts</a><a href="#pro" data-open-tab="kaibot">♧ KaiBot</a><a href="#pro" data-open-tab="paper">▣ Paper trade</a><a href="#pro" data-open-tab="commodities">◉ Markets</a><a href="#voice">♬ Voice alerts</a><a href="#diagnostics">⚙ Diagnostics</a></nav><div id="sidebarConfidence" class="sidebar-note" style="margin-bottom:16px;border-color:#facc15">
@@ -125,6 +151,19 @@ pre{white-space:pre-wrap;word-break:break-word;color:#d5e4ff;font-size:12px}
 <small style="display:block;margin-top:8px">— means no qualified, fresh signal. Scores are experimental and not calibrated accuracy.</small>
 </div><div class="sidebar-note" style="margin-top:18px"><b>RESEARCH MODE</b><p>Live quotes. Experimental signals. Virtual trading only.</p><span class="green">● No API keys required</span></div></aside><div class="terminal-content"><div class="terminal-heading"><div><h1>Market overview <span class="terminal-live">15 MIN</span></h1><p>Kalshi crypto contracts · live quote terminal</p></div><a class="terminal-link" href="#pro" data-open-tab="kaibot">OPEN KAIBOT ↗</a></div><section id="flipWatcher" aria-labelledby="flipWatcherTitle">
 <header><h2 id="flipWatcherTitle">Bank Entry &amp; Exit</h2><div class="flip-market"><p data-flip="round">Waiting for market</p><select data-flip="asset" aria-label="Bank Entry and Exit coin"><option>BTC</option><option>ETH</option><option>SOL</option><option>XRP</option><option>DOGE</option><option>BNB</option><option>HYPE</option><option>ZEC</option></select></div></header>
+<div class="card"><h2>Real Kalshi account · read only</h2><button type="button" id="liveAccountRefresh">REFRESH BALANCE &amp; POSITIONS</button><p id="liveAccountStatus" role="status">Not checked. Paper balances are separate.</p><div id="liveAccountPositions"></div></div><h2>🔐 Kalshi Account Connection</h2><div class="notice">REAL-MONEY TRADING OFF · Check secure storage readiness and verify a new Kalshi API key before saving. Do not reuse exposed private keys. Saving credentials never enables real orders.</div><div class="card"><h2>Connection status</h2><p id="kalshiConnectionStatus" role="status">Not checked</p><button type="button" id="kalshiConnectionRefresh">CHECK CONNECTION STATUS</button><div class="toolbar"><label>Kalshi API key ID <input id="kalshiKeyId" autocomplete="off" spellcheck="false" style="max-width:280px" placeholder="API key ID"></label></div><label>Kalshi RSA private key (PEM; sent only to this site's server)<textarea id="kalshiPrivateKey" autocomplete="off" spellcheck="false" rows="5" style="display:block;width:100%;background:#0c1b2e;color:white;border:1px solid #4a6182;border-radius:8px" placeholder="-----BEGIN PRIVATE KEY-----"></textarea></label><div class="toolbar"><label><input type="checkbox" id="kalshiRotationConfirmed"> I revoked exposed keys and generated a new API key.</label><button type="button" id="kalshiSaveKey">CONNECT KALSHI &amp; VERIFY</button><button type="button" id="kalshiDeleteKey">DELETE SAVED KEY</button></div><p>Owner only. Requires server encryption configuration. Never paste credentials into chat. Saving and verifying credentials does not enable real orders.</p><p>Stored credentials do not mean Kalshi is connected. Auto buy and auto sell remain disabled.</p></div></div>
+<div id="btLivePositionPanel" class="bt-live-position-panel" aria-live="polite">
+ <div class="bt-live-position-heading"><strong>⚡ YOUR LIVE KALSHI POSITION</strong><span id="btLiveConnection">CHECKING ACCOUNT…</span></div>
+ <div id="btLivePositionRows" class="bt-live-position-rows"><p>Loading exchange-confirmed positions…</p></div>
+ <div class="bt-live-exit-lock" id="btLiveExitLock">EXIT MONITOR · REAL SELL ORDERS LOCKED UNTIL LIVE EXECUTION PASSES RELEASE CHECKS</div>
+ <small>Entry comes from reconciled exchange fills. P&amp;L is estimated against a fresh executable bid and is not realized until a sell fill is confirmed.</small>
+</div>
+<div id="btAutoSellControl" class="bt-auto-sell-control" role="group" aria-label="Automatic sell authorization">
+ <div class="bt-auto-sell-title"><strong>AUTO-SELL CONTROL</strong><span class="bt-auto-sell-state">OFF · LOCKED</span></div>
+ <label class="bt-auto-sell-check"><input type="checkbox" disabled aria-describedby="btAutoSellHelp"> I AUTHORIZE AUTOMATIC EXITS</label>
+ <p id="btAutoSellHelp">Not available yet. Manual Kalshi positions are not connected to the verified reduce-only sell and fill-confirmation path. This control stays locked until that path and the production release checks pass. No buy entries are changed.</p>
+</div>
+
 <div class="flip-surface" data-flip="surface" data-tone="wait">
 <span class="flip-sweep" data-flip="sweep" aria-hidden="true"></span>
 <p data-flip="action" role="status">WAIT</p><span class="flip-glyph" aria-hidden="true"></span>
@@ -158,12 +197,7 @@ pre{white-space:pre-wrap;word-break:break-word;color:#d5e4ff;font-size:12px}
 </dl>
 <small data-flip="ticker"></small>
 <small data-flip="flowSource"></small>
-<div id="btLivePositionPanel" class="bt-live-position-panel" aria-live="polite">
- <div class="bt-live-position-heading"><strong>⚡ YOUR LIVE KALSHI POSITION</strong><span id="btLiveConnection">CHECKING ACCOUNT…</span></div>
- <div id="btLivePositionRows" class="bt-live-position-rows"><p>Loading exchange-confirmed positions…</p></div>
- <div class="bt-live-exit-lock" id="btLiveExitLock">EXIT MONITOR · REAL SELL ORDERS LOCKED UNTIL LIVE EXECUTION PASSES RELEASE CHECKS</div>
- <small>Entry comes from reconciled exchange fills. P&amp;L is estimated against a fresh executable bid and is not realized until a sell fill is confirmed.</small>
-</div>
+
 </section><section id="crossCoinCaller" aria-labelledby="crossCoinHeading">
 <h2 id="crossCoinHeading">KALSHI CROSS-COIN CALLER</h2>
 <div class="signal" id="crossCoinCall" role="status">NO CALL</div>
