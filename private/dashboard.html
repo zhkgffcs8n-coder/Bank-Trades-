@@ -1476,7 +1476,7 @@ window.addEventListener('banktrades:kaibot-delivery',({detail})=>{
  const samples=new Map(),quotes=new Map(),positions=new Map();
  let lastAccountFetch=0,busy=false;
  const pct=v=>Number.isFinite(v)?(v*100).toFixed(1)+'%':'—';
- const money=v=>Number.isFinite(v)?(v<0?'−':'')+'
+ const money=v=>Number.isFinite(v)?(v<0?'−':'')+'$'+Math.abs(v).toFixed(2):'—';
  const quotePrice=(m,key)=>m?.[key+'_dollars']!=null?Number(m[key+'_dollars']):m?.[key]!=null?Number(m[key])/100:NaN;
  window.addEventListener('banktrades:kalshi-quote',({detail:r})=>{
   const m=r?.market,at=Date.parse(r?.quote_received_at);
