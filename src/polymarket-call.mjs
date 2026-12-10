@@ -7,6 +7,9 @@ export function advancePolymarketCall(previous, { ticker, end, at, now, quotes, 
     .every(price => Number.isFinite(price) && price > 0 && price < 100)) return held;
   const secondsLeft = (end - now) / 1000;
   const feed = live?.tradingView;
+  const coinbase = live?.coinbase;
+  const freshCoinbase = coinbase && Number.isFinite(coinbase.t) && Number.isFinite(coinbase.price)
+    && coinbase.price > 0 && coinbase.t <= now && now - coinbase.t <= 15000;
   const freshBtc = live?.coin === 'BTC' && feed?.status === 'FRESH'
     && feed.candleCloseAt > end - 900000 && feed.candleCloseAt < end
     && now >= feed.candleCloseAt && now - feed.candleCloseAt <= 20000;
@@ -40,8 +43,9 @@ export function advancePolymarketCall(previous, { ticker, end, at, now, quotes, 
   // 14:00 through 11:00 remaining in each 15-minute round.
   // Existing positions and confirmed flip/exit handling continue outside this window.
   if (!held && (secondsLeft > 14 * 60 || secondsLeft < 11 * 60)) return null;
+  if (!held && !freshCoinbase) return null;
   if (secondsLeft < 120 || held?.updatedAt >= at) return held;
-  if (live && (!Number.isFinite(live.feeRate) || (live.coin === 'BTC' && (secondsLeft < 420 || held)))) return held;
+  if (live && (!Number.isFinite(live.feeRate) || !freshCoinbase || (live.coin === 'BTC' && (secondsLeft < 420 || held)))) return held;
   const entry = side ? quotes[side].ask : null;
   if (entry === null || entry < 40 || entry > 80 || (live && entry - quotes[side].bid > 3.000001) || held?.side === side) {
     return held?.flipWatchAt ? { ...held, flipWatchAt: null } : held;
