@@ -24,10 +24,12 @@ export function createLiveControl({getOwner=owner,getRuntime=runtime,getRelease=
   const lockAgeMs=lock&&Number.isFinite(lock.at)?Math.max(0,Date.now()-lock.at):null;
   const heartbeat=await live.db.get('heartbeat/'+user.id,{type:'json'});
   const heartbeatStale=!Number.isFinite(heartbeat?.at)||Date.now()-heartbeat.at>=300000;
+  const unresolvedIntents=(state.intents||[]).filter(i=>!['RECONCILED','ABORTED'].includes(i.status));
   const safeBase=!!lock&&lockAgeMs>=300000&&stopped&&!state.enabled&&!state.manualProtectionPending&&heartbeatStale;
+  const lockRecoveryBlocker=!lock?null:lockAgeMs<300000?'LOCK_NOT_OLD_ENOUGH':state.enabled?'STATE_STILL_ENABLED':state.manualProtectionPending?'MANUAL_EXIT_PENDING':!stopped?'LIVE_STOP_FENCE_NOT_SET':!heartbeatStale?'WORKER_HEARTBEAT_STILL_FRESH':(!state.protectionOnly&&unresolvedIntents.length)?'UNRESOLVED_BOT_ORDERS':null;
   const response={...getRelease(),trades,enabled,protectionOnly,canArm:true,
-   stopped,busy:!!lock,lockAgeMs,busyReason:lock?'EXECUTION_WORKER_BUSY':null,
-   staleLockRecoveryEligible:safeBase&&!state.protectionOnly&&!(state.intents||[]).some(i=>!['RECONCILED','ABORTED'].includes(i.status)),
+   stopped,busy:!!lock,lockAgeMs,busyReason:lock?'EXECUTION_WORKER_BUSY':null,lockRecoveryBlocker,
+   staleLockRecoveryEligible:safeBase&&!state.protectionOnly&&unresolvedIntents.length===0,
    protectionLockRecoveryEligible:safeBase,
    entryMode:state.entryMode??'balanced',limits:effectiveLiveLimits(state.limits),
    risk:state.risk||null,failure:state.failure||null,lastReconciledAt:state.lastReconciledAt||null,
