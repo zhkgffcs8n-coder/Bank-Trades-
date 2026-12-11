@@ -453,7 +453,14 @@ pre{white-space:pre-wrap;word-break:break-word;color:#d5e4ff;font-size:12px}
 <p id="primalPreviewStatus" role="status">Settings are local preview only. Entry modes do not change the execution engine until tested and integrated.</p>
 <small>Extreme relaxes screening only after independent testing; it does not override stale-quote, spread, balance, or risk limits. Loss triggers cannot guarantee an exit price.</small></div>
 <section class="card" id="liveExecutionControls"><h2>Owner live execution</h2><p id="liveReleaseStatus" role="status">Checking release requirements…</p><p id="liveVerifyFeedback" role="status" hidden></p><p id="liveEntryOutcome" role="status" hidden></p><p id="liveExitOutcome" role="status" hidden></p><ul id="liveReleaseFailures"></ul><div class="toolbar"><button type="button" id="liveStatusRefresh">REFRESH RELEASE STATUS</button><button type="button" id="liveReconcile">VERIFY ACCOUNT &amp; FILLS</button><button type="button" id="liveStop">EMERGENCY STOP</button><button type="button" id="liveEmergency">EMERGENCY STOP &amp; CANCEL BOT ORDERS</button></div><div class="toolbar"><label>Live entry mode <select id="liveEntryMode"><option value="easy">Easy</option><option value="balanced" selected>Balanced</option><option value="extreme">Extreme</option></select></label><label style="color:#67e8f9;font-weight:800">Live max per order ($1–$200)<input id="liveOrderLimit" type="number" inputmode="decimal" min="1" max="200" step=".01" value="1"></label><label style="color:#fde68a;font-weight:800"><input type="checkbox" id="liveUnlimitedBudgets"> No daily spend, daily loss, or exposure cap</label><label>Daily spend ($)<input id="liveDailyLimit" type="number" min=".01" max="5" step=".01" value="5"></label><label>Daily loss budget ($)<input id="liveLossLimit" type="number" min=".01" max="3" step=".01" value="2"></label><label>Profit trigger (%)<input id="liveProfitPct" type="number" min="1" max="100" value="15"></label><label>Loss trigger (%)<input id="liveStopPct" type="number" min="1" max="100" value="8"></label><label>Trailing pullback (%)<input id="liveTrailPct" type="number" min="1" max="100" value="4"></label><label>Trail activation gain (%)<input id="liveTrailActivationPct" type="number" min="1" max="100" value="5"></label><button type="button" id="liveSaveLimits">SAVE LIVE LIMITS</button></div><p>Entry mode uses the signal screening score, which is not a win probability. All modes retain the same exchange and risk safeguards. Profit, loss, and trailing triggers above are saved server-side. Daily budgets reset at 00:00 UTC. Open positions reserve their full remaining cost against the loss budget. STOP cancels bot orders after in-flight requests are reconciled; it does not liquidate positions. Scheduled monitoring runs once per minute; foreground checks run every five seconds. Exits may fill partially or fail.</p></section>
-<div class="card"><h2>Real Kalshi account · read only</h2><button type="button" id="liveAccountRefresh">REFRESH BALANCE &amp; POSITIONS</button><p id="liveAccountStatus" role="status">Not checked. Paper balances are separate.</p><div id="liveAccountPositions"></div></div><h2>🔐 Kalshi Account Connection</h2><div class="notice">REAL-MONEY TRADING OFF · Check secure storage readiness and verify a new Kalshi API key before saving. Do not reuse exposed private keys. Saving credentials never enables real orders.</div><div class="card"><h2>Connection status</h2><p id="kalshiConnectionStatus" role="status">Not checked</p><button type="button" id="kalshiConnectionRefresh">CHECK CONNECTION STATUS</button><div class="toolbar"><label>Kalshi API key ID <input id="kalshiKeyId" autocomplete="off" spellcheck="false" style="max-width:280px" placeholder="API key ID"></label></div><label>Kalshi RSA private key (PEM; sent only to this site's server)<textarea id="kalshiPrivateKey" autocomplete="off" spellcheck="false" rows="5" style="display:block;width:100%;background:#0c1b2e;color:white;border:1px solid #4a6182;border-radius:8px" placeholder="-----BEGIN PRIVATE KEY-----"></textarea></label><div class="toolbar"><label><input type="checkbox" id="kalshiRotationConfirmed"> I revoked exposed keys and generated a new API key.</label><button type="button" id="kalshiSaveKey">SAVE ENCRYPTED KEY</button><button type="button" id="kalshiDeleteKey">DELETE SAVED KEY</button></div><p>Owner only. Requires server encryption configuration. Never paste credentials into chat. Saving and verifying credentials does not enable real orders.</p><p>Stored credentials do not mean Kalshi is connected. Auto buy and auto sell remain disabled.</p></div></div>
+<div class="card"><h2>Real Kalshi account · read only</h2><button type="button" id="liveAccountRefresh">REFRESH BALANCE &amp; POSITIONS</button><p id="liveAccountStatus" role="status">Not checked. Paper balances are separate.</p><div id="liveAccountPositions"></div></div><section class="card" id="exchangeExitTracker" style="border:1px solid #22c55e">
+<h2>🛡️ Kalshi Position &amp; Exit Tracker</h2>
+<p id="exchangeExitStatus" role="status">Checking authenticated Kalshi positions…</p>
+<div class="toolbar"><button type="button" id="exchangeProtectionStart">START EXIT PROTECTION</button><button type="button" id="exchangeProtectionStop">STOP EXIT PROTECTION</button><button type="button" id="exchangeExitRefresh">REFRESH POSITIONS</button></div>
+<p>Tracks positions from Kalshi's authenticated account and calculates P&amp;L from exchange fills. Exit protection uses the saved profit, stop-loss and trailing thresholds. A submitted sell is not counted as closed until Kalshi reports and reconciles its fills.</p>
+<h3>OPEN KALSHI POSITIONS</h3><div id="exchangePositionRows">Loading…</div>
+<h3>VERIFIED EXIT FILLS</h3><div id="exchangeExitHistory">No verified exits loaded.</div>
+</section><h2>🔐 Kalshi Account Connection</h2><div class="notice">REAL-MONEY TRADING OFF · Check secure storage readiness and verify a new Kalshi API key before saving. Do not reuse exposed private keys. Saving credentials never enables real orders.</div><div class="card"><h2>Connection status</h2><p id="kalshiConnectionStatus" role="status">Not checked</p><button type="button" id="kalshiConnectionRefresh">CHECK CONNECTION STATUS</button><div class="toolbar"><label>Kalshi API key ID <input id="kalshiKeyId" autocomplete="off" spellcheck="false" style="max-width:280px" placeholder="API key ID"></label></div><label>Kalshi RSA private key (PEM; sent only to this site's server)<textarea id="kalshiPrivateKey" autocomplete="off" spellcheck="false" rows="5" style="display:block;width:100%;background:#0c1b2e;color:white;border:1px solid #4a6182;border-radius:8px" placeholder="-----BEGIN PRIVATE KEY-----"></textarea></label><div class="toolbar"><label><input type="checkbox" id="kalshiRotationConfirmed"> I revoked exposed keys and generated a new API key.</label><button type="button" id="kalshiSaveKey">SAVE ENCRYPTED KEY</button><button type="button" id="kalshiDeleteKey">DELETE SAVED KEY</button></div><p>Owner only. Requires server encryption configuration. Never paste credentials into chat. Saving and verifying credentials does not enable real orders.</p><p>Stored credentials do not mean Kalshi is connected. Auto buy and auto sell remain disabled.</p></div></div>
 <script>
 (()=>{'use strict';
 const $=id=>document.getElementById(id);
@@ -1438,4 +1445,71 @@ window.addEventListener('banktrades:kaibot-delivery',({detail})=>{
  row.textContent=detail.ticker+' · '+detail.stage.toUpperCase()+' · '+String(detail.outcome).replaceAll('_',' ');
  row.hidden=false;
 });
+</script>
+<script>
+(()=>{'use strict';
+const $=id=>document.getElementById(id);
+const status=$('exchangeExitStatus'),rows=$('exchangePositionRows'),history=$('exchangeExitHistory');
+if(!status||!rows||!history)return;
+let busy=false;
+const money=c=>Number.isFinite(Number(c))?(Number(c)/100).toLocaleString(undefined,{style:'currency',currency:'USD'}):'—';
+const pct=c=>Number.isFinite(Number(c))?(Number(c)/100).toFixed(1)+'¢':'—';
+async function request(action,extra={}){
+ const opts=action?{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...extra})}:{method:'GET',credentials:'same-origin',cache:'no-store'};
+ const url=action?'/.netlify/functions/kalshi-live-control':'/.netlify/functions/kalshi-live-control?includePositions=1';
+ const r=await fetch(url,opts),d=await r.json();if(!r.ok)throw Error(d.error||'HTTP '+r.status);return d;
+}
+function line(parent,textValue,style){
+ const el=document.createElement('div');el.textContent=textValue;if(style)el.style.cssText=style;parent.append(el);return el;
+}
+function render(d){
+ const enabled=d.enabled===true&&d.protectionOnly===true;
+ status.textContent=(enabled?'EXIT PROTECTION ARMED':d.enabled?'LIVE SCALPER ARMED · POSITION-ONLY PROTECTION OFF':'EXIT PROTECTION OFF')+
+  (d.manualProtectionPending?' · pending '+d.manualProtectionPending.ticker+' ('+String(d.manualProtectionPending.status||'').replaceAll('_',' ')+')':'')+
+  (d.manualPositionsError?' · ACCOUNT READ: '+d.manualPositionsError.replaceAll('_',' '):'')+
+  (d.manualPositionsCheckedAt?' · checked '+new Date(d.manualPositionsCheckedAt).toLocaleTimeString():'');
+ $('exchangeProtectionStart').disabled=!d.canArm||enabled||d.enabled===true;
+ $('exchangeProtectionStop').disabled=!enabled;
+ rows.replaceChildren();
+ const positions=Array.isArray(d.manualPositions)?d.manualPositions:[];
+ if(!positions.length)line(rows,d.manualPositionsError?'Positions unavailable until the account snapshot succeeds.':'No open Kalshi positions detected.');
+ for(const p of positions){
+  const pnl=Number.isFinite(p.estimatedPnlCents)?money(p.estimatedPnlCents):'Waiting for a fresh executable bid';
+  line(rows,p.ticker+' · '+String(p.side).toUpperCase()+' · '+p.qty+' contracts', 'padding:10px 0 3px;border-top:1px solid #334155;font-weight:900');
+  line(rows,'ENTRY '+pct(p.entryCents)+' · LIVE EXIT BID '+pct(p.bidCents)+' · EST. OPEN P&L '+pnl);
+ }
+ history.replaceChildren();
+ const exits=Array.isArray(d.manualProtectionHistory)?d.manualProtectionHistory:[];
+ const realized=exits.reduce((sum,x)=>sum+(Number.isFinite(x.realizedPnlCents)?x.realizedPnlCents:0),0);
+ line(history,'CUMULATIVE VERIFIED REALIZED P&L: '+money(realized),'font-weight:900;padding:8px 0');
+ if(!exits.length)line(history,'No exchange-confirmed exits recorded yet.');
+ for(const x of exits){
+  const at=x.verifiedAt?new Date(x.verifiedAt).toLocaleString():'time unavailable';
+  line(history,x.ticker+' · '+String(x.reason||'EXIT').replaceAll('_',' ')+' · FILLED '+Number(x.filled||0)+' / '+Number(x.qty||0)+' · AVG EXIT '+pct(x.averageExitCents)+' · REALIZED '+money(x.realizedPnlCents)+' · '+at,
+   'padding:8px 0;border-top:1px solid #334155');
+  if(x.orderId)line(history,'Kalshi order '+x.orderId+' · '+x.status,'font-size:11px;opacity:.8');
+ }
+}
+async function refresh(){
+ if(busy)return;
+ try{render(await request());}
+ catch(e){status.textContent='EXIT TRACKER UNAVAILABLE · '+e.message;rows.textContent='Could not verify open positions.';}
+}
+async function act(action,confirmation){
+ if(busy)return;
+ if(action==='protect-start'&&!window.confirm('Start Kalshi position-only exit protection? This does not start Pro Scalper entries. It may submit sell orders when your saved profit, stop-loss or trailing threshold is reached.'))return;
+ busy=true;
+ try{
+  const d=await request(action,{confirmation});
+  status.textContent=d.error||d.status|| (d.enabled?'Exit protection armed.':'Protection stopped.');
+  await refresh();
+ }catch(e){status.textContent='ACTION NOT CONFIRMED · '+e.message;}
+ finally{busy=false;await refresh();}
+}
+$('exchangeProtectionStart').addEventListener('click',()=>act('protect-start','START_POSITION_PROTECTION'));
+$('exchangeProtectionStop').addEventListener('click',()=>act('protect-stop'));
+$('exchangeExitRefresh').addEventListener('click',refresh);
+refresh();
+setInterval(()=>{if(!document.hidden)refresh();},5000);
+})();
 </script></body></html>
