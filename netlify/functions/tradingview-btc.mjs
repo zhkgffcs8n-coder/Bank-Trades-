@@ -1,7 +1,25 @@
 import { timingSafeEqual } from 'node:crypto';
 import { getStore } from '@netlify/blobs';
-import { feedStore, parseAlert, recordAlert } from './lib/tradingview-btc.mjs';
+import { feedStore, liveScalperEvent, parseAlert, recordAlert } from './lib/tradingview-btc.mjs';
 import { sampleBtcCall } from './lib/btc-scalper-call.mjs';
+import { liveStore, runtime } from './lib/live-runtime.mjs';
+
+async function sampleAndDeliverLiveSignal(alert) {
+  const position = await sampleBtcCall(alert);
+  // Live delivery is opt-in and reuses the existing BTC Pro Scalper decision.
+  // No browser session is needed; the authenticated owner is registered by START.
+  if (process.env.TRADINGVIEW_BTC_ENTRIES !== 'true') return;
+  const signal = liveScalperEvent(position, Date.now());
+  if (!signal) return;
+  const owner = await liveStore().get('runner-owner', { type: 'json' });
+  if (!owner?.userId) return;
+  const live = await runtime(owner.userId);
+  const result = await live.acceptScalperEvent(signal);
+  await live.db.setJSON('tradingview-live-delivery/' + owner.userId, {
+    at: Date.now(), signalAt: signal.at, ticker: signal.ticker,
+    stage: signal.stage, outcome: result.status || 'UNKNOWN'
+  });
+}
 
 export default async function handler(request, context) {
   if (request.method !== 'POST') return new Response(null, { status: 405 });
@@ -41,8 +59,8 @@ export default async function handler(request, context) {
     const store = getStore({ name: feedStore, consistency: 'strong' });
     const recorded = await recordAlert(store, alert);
     if (recorded) {
-      const sample = sampleBtcCall(alert).catch(error => {
-        console.error('BTC Pro Scalper sample failed', error.name);
+      const sample = sampleAndDeliverLiveSignal(alert).catch(error => {
+        console.error('BTC Pro Scalper server delivery failed', error.name);
       });
       if (context?.waitUntil) context.waitUntil(sample);
       else await sample;
