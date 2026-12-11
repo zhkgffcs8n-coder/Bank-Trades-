@@ -49,7 +49,12 @@ export function createLiveControl({getOwner=owner,getRuntime=runtime,getRelease=
     response.manualPositionsCached=true;
    }else{
     try{
-     const exchange=await live.client(false),snapshot=await (exchange.positionSnapshot?exchange.positionSnapshot():exchange.snapshot());
+     const exchange=await live.client(false),snapshot=await (exchange.positionSnapshot?
+      exchange.positionSnapshot({includeTickers:state.manualProtectionPending?[state.manualProtectionPending.ticker]:[]}):exchange.snapshot());
+     if(state.manualProtectionPending){
+      response.manualExitReconciliation=verifyManualProtectionPending(state.manualProtectionPending,snapshot);
+      response.manualExitReconciliation.ticker=state.manualProtectionPending.ticker;
+     }
      const positions=deriveManualPositions(snapshot);
      const valued=await Promise.all(positions.map(async p=>{
       const at=Date.now(),data=await exchange.request('GET','/trade-api/v2/markets/'+encodeURIComponent(p.ticker));
