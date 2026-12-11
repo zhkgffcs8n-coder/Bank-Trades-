@@ -277,7 +277,7 @@ test('manual protection START accepts direct Kalshi buys with no KaiBot entry in
   positions:[{ticker:'KXBTC15M-TEST',position_fp:'2.00',exchange_index:2,subaccount_number:1}],
   fills:[{fill_id:'manual-buy',order_id:'manual-buy-order',ticker:'KXBTC15M-TEST',side:'yes',action:'buy',
    count_fp:'2.00',yes_price_dollars:'0.5000',no_price_dollars:'0.5000',fee_cost:'0.0200',created_time:new Date(now-1000).toISOString()}]};}};
- const handler=createLiveControl({getOwner:async()=>({id}),getRuntime:async()=>({repo,client:async()=>client})});
+ const handler=createLiveControl({getOwner:async()=>({id}),getRuntime:async()=>({repo,db,client:async()=>client})});
  const response=await handler(new Request('https://site.test/control',{method:'POST',headers:{origin:'https://site.test','content-type':'application/json'},
   body:JSON.stringify({action:'protect-start',confirmation:'START_POSITION_PROTECTION'})}));
  assert.equal(response.status,200);
@@ -292,7 +292,7 @@ test('manual position protection can pre-arm before any Kalshi position exists',
  session.state.enabled=false;session.state.stopped=true;session.state.risk={open:[]};
  await session.persist(session.state);await session.release();
  const client={async positionSnapshot(){throw Error('pre-arm must not read account positions');}};
- const handler=createLiveControl({getOwner:async()=>({id}),getRuntime:async()=>({repo,client:async()=>client})});
+ const handler=createLiveControl({getOwner:async()=>({id}),getRuntime:async()=>({repo,db,client:async()=>client})});
  const response=await handler(new Request('https://site.test/control',{method:'POST',headers:{origin:'https://site.test','content-type':'application/json'},
   body:JSON.stringify({action:'protect-start',confirmation:'START_POSITION_PROTECTION'})}));
  assert.equal(response.status,200);
