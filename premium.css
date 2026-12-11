@@ -713,3 +713,21 @@ body.bt-arcade-muted #btcProScalper [data-action].bt-hold-glow::after{animation:
   grid-template-areas:"picker picker picker" "history signals scalper" "contract radar spot"!important
  }
 }
+
+
+/* Main-terminal placement for the authenticated Kalshi position/exit tracker */
+.bt-command-stacked .bt-command-middle>.bt-command-exit-tracker{
+ display:block!important;visibility:visible!important;position:relative!important;
+ grid-area:auto!important;width:100%;min-width:0;margin:0 0 8px!important;
+ padding:10px 12px!important;box-sizing:border-box;max-height:440px;overflow:auto;
+ background:linear-gradient(145deg,#102235,#091522);border:1px solid #22c55e!important;
+ border-radius:12px;
+}
+.bt-command-stacked .bt-command-exit-tracker h2{font-size:15px!important;margin:0 0 7px!important}
+.bt-command-stacked .bt-command-exit-tracker h3{font-size:11px!important;margin:8px 0 5px!important}
+.bt-command-stacked .bt-command-exit-tracker p{font-size:11px;line-height:1.35;margin:5px 0}
+.bt-command-stacked .bt-command-exit-tracker .toolbar{gap:5px!important}
+.bt-command-stacked .bt-command-exit-tracker button{font-size:10px!important;padding:6px 8px!important;min-height:30px}
+@media(max-width:800px){
+ .bt-command-stacked .bt-command-middle>.bt-command-exit-tracker{grid-area:radar!important;max-height:360px}
+}
