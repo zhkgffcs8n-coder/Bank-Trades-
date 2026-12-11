@@ -63,6 +63,25 @@ export function createCredentialHandler({getOwner=owner,getDb=db,getLive=(userId
  }
  if(req.method!=='POST'&&req.method!=='DELETE')fail(405,'Unsupported method');
  if(req.headers.get('origin')!==new URL(req.url).origin)fail(403,'Origin mismatch');
+ if(req.method==='POST'){
+  if(!req.headers.get('content-type')?.toLowerCase().startsWith('application/json'))fail(415,'JSON required');
+  const body=await req.json();
+  if(body?.action==='authenticate'){
+   const record=await getDb().get(storageKey(user),{type:'json'});
+   if(!record?.envelope)fail(409,'No encrypted Kalshi credentials are saved yet');
+   if(record.securityVersion!==2)fail(409,'Replace the old key with a newly generated key first');
+   if(!/^[a-fA-F0-9]{64}$/.test(process.env.KALSHI_CREDENTIAL_ENCRYPTION_KEY||''))fail(503,'Secure credential storage is not configured');
+   let credentials;
+   try{credentials=openKalshiCredentials({userId:user.id,envelope:record.envelope,secret:process.env.KALSHI_CREDENTIAL_ENCRYPTION_KEY});}
+   catch{fail(503,'Saved credentials could not be decrypted securely');}
+   let verified;
+   try{verified=await verifyOwner(credentials.keyId,credentials.privateKeyPem,{revision:record.envelope.iv});}
+   catch{fail(503,'Kalshi authentication test failed or timed out');}
+   if(verified.locallyThrottled)fail(429,'Authentication is already running or cooling down. Wait before trying again.');
+   if(!verified.ok)fail(422,'Kalshi rejected the saved credentials (HTTP '+verified.status+').');
+   return json({ok:true,connected:true,credentialsStored:true,storageReady:true,checkedAt:Date.now(),liveOrdersEnabled:false,readOnly:true});
+  }
+ }
  const live=getLive(user.id);
  liveSession=await live.acquire();const current={state:liveSession.state};
  if(current.lock||current.state.enabled||current.state.risk?.open?.length||current.state.intents.some(i=>!['RECONCILED','ABORTED'].includes(i.status))||(current.state.intents.length&&!current.state.risk))fail(409,'Stop and reconcile all bot exposure before changing credentials');
