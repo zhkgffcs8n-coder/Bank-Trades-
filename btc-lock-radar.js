@@ -970,6 +970,25 @@ function scalpVoiceFlip(position,quote){
     ?btcScalpVoiceTarget(quote.ask):null;
   return {side,ask:quote.ask,target};
 }
+const lastKaibotSignalAt=new Map();
+function forwardOfficialScalperSignal(position,stage,action,bid){
+  if(!position||!Number.isFinite(position.entry)||!Number.isFinite(bid)||bid<=0||bid>100)return;
+  const now=Date.now(),key=position.ticker+':'+stage+':'+action+' '+position.side.toUpperCase();
+  if(now-(lastKaibotSignalAt.get(key)||0)<900)return;
+  lastKaibotSignalAt.set(key,now);
+  const signal={source:'pro-scalper',ticker:position.ticker,side:position.side,stage,action,entry:position.entry,exitBid:bid,at:now};
+  const send=async()=>{
+    try{
+      const response=await fetch('/.netlify/functions/kalshi-live-control',{method:'POST',credentials:'same-origin',
+        headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'scalper-event',signal})});
+      const result=await response.json();
+      if(result.error==='EXECUTION_BUSY'&&Date.now()-signal.at<8500){setTimeout(send,250);return;}
+      window.dispatchEvent(new CustomEvent('banktrades:kaibot-delivery',{detail:{ticker:signal.ticker,stage,
+        outcome:result.reason||result.error||result.status,signalAt:signal.at}}));
+    }catch{if(Date.now()-signal.at<8500)setTimeout(send,500);}
+  };
+  void send();
+}
 function showScalp(message,exitSide,ticker,flipRisk,oppositeQuote){
   let position=positions.get(selectedCoin);
   if(position?.expiresAt<=scalpNow(selectedCoin)){
@@ -992,6 +1011,15 @@ function showScalp(message,exitSide,ticker,flipRisk,oppositeQuote){
   const action=separator<0?message:message.slice(0,separator);
   const detail=separator<0?'':message.slice(separator+3);
   const callLabel=exitSide?action+' '+exitSide.toUpperCase():action;
+  const tracked=positions.get(selectedCoin),signalSide=exitSide||tracked?.side;
+  if(ticker&&tracked?.ticker===ticker&&signalSide&&quoteStatus?.fresh){
+    if(/^BUY (UP|DOWN)/.test(action)&&action.startsWith('BUY '+signalSide.toUpperCase()))
+      forwardOfficialScalperSignal(tracked,'entry','BUY',quoteStatus.bid);
+    else if(action.startsWith('HOLD '+signalSide.toUpperCase()))
+      forwardOfficialScalperSignal(tracked,'exit','HOLD',quoteStatus.bid);
+    else if(['TAKE PROFIT','SELL FAST','TIME EXIT'].includes(action)||action.startsWith('EXIT'))
+      forwardOfficialScalperSignal(tracked,'exit',action.startsWith('EXIT')?'EXIT':action,quoteStatus.bid);
+  }
   const liveLabel=quoteStatus?(quoteStatus.bid!=null?quoteStatus.bid.toFixed(2).replace(/0$/,'')+'% '+(quoteStatus.fresh?'LIVE BID':'LAST BID · STALE'):'BID UNAVAILABLE'):'';
   const label=callLabel+(liveLabel?' · '+liveLabel:'');
   sharedScalpCall=ticker?{coin:selectedCoin,ticker,label,at:Date.now(),tone:action==='TAKE PROFIT'?'profit':exitSide?'sell':'hold'}:null;
