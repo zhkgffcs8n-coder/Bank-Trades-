@@ -5,6 +5,7 @@ import {openKalshiCredentials} from './kalshi-credential-envelope.mjs';
 import {kalshiClient} from './kalshi-execution-client.mjs';
 import {liveBuildCommit} from './kalshi-release-gate.mjs';
 import {runLiveCycle} from '../../../src/live-cycle.mjs';
+import {runManualPositionProtection} from '../../../src/manual-position-protection.mjs';
 import {parseCollectorPrice,validCollectorQuote} from '../../../src/collector-quote.mjs';
 export function parseLiveQuote(m,ticker,at,receivedAt){
  if(m?.ticker!==ticker||m.status!=='active'||receivedAt<at||receivedAt-at>10000)return null;
@@ -62,6 +63,13 @@ export async function runtime(userId){
    return report({status:'ARMED_WAITING',reason:/^[A-Z0-9_]+$/.test(error.message)?error.message:'KALSHI_CLIENT_UNAVAILABLE'});
   }
   let intakeStatus='NO_SIGNAL';
+  if(record.state.protectionOnly===true){
+   const result=await runManualPositionProtection({repo,client:exchange,quoteFor:async ticker=>{
+    const at=Date.now(),data=await exchange.request('GET','/trade-api/v2/markets/'+encodeURIComponent(ticker));
+    return parseLiveQuote(data.market,ticker,at,Date.now());
+   }});
+   return report(result);
+  }
   const result=await runLiveCycle({repo,client:exchange,canTrade:state=>state.manualArmVersion===1&&state.enabled&&(state.protectionOnly===true||!!state.scalperArmedAt),
    championMode:true,waitForDependencies:true,signalStatus:()=>intakeStatus,
    signals:async state=>{
