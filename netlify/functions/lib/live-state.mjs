@@ -26,7 +26,21 @@ export function liveRepository(db,userId,{recoverDemoLock}={}){
   async stop(){await db.setJSON(stopKey,{stopped:true,token:randomUUID(),at:Date.now()});},
   async stopped(){return (await db.get(stopKey,{type:'json'}))?.stopped!==false;},
   async startFence(expected){const current=await db.getWithMetadata(stopKey,{type:'json'});if((current?.etag||null)!==expected)throw Error('STOP_CHANGED_DURING_START');const r=await db.setJSON(stopKey,{stopped:false,token:randomUUID(),at:Date.now()},current?{onlyIfMatch:current.etag}:{onlyIfNew:true});if(!r.modified)throw Error('STOP_CHANGED_DURING_START');},
-  async fence(){return (await db.getWithMetadata(stopKey,{type:'json'}))?.etag||null;}};
+  async fence(){return (await db.getWithMetadata(stopKey,{type:'json'}))?.etag||null;},
+  async recoverStaleLock({maxAgeMs=300000,now=Date.now()}={}){
+   const current=await read(),lock=current?.data?.lock,state=current?.data?.state||initialState();
+   if(!lock)return {recovered:false,reason:'NO_LOCK'};
+   if(!Number.isFinite(lock.at)||now-lock.at<maxAgeMs)return {recovered:false,reason:'LOCK_NOT_STALE'};
+   if(state.enabled===true||state.protectionOnly===true||state.manualProtectionPending||
+      (state.intents||[]).some(i=>!['RECONCILED','ABORTED'].includes(i.status)))
+    return {recovered:false,reason:'EXECUTION_STATE_NOT_SAFE_TO_RECOVER'};
+   if(!await this.stopped())return {recovered:false,reason:'LIVE_FENCE_NOT_STOPPED'};
+   const heartbeat=await db.get('heartbeat/'+userId,{type:'json'});
+   if(Number.isFinite(heartbeat?.at)&&now-heartbeat.at<maxAgeMs)
+    return {recovered:false,reason:'WORKER_HEARTBEAT_STILL_FRESH'};
+   const result=await db.setJSON(key,{state,lock:null},{onlyIfMatch:current.etag});
+   return result.modified?{recovered:true,reason:'STALE_IDLE_LOCK_RECOVERED'}:{recovered:false,reason:'STATE_CHANGED_DURING_RECOVERY'};
+  }};
 }
 // Locks deliberately have no timed takeover: a crashed worker requires review,
 // preventing a delayed worker from submitting after a replacement has acquired its budget.
