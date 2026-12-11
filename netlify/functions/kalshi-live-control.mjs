@@ -20,8 +20,12 @@ export function createLiveControl({getOwner=owner,getRuntime=runtime,getRelease=
   const {state,lock}=await live.repo.read();let trades=null;try{trades=confirmedTradeHistory(state);}catch{}
   const protectionOnly=state.protectionOnly===true;
   const enabled=state.manualArmVersion===1&&state.enabled&&(protectionOnly||!!state.scalperArmedAt)&&!await live.repo.stopped();
+  const stopped=await live.repo.stopped();
+  const lockAgeMs=lock&&Number.isFinite(lock.at)?Math.max(0,Date.now()-lock.at):null;
   const response={...getRelease(),trades,enabled,protectionOnly,canArm:true,
-   stopped:await live.repo.stopped(),busy:!!lock,entryMode:state.entryMode??'balanced',limits:effectiveLiveLimits(state.limits),
+   stopped,busy:!!lock,lockAgeMs,busyReason:lock?'EXECUTION_WORKER_BUSY':null,
+   staleLockRecoveryEligible:!!lock&&lockAgeMs>=300000&&stopped&&!state.enabled&&!state.protectionOnly&&!state.manualProtectionPending&&!(state.intents||[]).some(i=>!['RECONCILED','ABORTED'].includes(i.status)),
+   entryMode:state.entryMode??'balanced',limits:effectiveLiveLimits(state.limits),
    risk:state.risk||null,failure:state.failure||null,lastReconciledAt:state.lastReconciledAt||null,
    manualProtectionPending:state.manualProtectionPending||null,
    manualProtectionHistory:(state.manualProtectionHistory||[]).slice(-100).reverse(),
@@ -53,6 +57,10 @@ export function createLiveControl({getOwner=owner,getRuntime=runtime,getRelease=
  }
  if(action==='tick')return json(await live.tick());
  if(action==='stop'||action==='emergency-stop'||action==='protect-stop')await live.repo.stop();
+ // Repair only a provably idle stale lease before attempting to arm. Active
+ // protection, pending exits, unresolved bot orders, a running heartbeat, or a
+ // non-stopped fence are never cleared by this recovery path.
+ if(action==='protect-start')await live.repo.recoverStaleLock({maxAgeMs:300000});
  const startFence=action==='start'||action==='protect-start'?await live.repo.fence():null;
  const attempts=action==='start'||action==='protect-start'||action==='reconcile'?61:1;
  let session;
