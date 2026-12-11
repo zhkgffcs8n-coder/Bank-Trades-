@@ -27,11 +27,23 @@ export function liveRepository(db,userId,{recoverDemoLock}={}){
   async stopped(){return (await db.get(stopKey,{type:'json'}))?.stopped!==false;},
   async startFence(expected){const current=await db.getWithMetadata(stopKey,{type:'json'});if((current?.etag||null)!==expected)throw Error('STOP_CHANGED_DURING_START');const r=await db.setJSON(stopKey,{stopped:false,token:randomUUID(),at:Date.now()},current?{onlyIfMatch:current.etag}:{onlyIfNew:true});if(!r.modified)throw Error('STOP_CHANGED_DURING_START');},
   async fence(){return (await db.getWithMetadata(stopKey,{type:'json'}))?.etag||null;},
-  async recoverStaleLock({maxAgeMs=300000,now=Date.now(),protectionOnly=false}={}){
+  async recoverStaleLock({maxAgeMs=300000,now=Date.now(),protectionOnly=false,manualExitVerification=null}={}){
    const current=await read(),lock=current?.data?.lock,state=current?.data?.state||initialState();
    if(!lock)return {recovered:false,reason:'NO_LOCK'};
    if(!Number.isFinite(lock.at)||now-lock.at<maxAgeMs)return {recovered:false,reason:'LOCK_NOT_STALE'};
-   if(state.enabled===true||(state.protectionOnly===true&&!protectionOnly)||state.manualProtectionPending||
+   if(state.manualProtectionPending){
+    const pending=state.manualProtectionPending,verified=manualExitVerification;
+    const matches=verified?.status==='EXIT_ORDER_RECONCILED'&&verified.ticker===pending.ticker&&
+     (verified.orderId===pending.orderId||verified.clientOrderId===pending.clientOrderId)&&
+     Number.isFinite(verified.filled)&&Number.isFinite(verified.remaining)&&
+     Math.abs(verified.filled+verified.remaining-pending.qty)<=1e-7;
+    if(!matches)return {recovered:false,reason:'MANUAL_EXIT_PENDING'};
+    state.manualProtectionHistory??=[];
+    state.manualProtectionHistory.push({...pending,...verified,verifiedAt:now});
+    state.manualProtectionHistory=state.manualProtectionHistory.slice(-100);
+    state.manualProtectionPending=null;
+   }
+   if(state.enabled===true||(state.protectionOnly===true&&!protectionOnly)||
       (!protectionOnly&&(state.intents||[]).some(i=>!['RECONCILED','ABORTED'].includes(i.status))))
     return {recovered:false,reason:'EXECUTION_STATE_NOT_SAFE_TO_RECOVER'};
    if(!await this.stopped())return {recovered:false,reason:'LIVE_FENCE_NOT_STOPPED'};
