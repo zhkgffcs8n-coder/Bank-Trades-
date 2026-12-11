@@ -32,9 +32,9 @@ export async function runtime(userId){
  const live={db,repo,client,async acceptScalperEvent(signal){
   const now=Date.now(),{ticker,side,stage,action,entry,exitBid,at}=signal??{};
   const cross=signal?.source==='cross-coin',source=cross?'cross-coin':'pro-scalper';
-  if(typeof ticker!=='string'||!(cross?/^KX(?:BTC|ETH|SOL|XRP|DOGE|BNB|HYPE|ZEC)15M-[A-Z0-9-]{1,48}$/:/^KXBTC15M-[A-Z0-9-]{1,48}$/).test(ticker)||!['up','down'].includes(side)||
+  if(typeof ticker!=='string'||!(cross?/^KX(?:BTC|ETH|SOL|XRP|DOGE|BNB|HYPE|ZEC)15M-[A-Z0-9-]{1,48}$/:/^KX(?:BTC|ETH|SOL|XRP|DOGE|BNB|HYPE|ZEC)15M-[A-Z0-9-]{1,48}$/).test(ticker)||!['up','down'].includes(side)||
    !Number.isFinite(at)||at>now||now-at>10000||!(Number.isFinite(entry)&&entry>0&&entry<100)||
-   !(stage==='entry'&&action==='BUY'&&(!cross||entry>=40&&entry<=80)||stage==='exit'&&['TAKE PROFIT','SELL FAST'].includes(action)&&Number.isFinite(exitBid)&&exitBid>0&&exitBid<=100))
+   !(stage==='entry'&&action==='BUY'&&(!cross||entry>=40&&entry<=80)||stage==='exit'&&['HOLD','TAKE PROFIT','SELL FAST','TIME EXIT','EXIT'].includes(action)&&Number.isFinite(exitBid)&&exitBid>0&&exitBid<=100))
    return {status:'REJECTED_INVALID_OR_STALE_SCALPER_EVENT'};
   const session=await repo.acquire();
   try{
@@ -44,7 +44,7 @@ export async function runtime(userId){
    state.scalperEvents??={};
    const slot=cross?'cross-'+stage:stage;
    const prior=state.scalperEvents[slot];
-   if(prior?.ticker===ticker||prior?.at>=at)return {status:'DUPLICATE_OR_OLDER_SCALPER_EVENT'};
+   if(prior?.at>=at||prior?.ticker===ticker&&prior.action===action+' '+side.toUpperCase()&&at-prior.at<900)return {status:'DUPLICATE_OR_OLDER_SCALPER_EVENT'};
    state.scalperEvents[slot]={ticker,source,action:action+' '+side.toUpperCase(),at,receivedAt:now,entryReference:entry,exitReference:exitBid};
    await session.persist(state);
   }finally{await session.release();}
