@@ -31,7 +31,7 @@ export function liveRepository(db,userId,{recoverDemoLock}={}){
    const current=await read(),lock=current?.data?.lock,state=current?.data?.state||initialState();
    if(!lock)return {recovered:false,reason:'NO_LOCK'};
    if(!Number.isFinite(lock.at)||now-lock.at<maxAgeMs)return {recovered:false,reason:'LOCK_NOT_STALE'};
-   if(state.enabled===true||state.protectionOnly===true||state.manualProtectionPending||
+   if(state.enabled===true||(state.protectionOnly===true&&!protectionOnly)||state.manualProtectionPending||
       (!protectionOnly&&(state.intents||[]).some(i=>!['RECONCILED','ABORTED'].includes(i.status))))
     return {recovered:false,reason:'EXECUTION_STATE_NOT_SAFE_TO_RECOVER'};
    if(!await this.stopped())return {recovered:false,reason:'LIVE_FENCE_NOT_STOPPED'};
