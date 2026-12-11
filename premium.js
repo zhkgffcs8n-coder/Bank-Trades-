@@ -1000,19 +1000,25 @@ function mountManualPositionPanel(){
  const subtitle=document.createElement('p');subtitle.textContent='Kalshi account positions · live sell bid · automatic take-profit / stop-loss';subtitle.style.cssText='margin:0 0 10px;font-size:12px;opacity:.85';
  const status=document.createElement('div');status.id='btManualPositionStatus';status.style.cssText='font-size:12px;margin-bottom:8px';
  const controls=document.createElement('div');controls.id='btPositionProtectionControls';controls.style.cssText='display:flex;gap:8px;flex-wrap:wrap;margin:10px 0';
+ const liveStart=document.createElement('button');liveStart.type='button';liveStart.id='btLiveAutoMoneyStart';liveStart.textContent='⚡ START LIVE AUTO TRADING';liveStart.style.cssText='flex:1 1 100%;min-width:220px;padding:14px 12px;border:2px solid #facc15;border-radius:12px;background:linear-gradient(120deg,#713f12,#854d0e);color:#fef3c7;font-weight:1000;font-size:15px';
  const start=document.createElement('button');start.type='button';start.id='btPositionProtectionStart';start.textContent='▶ START PROTECTION';start.style.cssText='flex:1;min-width:160px;padding:13px 12px;border:2px solid #4ade80;border-radius:12px;background:#14532d;color:#dcfce7;font-weight:1000;font-size:14px';
  const stop=document.createElement('button');stop.type='button';stop.id='btPositionProtectionStop';stop.textContent='■ STOP PROTECTION';stop.style.cssText='flex:1;min-width:140px;padding:13px 12px;border:2px solid #fb7185;border-radius:12px;background:#4c0519;color:#ffe4e6;font-weight:1000;font-size:14px';
  const actionStatus=document.createElement('small');actionStatus.id='btPositionProtectionActionStatus';actionStatus.style.cssText='display:block;margin:5px 0 10px;font-size:11px;color:#cbd5e1';
  const accountHeading=document.createElement('strong');accountHeading.textContent='KALSHI ACCOUNT POSITIONS';accountHeading.style.cssText='display:block;margin:12px 0 6px;font-size:12px;color:#a7f3d0';
  const accountList=document.createElement('div');accountList.id='btKalshiAccountPositions';
  const list=document.createElement('div');list.id='btManualPositionRows';
- controls.append(start,stop);panel.append(heading,subtitle,status,controls,actionStatus,accountHeading,accountList,list);host.prepend(panel);manualPositionPanel=panel;
+ controls.append(liveStart,start,stop);panel.append(heading,subtitle,status,controls,actionStatus,accountHeading,accountList,list);host.prepend(panel);manualPositionPanel=panel;
  async function refreshProtectionButtons(){
   try{
    const r=await fetch('/.netlify/functions/kalshi-live-control?includePositions=1',{credentials:'same-origin',cache:'no-store'});
    const d=await r.json();if(!r.ok)throw Error(d.error||'Protection status unavailable');
-   const armed=d.enabled===true&&d.protectionOnly===true;
-   start.disabled=!d.canArm||armed;stop.disabled=!armed||d.busy;
+   const armed=d.enabled===true,protectionOnly=d.protectionOnly===true,fullLive=armed&&!protectionOnly;
+   const recoverable=d.staleLockRecoveryEligible===true;
+   liveStart.disabled=!d.canArm||fullLive||(!recoverable&&d.busy);
+   start.disabled=!d.canArm||protectionOnly||fullLive||(!recoverable&&d.busy);
+   stop.disabled=!armed||d.busy;
+   liveStart.textContent=fullLive?'🟢 LIVE AUTO TRADING ARMED':'⚡ START LIVE AUTO TRADING';
+   start.textContent=protectionOnly?'🟢 PROTECTION ARMED':'▶ START PROTECTION';
    accountList.replaceChildren();
    if(d.manualPositionsError){
     const err=document.createElement('small');err.textContent='Kalshi position read unavailable: '+d.manualPositionsError;err.style.color='#fbbf24';accountList.append(err);
@@ -1042,26 +1048,29 @@ function mountManualPositionPanel(){
     total.append(totalLabel,totalValue,totalNote);accountList.append(total);
    }
    start.style.opacity=start.disabled?'.55':'1';stop.style.opacity=stop.disabled?'.55':'1';
-   actionStatus.textContent=armed?'🟢 POSITION PROTECTION ARMED · '+(d.heartbeat?.result?.status||'WAITING FOR NEXT CHECK').replaceAll('_',' '):d.busy?'⚠ EXECUTION WORKER BUSY · lock age '+Math.floor((d.lockAgeMs||0)/1000)+'s. START will only recover it if safely stale and no order is pending.':'Protection is OFF. It will wait for your first verified direct Kalshi position.';
+   actionStatus.textContent=fullLive?'🟢 LIVE AUTO TRADING ARMED · BUY entries and scalper exits enabled · '+(d.heartbeat?.result?.status||'WAITING FOR NEXT CHECK').replaceAll('_',' '):protectionOnly?'🟢 EXIT-ONLY PROTECTION ARMED · no new entries · '+(d.heartbeat?.result?.status||'WAITING FOR NEXT CHECK').replaceAll('_',' '):d.busy?'⚠ EXECUTION WORKER BUSY · lock age '+Math.floor((d.lockAgeMs||0)/1000)+'s. START will only recover it if safely stale and no order is pending.':'Both modes are OFF. Live auto trading requires the yellow START button; protection-only does not open trades.';
    actionStatus.style.color=armed?'#4ade80':'#cbd5e1';
   }catch(e){
    start.disabled=true;stop.disabled=true;actionStatus.textContent=e.message;
   }
  }
  async function protectionAction(action){
-  if(start.disabled&&action==='protect-start'||stop.disabled&&action==='protect-stop')return;
-  const isStart=action==='protect-start';
-  if(isStart&&!window.confirm('START POSITION PROTECTION? It will manage open positions you bought directly on Kalshi after verifying their fills and quantity. It will not open new positions. Profit target: 15%. Stop loss: 8%.'))return;
-  if(!isStart&&!window.confirm('STOP POSITION PROTECTION? This stops automatic monitoring. Any open Kalshi position will remain open.'))return;
-  start.disabled=true;stop.disabled=true;actionStatus.textContent=isStart?'Verifying Kalshi positions and starting protection…':'Stopping position protection…';
+  if(liveStart.disabled&&action==='start'||start.disabled&&action==='protect-start'||stop.disabled&&action==='protect-stop')return;
+  const isStart=action==='protect-start',isLive=action==='start';
+  if(isLive&&!window.confirm('START LIVE AUTO TRADING? This authorizes the armed Pro Scalper to submit real Kalshi BUY entries and matching SELL exits. Trial limits remain enforced: $1 per order, $5 daily spend, $3 daily loss, one open position, $5 max exposure. Orders require fresh quotes, owner authentication and all risk checks.'))return;
+  if(isStart&&!window.confirm('START EXIT-ONLY PROTECTION? It will manage existing verified Kalshi positions but will NOT open new positions.'))return;
+  if(!isStart&&!isLive&&!window.confirm('STOP LIVE EXECUTION? New entries stop. Any open Kalshi position is not automatically liquidated by pressing STOP.'))return;
+  liveStart.disabled=true;start.disabled=true;stop.disabled=true;actionStatus.textContent=isLive?'Checking safeguards and arming live auto trading…':isStart?'Verifying Kalshi positions and starting exit-only protection…':'Stopping live execution…';
   try{
-   const r=await fetch('/.netlify/functions/kalshi-live-control',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,confirmation:isStart?'START_POSITION_PROTECTION':undefined})});
+   const confirmation=isLive?'START_REAL_MONEY_WITH_LIMITS':isStart?'START_POSITION_PROTECTION':undefined;
+   const r=await fetch('/.netlify/functions/kalshi-live-control',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,confirmation})});
    const d=await r.json();if(!r.ok)throw Error(d.error||'HTTP '+r.status);
-   actionStatus.textContent=isStart?'🟢 PROTECTION STARTED · '+(d.openPositions||0)+' verified open position(s).':'Protection stopped. Open positions were not liquidated.';
-   actionStatus.style.color=isStart?'#4ade80':'#fbbf24';
+   actionStatus.textContent=isLive?'🟢 LIVE AUTO TRADING ARMED · Pro Scalper BUY/SELL events will be checked against Kalshi live quotes and risk limits.':isStart?'🟢 EXIT-ONLY PROTECTION STARTED · '+(d.openPositions||0)+' verified open position(s).':'Live execution stopped. Open positions were not liquidated.';
+   actionStatus.style.color=isStart||isLive?'#4ade80':'#fbbf24';
    await refreshProtectionButtons();
   }catch(e){actionStatus.textContent='NOT STARTED: '+e.message;actionStatus.style.color='#fda4af';await refreshProtectionButtons();}
  }
+ liveStart.addEventListener('click',()=>protectionAction('start'));
  start.addEventListener('click',()=>protectionAction('protect-start'));
  stop.addEventListener('click',()=>protectionAction('protect-stop'));
  refreshProtectionButtons();setInterval(refreshProtectionButtons,15000);
