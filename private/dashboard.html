@@ -1417,7 +1417,7 @@ function updateBudgetInputs(){
 }
 $('liveUnlimitedBudgets').addEventListener('change',updateBudgetInputs);
 $('liveSaveLimits').addEventListener('click',()=>action('configure',{entryMode:$('liveEntryMode').value,limits:{unlimitedBudgets:$('liveUnlimitedBudgets').checked,orderCents:Math.round(Number($('liveOrderLimit').value)*100),dailyCents:Math.round(Number($('liveDailyLimit').value)*100),lossCents:Math.round(Number($('liveLossLimit').value)*100),maxPositions:1,profitPct:Number($('liveProfitPct').value),stopPct:Number($('liveStopPct').value),trailPct:Number($('liveTrailPct').value),trailActivationPct:Number($('liveTrailActivationPct').value)}}));
-setInterval(async()=>{if(document.hidden||busy)return;const d=await refresh();if(d?.enabled)await action('tick');},5000);refresh();
+setInterval(async()=>{if(document.hidden||busy)return;const d=await refresh();if(d?.enabled)await action('tick');},15000);refresh();
 })();
 </script><script>
 if(location.hostname==='deploy-preview-214--neon-gecko-046bff.netlify.app'){
@@ -1544,26 +1544,12 @@ async function act(action,confirmation){
  }catch(e){status.textContent='ACTION NOT CONFIRMED · '+e.message;}
  finally{busy=false;await refresh();}
 }
-$('exchangeProtectionStart').addEventListener('click',()=>{if(apiConnected!==true){status.textContent='Connect and verify the Kalshi API before arming auto exit.';return;}act('protect-start','START_POSITION_PROTECTION')});
+$('exchangeProtectionStart').addEventListener('click',()=>act('protect-start','START_POSITION_PROTECTION'));
 apiConnect?.addEventListener('click',()=>{const card=$('kalshiConnectionCard');card?.scrollIntoView({behavior:'smooth',block:'start'});$('kalshiKeyId')?.focus({preventScroll:true});});
 $('kalshiConnectionRefresh')?.addEventListener('click',refreshApiStatus);
 $('exchangeProtectionStop').addEventListener('click',()=>act('protect-stop'));
 $('exchangeExitRefresh').addEventListener('click',refresh);
-let protectionTickBusy=false,lastPositionRefresh=0;
-async function protectionPoll(){
- if(busy||protectionTickBusy||document.hidden)return;
- protectionTickBusy=true;
- try{
-  const state=await request(null,{},false);
-  if(state.enabled&&state.protectionOnly){
-   const result=await request('tick');
-   status.textContent=result.status||'Protection monitoring Kalshi positions.';
-  }
-  if(Date.now()-lastPositionRefresh>=30000){await refresh();lastPositionRefresh=Date.now();}
- }catch(e){status.textContent='PROTECTION CHECK WAITING · '+e.message;}
- finally{protectionTickBusy=false;}
-}
-refresh().then(()=>{lastPositionRefresh=Date.now();});
-setInterval(protectionPoll,15000);
+refresh();
+setInterval(()=>{if(!document.hidden)refresh();},30000);
 })();
 </script></body></html>
