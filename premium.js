@@ -1067,7 +1067,7 @@ function mountManualPositionPanel(){
   try{
    const confirmation=isLive?'START_REAL_MONEY_WITH_LIMITS':isStart?'START_POSITION_PROTECTION':undefined;
    const r=await fetch('/.netlify/functions/kalshi-live-control',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,confirmation})});
-   const d=await r.json();if(!r.ok)throw Error(d.error||'HTTP '+r.status);
+   const d=await r.json();if(!r.ok)throw Error((d.error||'HTTP '+r.status)+(d.reason?' · '+d.reason:''));
    actionStatus.textContent=isLive?'🟢 LIVE AUTO TRADING ARMED · Pro Scalper BUY/SELL events will be checked against Kalshi live quotes and risk limits.':isStart?'🟢 EXIT-ONLY PROTECTION STARTED · '+(d.openPositions||0)+' verified open position(s).':'Live execution stopped. Open positions were not liquidated.';
    actionStatus.style.color=isStart||isLive?'#4ade80':'#fbbf24';
    await refreshProtectionButtons();
