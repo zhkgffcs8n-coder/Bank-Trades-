@@ -978,7 +978,7 @@ setInterval(refreshPaperPositions,12000);setInterval(()=>{update();refreshShared
    Read-only quotes and exit guidance only; this UI never submits exchange orders. */
 const manualExitHistoryKey='banktrades:manual-position-exits:v1';
 let manualPositionPanel=null;
-let liveAccountPositions=[],liveAccountPositionError=null,liveAccountPositionCheckedAt=0,liveAccountProtectionLimits={profitPct:15,stopPct:8,trailPct:4,trailActivationPct:5};
+let liveAccountPositions=[],liveAccountPositionError=null,liveAccountProtectionLimits={profitPct:15,stopPct:8,trailPct:4,trailActivationPct:5};
 const liveAccountPeaks=new Map();
 function renderLiveAccountPositions(){
  const host=$('btKalshiAccountPositions');if(!host)return;
@@ -991,14 +991,24 @@ function renderLiveAccountPositions(){
   const bid=market?price(market,p.side==='up'?'yes_bid':'no_bid'):NaN;
   const fresh=Number.isFinite(latestPositionQuoteAt)&&Date.now()-latestPositionQuoteAt>=0&&Date.now()-latestPositionQuoteAt<=10000&&market?.ticker===p.ticker&&Number.isFinite(bid)&&bid>0;
   const pnl=fresh?bid*p.qty-p.costCents:NaN;
-  const key=p.ticker+':'+p.side,peak=Math.max(liveAccountPeaks.get(key)||p.entryCents,fresh?bid:0);liveAccountPeaks.set(key,peak);
+  const key=p.ticker+':'+p.side,peak=Math.max(liveAccountPeaks.get(key)||p.peakCents||p.entryCents,fresh?bid:0);liveAccountPeaks.set(key,peak);
   const roi=fresh?(bid-p.entryCents)/p.entryCents*100:NaN;
   const reason=fresh?(roi<=-liveAccountProtectionLimits.stopPct?'STOP_LOSS':roi>=liveAccountProtectionLimits.profitPct?'TAKE_PROFIT':peak>=p.entryCents*(1+liveAccountProtectionLimits.trailActivationPct/100)&&bid<=peak*(1-liveAccountProtectionLimits.trailPct/100)?'TRAILING_EXIT':null):null;
   const action=reason?'SELL '+p.side.toUpperCase():'HOLD '+p.side.toUpperCase();
   const card=document.createElement('article');card.style.cssText='margin:8px 0;padding:12px;border:1px solid #475569;border-radius:12px;background:#0b1220';
   const title=document.createElement('strong');title.textContent=p.ticker+' · '+p.side.toUpperCase();title.style.cssText='display:block;font-size:14px';
   const decision=document.createElement('div');decision.textContent=fresh?action:'WAIT · LIVE KALSHI BID NOT MATCHED';decision.style.cssText='margin:8px 0;padding:9px;border-radius:9px;background:'+(reason?'#450a0a':'#132b3c')+';color:'+(reason?'#fda4af':'#a7f3d0')+';font-weight:1000;font-size:17px';
-  const pnlLine=document.createElement('strong');pnlLine.textContent=fresh?'LIVE P/L '+(pnl>=0?'+':'−')+'
+  const pnlLine=document.createElement('strong');pnlLine.textContent=fresh?'LIVE P/L '+(pnl>=0?'+':'−')+'$'+(Math.abs(pnl)/100).toFixed(2):'LIVE P/L —';pnlLine.style.cssText='display:block;margin:6px 0;color:'+(fresh?(pnl>=0?'#4ade80':'#fda4af'):'#fbbf24');
+  const payout='If '+p.side.toUpperCase()+' wins: payout $'+(p.potentialPayoutCents/100).toFixed(2)+' · estimated profit '+(p.potentialProfitCents>=0?'+':'−')+'$'+(Math.abs(p.potentialProfitCents)/100).toFixed(2);
+  const detail=document.createElement('div');detail.style.cssText='font-size:12px;line-height:1.55;color:#dbeafe';
+  detail.textContent='QTY '+p.qty+' · AVG ENTRY '+p.entryCents.toFixed(1)+'¢ · COST $'+(p.costCents/100).toFixed(2)+' · '+(fresh?'SELL VALUE NOW $'+(bid*p.qty/100).toFixed(2)+' · BID '+bid.toFixed(1)+'¢':'SELL VALUE NOW unavailable')+' · '+payout;
+  const note=document.createElement('small');note.textContent=reason?'AUTO-EXIT THRESHOLD: '+reason.replaceAll('_',' ')+' · automatic protection will submit the exit on its worker check.':fresh?'HOLD guidance · live quote age '+Math.max(0,((Date.now()-latestPositionQuoteAt)/1000).toFixed(1))+'s · estimated at executable bid, not a guaranteed fill.':'No matching fresh quote; no action recommendation.';
+  note.style.cssText='display:block;margin-top:7px;font-size:10px;color:#cbd5e1';
+  card.append(title,decision,pnlLine,detail,note);host.append(card);
+  if(fresh){total+=pnl;valued++;}
+ }
+ const summary=document.createElement('strong');summary.textContent=valued?'ACCOUNT OPEN P/L '+(total>=0?'+':'−')+'$'+(Math.abs(total)/100).toFixed(2):'ACCOUNT OPEN P/L —';summary.style.cssText='display:block;margin:8px 0;color:'+(total>=0?'#4ade80':'#fda4af');host.prepend(summary);
+}
 function readManualPositionsForPanel(){
  try{const value=JSON.parse(localStorage.getItem('banktrades:manual-positions:v1')||'{}');return value&&typeof value==='object'&&!Array.isArray(value)?value:{};}catch{return {};}
 }
