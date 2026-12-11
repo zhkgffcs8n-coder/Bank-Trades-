@@ -1051,7 +1051,9 @@ function mountManualPositionPanel(){
     total.append(totalLabel,totalValue,totalNote);accountList.append(total);
    }
    start.style.opacity=start.disabled?'.55':'1';stop.style.opacity=stop.disabled?'.55':'1';
-   actionStatus.textContent=fullLive?'🟢 LIVE AUTO TRADING ARMED · BUY entries and scalper exits enabled · '+(d.heartbeat?.result?.status||'WAITING FOR NEXT CHECK').replaceAll('_',' '):protectionOnly?'🟢 EXIT-ONLY PROTECTION ARMED · no new entries · '+(d.heartbeat?.result?.status||'WAITING FOR NEXT CHECK').replaceAll('_',' '):d.busy?'⚠ EXECUTION WORKER BUSY · lock age '+Math.floor((d.lockAgeMs||0)/1000)+'s · blocker: '+(d.lockRecoveryBlocker||'UNKNOWN')+'. You can press START to request safe recovery; the server will refuse if an order may still be running.':'Both modes are OFF. Yellow starts Pro Scalper live entry/exit; green starts exit-only protection.';
+   const exitCheck=d.manualExitReconciliation?.status;
+   const exitDetail=exitCheck?' · pending exit: '+exitCheck.replaceAll('_',' '):'';
+   actionStatus.textContent=fullLive?'🟢 LIVE AUTO TRADING ARMED · BUY entries and scalper exits enabled · '+(d.heartbeat?.result?.status||'WAITING FOR NEXT CHECK').replaceAll('_',' '):protectionOnly?'🟢 EXIT-ONLY PROTECTION ARMED · no new entries · '+(d.heartbeat?.result?.status||'WAITING FOR NEXT CHECK').replaceAll('_',' '):d.busy?'⚠ EXECUTION WORKER BUSY · lock age '+Math.floor((d.lockAgeMs||0)/1000)+'s · blocker: '+(d.lockRecoveryBlocker||'UNKNOWN')+exitDetail+'. START requests safe recovery; the server will refuse if an order may still be running.':'Both modes are OFF. Yellow starts Pro Scalper live entry/exit; green starts exit-only protection.';
    actionStatus.style.color=armed?'#4ade80':'#cbd5e1';
   }catch(e){
    start.disabled=true;stop.disabled=true;actionStatus.textContent=e.message;
