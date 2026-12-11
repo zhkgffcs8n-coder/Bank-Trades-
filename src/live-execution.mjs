@@ -21,9 +21,9 @@ export function validateLimits(l){
  if(l.unlimitedBudgets&&(l.orderCents<100||l.orderCents>20000||l.maxPositions!==1))throw Error('LIMIT_OUT_OF_RANGE');
  if((!l.unlimitedBudgets&&(l.orderCents>l.dailyCents||l.dailyCents>10000||l.lossCents>l.dailyCents))||l.maxPositions>8||l.profitPct>100||l.stopPct>100)throw Error('LIMIT_OUT_OF_RANGE');return l;
 }
-export function makeOrder({ticker,side,action,qty,priceCents,id=randomUUID()}){
- if(!/^[A-Z0-9-]{4,100}$/.test(ticker)||!['up','down'].includes(side)||!['buy','sell'].includes(action)||!Number.isFinite(qty)||qty<.01||Math.abs(qty*100-Math.round(qty*100))>1e-7||!Number.isSafeInteger(priceCents)||priceCents<1||priceCents>99)throw Error('INVALID_ORDER');
- return {ticker,client_order_id:id,side:(side==='up')===(action==='buy')?'bid':'ask',count:qty.toFixed(2),price:((side==='up'?priceCents:100-priceCents)/100).toFixed(4),time_in_force:'immediate_or_cancel',self_trade_prevention_type:'taker_at_cross',post_only:false,cancel_order_on_pause:true,reduce_only:action==='sell',subaccount:0};
+export function makeOrder({ticker,side,action,qty,priceCents,id=randomUUID(),exchangeIndex=0,subaccount=0}){
+ if(!/^[A-Z0-9-]{4,100}$/.test(ticker)||!['up','down'].includes(side)||!['buy','sell'].includes(action)||!Number.isFinite(qty)||qty<.01||Math.abs(qty*100-Math.round(qty*100))>1e-7||!Number.isSafeInteger(priceCents)||priceCents<1||priceCents>99||!Number.isSafeInteger(exchangeIndex)||exchangeIndex<0||!Number.isSafeInteger(subaccount)||subaccount<0||subaccount>63)throw Error('INVALID_ORDER');
+ return {ticker,client_order_id:id,exchange_index:exchangeIndex,side:(side==='up')===(action==='buy')?'bid':'ask',count:qty.toFixed(2),price:((side==='up'?priceCents:100-priceCents)/100).toFixed(4),time_in_force:'immediate_or_cancel',self_trade_prevention_type:'taker_at_cross',post_only:false,cancel_order_on_pause:true,reduce_only:action==='sell',subaccount};
 }
 const fresh=(at,now)=>Number.isFinite(at)&&now-at>=0&&now-at<=10000;
 export function reconcile(state,snapshot,now=Date.now()){

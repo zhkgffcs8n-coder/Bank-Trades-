@@ -989,23 +989,70 @@ function mountManualPositionPanel(){
  const host=$('liveTerminal')||$('premiumAI')?.parentElement||$('premiumRows')?.closest('section');
  if(!host)return null;
  const panel=document.createElement('section');panel.id='btManualPositionManager';panel.className='card';
- panel.style.cssText='margin:12px 0;padding:14px;border:1px solid #38bdf8;border-radius:14px;background:#101827;color:#f8fafc';
- const heading=document.createElement('h3');heading.textContent='LIVE POSITION MANAGER';heading.style.cssText='margin:0 0 5px;font-weight:900;letter-spacing:.04em';
- const subtitle=document.createElement('p');subtitle.textContent='Manual entries · live Kalshi bid · HOLD / TAKE PROFIT / SELL FAST guidance';subtitle.style.cssText='margin:0 0 10px;font-size:12px;opacity:.8';
+ panel.style.cssText='margin:12px 0;padding:14px;border:2px solid #22c55e;border-radius:16px;background:#081b17;color:#f8fafc';
+ const heading=document.createElement('h3');heading.textContent='LIVE POSITION PROTECTOR';heading.style.cssText='margin:0 0 5px;font-weight:1000;letter-spacing:.04em;font-size:18px;color:#86efac';
+ const subtitle=document.createElement('p');subtitle.textContent='Kalshi account positions · live sell bid · automatic take-profit / stop-loss';subtitle.style.cssText='margin:0 0 10px;font-size:12px;opacity:.85';
  const status=document.createElement('div');status.id='btManualPositionStatus';status.style.cssText='font-size:12px;margin-bottom:8px';
- const list=document.createElement('div');list.id='btManualPositionRows';panel.append(heading,subtitle,status,list);host.prepend(panel);manualPositionPanel=panel;return panel;
+ const controls=document.createElement('div');controls.id='btPositionProtectionControls';controls.style.cssText='display:flex;gap:8px;flex-wrap:wrap;margin:10px 0';
+ const start=document.createElement('button');start.type='button';start.id='btPositionProtectionStart';start.textContent='▶ START PROTECTION';start.style.cssText='flex:1;min-width:160px;padding:13px 12px;border:2px solid #4ade80;border-radius:12px;background:#14532d;color:#dcfce7;font-weight:1000;font-size:14px';
+ const stop=document.createElement('button');stop.type='button';stop.id='btPositionProtectionStop';stop.textContent='■ STOP PROTECTION';stop.style.cssText='flex:1;min-width:140px;padding:13px 12px;border:2px solid #fb7185;border-radius:12px;background:#4c0519;color:#ffe4e6;font-weight:1000;font-size:14px';
+ const actionStatus=document.createElement('small');actionStatus.id='btPositionProtectionActionStatus';actionStatus.style.cssText='display:block;margin:5px 0 10px;font-size:11px;color:#cbd5e1';
+ const accountHeading=document.createElement('strong');accountHeading.textContent='KALSHI ACCOUNT POSITIONS';accountHeading.style.cssText='display:block;margin:12px 0 6px;font-size:12px;color:#a7f3d0';
+ const accountList=document.createElement('div');accountList.id='btKalshiAccountPositions';
+ const list=document.createElement('div');list.id='btManualPositionRows';
+ controls.append(start,stop);panel.append(heading,subtitle,status,controls,actionStatus,accountHeading,accountList,list);host.prepend(panel);manualPositionPanel=panel;
+ async function refreshProtectionButtons(){
+  try{
+   const r=await fetch('/.netlify/functions/kalshi-live-control?includePositions=1',{credentials:'same-origin',cache:'no-store'});
+   const d=await r.json();if(!r.ok)throw Error(d.error||'Protection status unavailable');
+   const armed=d.enabled===true&&d.protectionOnly===true;
+   start.disabled=!d.canArm||armed||d.busy||!d.manualPositions?.length;stop.disabled=!armed||d.busy;
+   accountList.replaceChildren();
+   if(d.manualPositionsError){const err=document.createElement('small');err.textContent='Kalshi position read unavailable: '+d.manualPositionsError;err.style.color='#fbbf24';accountList.append(err);}
+   else if(!d.manualPositions?.length){const empty=document.createElement('small');empty.textContent='No open Kalshi positions detected. Buy directly on Kalshi, then refresh this panel.';empty.style.cssText='display:block;padding:9px;border:1px solid #334155;border-radius:9px;color:#cbd5e1';accountList.append(empty);}
+   else for(const p of d.manualPositions){const card=document.createElement('div');card.style.cssText='margin:7px 0;padding:11px;border:1px solid #475569;border-radius:10px;background:#0b1220';
+    const title=document.createElement('strong');title.textContent=p.ticker+' · '+p.side.toUpperCase();title.style.cssText='display:block;font-size:14px';
+    const detail=document.createElement('div');detail.textContent='QTY '+p.qty+' · ENTRY COST '+p.entryCents.toFixed(1)+'¢ · LIVE SELL BID '+(Number.isFinite(p.bidCents)?p.bidCents.toFixed(1)+'¢':'UNAVAILABLE');detail.style.cssText='margin-top:5px;font-size:12px';
+    const pnl=document.createElement('strong');
+    pnl.textContent=Number.isFinite(p.estimatedPnlCents)?(p.estimatedPnlCents>=0?'+':'−')+'$'+(Math.abs(p.estimatedPnlCents)/100).toFixed(2)+' estimated before exit fees':'P&L unavailable';
+    pnl.style.cssText='display:block;margin-top:5px;color:'+(Number.isFinite(p.estimatedPnlCents)?(p.estimatedPnlCents>=0?'#4ade80':'#fda4af'):'#fbbf24');
+    card.append(title,detail,pnl);accountList.append(card);
+   }
+   start.style.opacity=start.disabled?'.55':'1';stop.style.opacity=stop.disabled?'.55':'1';
+   actionStatus.textContent=armed?'🟢 POSITION PROTECTION ARMED · '+(d.heartbeat?.result?.status||'WAITING FOR NEXT CHECK').replaceAll('_',' '):'Protection is OFF. Press START PROTECTION to manage your verified direct Kalshi positions.';
+   actionStatus.style.color=armed?'#4ade80':'#cbd5e1';
+  }catch(e){start.disabled=true;stop.disabled=true;actionStatus.textContent=e.message;}
+ }
+ async function protectionAction(action){
+  if(start.disabled&&action==='protect-start'||stop.disabled&&action==='protect-stop')return;
+  const isStart=action==='protect-start';
+  if(isStart&&!window.confirm('START POSITION PROTECTION? It will manage open positions you bought directly on Kalshi after verifying their fills and quantity. It will not open new positions. Profit target: 15%. Stop loss: 8%.'))return;
+  if(!isStart&&!window.confirm('STOP POSITION PROTECTION? This stops automatic monitoring. Any open Kalshi position will remain open.'))return;
+  start.disabled=true;stop.disabled=true;actionStatus.textContent=isStart?'Verifying Kalshi positions and starting protection…':'Stopping position protection…';
+  try{
+   const r=await fetch('/.netlify/functions/kalshi-live-control',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,confirmation:isStart?'START_POSITION_PROTECTION':undefined})});
+   const d=await r.json();if(!r.ok)throw Error(d.error||'HTTP '+r.status);
+   actionStatus.textContent=isStart?'🟢 PROTECTION STARTED · '+(d.openPositions||0)+' verified open position(s).':'Protection stopped. Open positions were not liquidated.';
+   actionStatus.style.color=isStart?'#4ade80':'#fbbf24';
+   await refreshProtectionButtons();
+  }catch(e){actionStatus.textContent='NOT STARTED: '+e.message;actionStatus.style.color='#fda4af';await refreshProtectionButtons();}
+ }
+ start.addEventListener('click',()=>protectionAction('protect-start'));
+ stop.addEventListener('click',()=>protectionAction('protect-stop'));
+ refreshProtectionButtons();setInterval(refreshProtectionButtons,15000);
+ return panel;
 }
 function renderManualPositionPanel(){
  const panel=mountManualPositionPanel();if(!panel)return;
  const status=$('btManualPositionStatus'),list=$('btManualPositionRows');
  const positions=readManualPositionsForPanel(),entries=Object.entries(positions).filter(([,p])=>p&&typeof p==='object');
  list.replaceChildren();
- let aggregatePnl=0,valuedPositions=0;
  const fresh=Number.isFinite(latestPositionQuoteAt)&&Date.now()-latestPositionQuoteAt>=0&&Date.now()-latestPositionQuoteAt<=15000;
  status.textContent=fresh?'● Kalshi quote feed updating · last batch '+Math.max(0,Math.floor((Date.now()-latestPositionQuoteAt)/1000))+'s ago':'⚠ Kalshi quote feed stale or unavailable · no current exit valuation';
  status.style.color=fresh?'#4ade80':'#fbbf24';
- if(!entries.length){const empty=document.createElement('p');empty.textContent='No active manual positions. Enter a position in Bank Entry & Exit to start tracking.';empty.style.fontSize='13px';list.append(empty);}
- else for(const [asset,p] of entries){
+ let aggregatePnl=0,valuedPositions=0;
+ if(!entries.length){const empty=document.createElement('p');empty.textContent='No local browser entries. Your actual Kalshi account positions are displayed above.';empty.style.fontSize='13px';list.append(empty);}
+ for(const [asset,p] of entries){
   const card=document.createElement('article');card.style.cssText='padding:11px;margin:8px 0;border:1px solid #475569;border-radius:10px;background:#0b1220';
   const side=String(p.side||'').toLowerCase(),market=latestPositionQuotes.find(row=>row.asset===asset)?.market;
   const advice=positionAdvice(p,market,latestPositionQuoteAt,engineSignals.find(sig=>sig.asset===asset));
@@ -1014,120 +1061,25 @@ function renderManualPositionPanel(){
   const entry=Number(p.entry),qty=Number(p.qty)||1,fees=Number(p.fees)||0;
   const estimated=bidFresh&&Number.isFinite(entry)?(bid-entry)*qty/100-fees:NaN;
   if(Number.isFinite(estimated)){aggregatePnl+=estimated;valuedPositions++;}
-  const pnlDisplay=document.createElement('div');pnlDisplay.style.cssText='display:flex;align-items:baseline;gap:9px;flex-wrap:wrap;margin:10px 0 7px;padding:10px 12px;border:2px solid '+(Number.isFinite(estimated)?(estimated>=0?'#22c55e':'#fb7185'):'#64748b')+';border-radius:12px;background:'+(Number.isFinite(estimated)?(estimated>=0?'#052e16':'#450a0a'):'#172033');
-  const pnlLabel=document.createElement('span');pnlLabel.textContent='LIVE P&L';pnlLabel.style.cssText='font-size:12px;font-weight:1000;letter-spacing:.08em;color:#d1fae5';
-  const pnlValue=document.createElement('strong');pnlValue.textContent=Number.isFinite(estimated)?(estimated>=0?'+':'−')+'document.createElement('strong');title.textContent=asset+' · '+String(p.side||'').toUpperCase()+' · '+(p.ticker||'Contract not matched');title.style.cssText='display:block;font-size:14px';
+  const title=document.createElement('strong');title.textContent=asset+' · '+String(p.side||'').toUpperCase()+' · '+(p.ticker||'Contract not matched');title.style.cssText='display:block;font-size:14px';
+  const pnl=document.createElement('div');pnl.style.cssText='margin:9px 0;padding:10px 12px;border:2px solid '+(Number.isFinite(estimated)?(estimated>=0?'#22c55e':'#fb7185'):'#64748b')+';border-radius:12px;background:'+(Number.isFinite(estimated)?(estimated>=0?'#052e16':'#450a0a'):'#172033');
+  const pnlLabel=document.createElement('span');pnlLabel.textContent='LIVE P&L';pnlLabel.style.cssText='display:block;font-size:11px;font-weight:1000;letter-spacing:.08em;color:#d1fae5';
+  const pnlValue=document.createElement('strong');const pnlText=Number.isFinite(estimated)?((estimated>=0?'+':'−')+'$'+Math.abs(estimated).toFixed(2)):'—';pnlValue.textContent=pnlText;pnlValue.style.cssText='display:block;font-size:clamp(28px,5vw,40px);line-height:1.05;font-weight:1000;color:'+(Number.isFinite(estimated)?(estimated>=0?'#4ade80':'#fda4af'):'#cbd5e1');
+  const pnlNote=document.createElement('small');pnlNote.textContent=bidFresh?'estimated at executable Kalshi bid · fees included':'waiting for fresh matching Kalshi bid';pnlNote.style.cssText='font-size:10px;color:#cbd5e1';
+  pnl.append(pnlLabel,pnlValue,pnlNote);
   const quote=document.createElement('div');quote.style.cssText='margin-top:7px;font-size:13px;line-height:1.55';
-  quote.textContent='ENTRY '+(Number.isFinite(entry)?entry.toFixed(1)+'¢':'—')+' · LIVE EXIT BID '+(bidFresh?bid.toFixed(1)+'¢':'STALE / NO MATCH')+' · QTY '+qty+' · EST. P&L '+(Number.isFinite(estimated)?(estimated>=0?'+':'−')+'$'+Math.abs(estimated).toFixed(2):'—')+' · '+(bidFresh?'quote age '+Math.floor((Date.now()-latestPositionQuoteAt)/1000)+'s':'quote not verified');
+  quote.textContent='ENTRY '+(Number.isFinite(entry)?entry.toFixed(1)+'¢':'—')+' · LIVE EXIT BID '+(bidFresh?bid.toFixed(1)+'¢':'STALE / NO MATCH')+' · QTY '+qty+' · quote age '+(bidFresh?Math.floor((Date.now()-latestPositionQuoteAt)/1000)+'s':'unverified');
   const decision=document.createElement('div');decision.style.cssText='margin-top:8px;padding:8px;border-radius:8px;font-weight:900;font-size:14px;background:#1e293b';
   const exitReady=bidFresh&&advice?.exit===true;decision.textContent=!bidFresh?'WAIT · LIVE BID NOT VERIFIED':advice?.action||'HOLD';decision.style.color=exitReady?'#fb7185':!bidFresh?'#fbbf24':'#a7f3d0';
   const explanation=document.createElement('small');explanation.style.cssText='display:block;margin-top:5px;font-size:11px;line-height:1.45;opacity:.9';
-  explanation.textContent=exitReady?'EXIT SIGNAL · NOT EXECUTED. This dashboard cannot claim the position was sold. '+(advice.reason||''):(advice?.reason||'Waiting for a fresh matching Kalshi bid.');
-  card.append(title,pnlDisplay,quote,decision,explanation);
-  if(bidFresh){
-   const controls=document.createElement('div');controls.style.cssText='display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:9px';
-   const fill=document.createElement('input');fill.type='number';fill.min='0.1';fill.max='99.9';fill.step='0.1';fill.value=bid.toFixed(1);fill.setAttribute('aria-label','Actual exit fill price in cents');fill.style.cssText='width:110px;padding:7px;border-radius:7px;border:1px solid #64748b;background:#0f172a;color:white';
-   const close=document.createElement('button');close.type='button';close.textContent='RECORD MY EXIT';close.style.cssText='padding:8px 12px;border:0;border-radius:8px;background:#0ea5e9;color:#00111d;font-weight:900';
-   close.addEventListener('click',()=>{
-    const exitPrice=Number(fill.value);if(!Number.isFinite(exitPrice)||exitPrice<=0||exitPrice>=100){fill.setCustomValidity('Enter an exit fill from 0.1 to 99.9 cents');fill.reportValidity();return;}
-    const history=readManualExitHistory(),pnl=(exitPrice-entry)*qty/100-fees;
-    history.push({asset,ticker:p.ticker,side:p.side,entryCents:entry,exitCents:exitPrice,quantity:qty,fees,pnl,closedAt:Date.now(),status:'USER_REPORTED_EXIT_NOT_EXCHANGE_VERIFIED'});
-    try{localStorage.setItem(manualExitHistoryKey,JSON.stringify(history.slice(-100)));const current=readManualPositionsForPanel();delete current[asset];localStorage.setItem('banktrades:manual-positions:v1',JSON.stringify(current));renderManualPositionPanel();}
-    catch{explanation.textContent='Could not save exit record in this browser. Your position remains tracked.';}
-   });
-   controls.append(fill,close);card.append(controls);
-  }
-  list.append(card);
+  explanation.textContent=exitReady?'EXIT SIGNAL · NOT EXECUTED BY THIS BROWSER TRACKER. '+(advice.reason||''):(advice?.reason||'Waiting for a fresh matching Kalshi bid.');
+  card.append(title,pnl,quote,decision,explanation);list.append(card);
  }
  const total=document.createElement('div');total.style.cssText='margin:0 0 12px;padding:13px;border:2px solid '+(valuedPositions?(aggregatePnl>=0?'#22c55e':'#fb7185'):'#64748b')+';border-radius:14px;background:'+(valuedPositions?(aggregatePnl>=0?'#052e16':'#450a0a'):'#172033');
  const totalLabel=document.createElement('div');totalLabel.textContent='TOTAL OPEN POSITION P&L';totalLabel.style.cssText='font-size:12px;font-weight:1000;letter-spacing:.08em;color:#d1fae5';
- const totalValue=document.createElement('strong');totalValue.textContent=valuedPositions?(aggregatePnl>=0?'+':'−')+'const heading=document.createElement('strong');heading.textContent='RECENT RECORDED EXITS';heading.style.cssText='display:block;margin:12px 0 5px;font-size:12px';list.append(heading);
-  for(const item of history.slice(-5).reverse()){const row=document.createElement('small');row.style.cssText='display:block;padding:5px 0;border-top:1px solid #334155;font-size:11px';
-   row.textContent=item.asset+' '+String(item.side).toUpperCase()+' · '+item.ticker+' · exit '+Number(item.exitCents).toFixed(1)+'¢ · '+(Number(item.pnl)>=0?'+':'−')+'$'+Math.abs(Number(item.pnl)).toFixed(2)+' · '+new Date(item.closedAt).toLocaleTimeString()+' · USER-REPORTED, NOT EXCHANGE-VERIFIED';list.append(row);}
- }
-}
-window.addEventListener('banktrades:premium-contracts',renderManualPositionPanel);
-window.addEventListener('storage',event=>{if(event.key==='banktrades:manual-positions:v1'||event.key===manualExitHistoryKey)renderManualPositionPanel();});
-document.addEventListener('DOMContentLoaded',renderManualPositionPanel);
-setInterval(()=>{if(!document.hidden)renderManualPositionPanel()},1000);
-})();
-+Math.abs(estimated).toFixed(2):'—';pnlValue.style.cssText='font-size:clamp(28px,5vw,40px);line-height:1.05;font-weight:1000;color:'+(Number.isFinite(estimated)?(estimated>=0?'#4ade80':'#fda4af'):'#cbd5e1')+';text-shadow:0 0 14px '+(Number.isFinite(estimated)?(estimated>=0?'#16a34a':'#e11d48'):'transparent');
-  const pnlNote=document.createElement('small');pnlNote.textContent=bidFresh?'estimated at executable Kalshi bid · fees included':'waiting for fresh matching Kalshi bid';pnlNote.style.cssText='font-size:10px;color:#cbd5e1';
-  pnlDisplay.append(pnlLabel,pnlValue,pnlNote);
-  const title=document.createElement('strong');title.textContent=asset+' · '+String(p.side||'').toUpperCase()+' · '+(p.ticker||'Contract not matched');title.style.cssText='display:block;font-size:14px';
-  const quote=document.createElement('div');quote.style.cssText='margin-top:7px;font-size:13px;line-height:1.55';
-  quote.textContent='ENTRY '+(Number.isFinite(entry)?entry.toFixed(1)+'¢':'—')+' · LIVE EXIT BID '+(bidFresh?bid.toFixed(1)+'¢':'STALE / NO MATCH')+' · QTY '+qty+' · EST. P&L '+(Number.isFinite(estimated)?(estimated>=0?'+':'−')+'$'+Math.abs(estimated).toFixed(2):'—')+' · '+(bidFresh?'quote age '+Math.floor((Date.now()-latestPositionQuoteAt)/1000)+'s':'quote not verified');
-  const decision=document.createElement('div');decision.style.cssText='margin-top:8px;padding:8px;border-radius:8px;font-weight:900;font-size:14px;background:#1e293b';
-  const exitReady=bidFresh&&advice?.exit===true;decision.textContent=!bidFresh?'WAIT · LIVE BID NOT VERIFIED':advice?.action||'HOLD';decision.style.color=exitReady?'#fb7185':!bidFresh?'#fbbf24':'#a7f3d0';
-  const explanation=document.createElement('small');explanation.style.cssText='display:block;margin-top:5px;font-size:11px;line-height:1.45;opacity:.9';
-  explanation.textContent=exitReady?'EXIT SIGNAL · NOT EXECUTED. This dashboard cannot claim the position was sold. '+(advice.reason||''):(advice?.reason||'Waiting for a fresh matching Kalshi bid.');
-  card.append(title,quote,decision,explanation);
-  if(bidFresh){
-   const controls=document.createElement('div');controls.style.cssText='display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:9px';
-   const fill=document.createElement('input');fill.type='number';fill.min='0.1';fill.max='99.9';fill.step='0.1';fill.value=bid.toFixed(1);fill.setAttribute('aria-label','Actual exit fill price in cents');fill.style.cssText='width:110px;padding:7px;border-radius:7px;border:1px solid #64748b;background:#0f172a;color:white';
-   const close=document.createElement('button');close.type='button';close.textContent='RECORD MY EXIT';close.style.cssText='padding:8px 12px;border:0;border-radius:8px;background:#0ea5e9;color:#00111d;font-weight:900';
-   close.addEventListener('click',()=>{
-    const exitPrice=Number(fill.value);if(!Number.isFinite(exitPrice)||exitPrice<=0||exitPrice>=100){fill.setCustomValidity('Enter an exit fill from 0.1 to 99.9 cents');fill.reportValidity();return;}
-    const history=readManualExitHistory(),pnl=(exitPrice-entry)*qty/100-fees;
-    history.push({asset,ticker:p.ticker,side:p.side,entryCents:entry,exitCents:exitPrice,quantity:qty,fees,pnl,closedAt:Date.now(),status:'USER_REPORTED_EXIT_NOT_EXCHANGE_VERIFIED'});
-    try{localStorage.setItem(manualExitHistoryKey,JSON.stringify(history.slice(-100)));const current=readManualPositionsForPanel();delete current[asset];localStorage.setItem('banktrades:manual-positions:v1',JSON.stringify(current));renderManualPositionPanel();}
-    catch{explanation.textContent='Could not save exit record in this browser. Your position remains tracked.';}
-   });
-   controls.append(fill,close);card.append(controls);
-  }
-  list.append(card);
- }
- const history=readManualExitHistory();
- if(history.length){const heading=document.createElement('strong');heading.textContent='RECENT RECORDED EXITS';heading.style.cssText='display:block;margin:12px 0 5px;font-size:12px';list.append(heading);
-  for(const item of history.slice(-5).reverse()){const row=document.createElement('small');row.style.cssText='display:block;padding:5px 0;border-top:1px solid #334155;font-size:11px';
-   row.textContent=item.asset+' '+String(item.side).toUpperCase()+' · '+item.ticker+' · exit '+Number(item.exitCents).toFixed(1)+'¢ · '+(Number(item.pnl)>=0?'+':'−')+'$'+Math.abs(Number(item.pnl)).toFixed(2)+' · '+new Date(item.closedAt).toLocaleTimeString()+' · USER-REPORTED, NOT EXCHANGE-VERIFIED';list.append(row);}
- }
-}
-window.addEventListener('banktrades:premium-contracts',renderManualPositionPanel);
-window.addEventListener('storage',event=>{if(event.key==='banktrades:manual-positions:v1'||event.key===manualExitHistoryKey)renderManualPositionPanel();});
-document.addEventListener('DOMContentLoaded',renderManualPositionPanel);
-setInterval(()=>{if(!document.hidden)renderManualPositionPanel()},1000);
-})();
-+Math.abs(aggregatePnl).toFixed(2):'—';totalValue.style.cssText='display:block;margin:3px 0;font-size:clamp(34px,6vw,48px);line-height:1.05;font-weight:1000;color:'+(valuedPositions?(aggregatePnl>=0?'#4ade80':'#fda4af'):'#cbd5e1');
- const totalNote=document.createElement('small');totalNote.textContent=valuedPositions?valuedPositions+' position(s) with fresh matching bids · estimates include entered fees':'No open positions with a fresh matching bid';totalNote.style.cssText='font-size:10px;color:#cbd5e1';
+ const totalValue=document.createElement('strong');totalValue.textContent=valuedPositions?(aggregatePnl>=0?'+':'−')+'$'+Math.abs(aggregatePnl).toFixed(2):'—';totalValue.style.cssText='display:block;margin:3px 0;font-size:clamp(34px,6vw,48px);line-height:1.05;font-weight:1000;color:'+(valuedPositions?(aggregatePnl>=0?'#4ade80':'#fda4af'):'#cbd5e1');
+ const totalNote=document.createElement('small');totalNote.textContent=valuedPositions?valuedPositions+' browser-tracked position(s) with fresh matching bids':'No browser-tracked position with a fresh matching bid';totalNote.style.cssText='font-size:10px;color:#cbd5e1';
  total.append(totalLabel,totalValue,totalNote);list.prepend(total);
- const history=readManualExitHistory();
- if(history.length){const heading=document.createElement('strong');heading.textContent='RECENT RECORDED EXITS';heading.style.cssText='display:block;margin:12px 0 5px;font-size:12px';list.append(heading);
-  for(const item of history.slice(-5).reverse()){const row=document.createElement('small');row.style.cssText='display:block;padding:5px 0;border-top:1px solid #334155;font-size:11px';
-   row.textContent=item.asset+' '+String(item.side).toUpperCase()+' · '+item.ticker+' · exit '+Number(item.exitCents).toFixed(1)+'¢ · '+(Number(item.pnl)>=0?'+':'−')+'$'+Math.abs(Number(item.pnl)).toFixed(2)+' · '+new Date(item.closedAt).toLocaleTimeString()+' · USER-REPORTED, NOT EXCHANGE-VERIFIED';list.append(row);}
- }
-}
-window.addEventListener('banktrades:premium-contracts',renderManualPositionPanel);
-window.addEventListener('storage',event=>{if(event.key==='banktrades:manual-positions:v1'||event.key===manualExitHistoryKey)renderManualPositionPanel();});
-document.addEventListener('DOMContentLoaded',renderManualPositionPanel);
-setInterval(()=>{if(!document.hidden)renderManualPositionPanel()},1000);
-})();
-+Math.abs(estimated).toFixed(2):'—';pnlValue.style.cssText='font-size:clamp(28px,5vw,40px);line-height:1.05;font-weight:1000;color:'+(Number.isFinite(estimated)?(estimated>=0?'#4ade80':'#fda4af'):'#cbd5e1')+';text-shadow:0 0 14px '+(Number.isFinite(estimated)?(estimated>=0?'#16a34a':'#e11d48'):'transparent');
-  const pnlNote=document.createElement('small');pnlNote.textContent=bidFresh?'estimated at executable Kalshi bid · fees included':'waiting for fresh matching Kalshi bid';pnlNote.style.cssText='font-size:10px;color:#cbd5e1';
-  pnlDisplay.append(pnlLabel,pnlValue,pnlNote);
-  const title=document.createElement('strong');title.textContent=asset+' · '+String(p.side||'').toUpperCase()+' · '+(p.ticker||'Contract not matched');title.style.cssText='display:block;font-size:14px';
-  const quote=document.createElement('div');quote.style.cssText='margin-top:7px;font-size:13px;line-height:1.55';
-  quote.textContent='ENTRY '+(Number.isFinite(entry)?entry.toFixed(1)+'¢':'—')+' · LIVE EXIT BID '+(bidFresh?bid.toFixed(1)+'¢':'STALE / NO MATCH')+' · QTY '+qty+' · EST. P&L '+(Number.isFinite(estimated)?(estimated>=0?'+':'−')+'$'+Math.abs(estimated).toFixed(2):'—')+' · '+(bidFresh?'quote age '+Math.floor((Date.now()-latestPositionQuoteAt)/1000)+'s':'quote not verified');
-  const decision=document.createElement('div');decision.style.cssText='margin-top:8px;padding:8px;border-radius:8px;font-weight:900;font-size:14px;background:#1e293b';
-  const exitReady=bidFresh&&advice?.exit===true;decision.textContent=!bidFresh?'WAIT · LIVE BID NOT VERIFIED':advice?.action||'HOLD';decision.style.color=exitReady?'#fb7185':!bidFresh?'#fbbf24':'#a7f3d0';
-  const explanation=document.createElement('small');explanation.style.cssText='display:block;margin-top:5px;font-size:11px;line-height:1.45;opacity:.9';
-  explanation.textContent=exitReady?'EXIT SIGNAL · NOT EXECUTED. This dashboard cannot claim the position was sold. '+(advice.reason||''):(advice?.reason||'Waiting for a fresh matching Kalshi bid.');
-  card.append(title,quote,decision,explanation);
-  if(bidFresh){
-   const controls=document.createElement('div');controls.style.cssText='display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:9px';
-   const fill=document.createElement('input');fill.type='number';fill.min='0.1';fill.max='99.9';fill.step='0.1';fill.value=bid.toFixed(1);fill.setAttribute('aria-label','Actual exit fill price in cents');fill.style.cssText='width:110px;padding:7px;border-radius:7px;border:1px solid #64748b;background:#0f172a;color:white';
-   const close=document.createElement('button');close.type='button';close.textContent='RECORD MY EXIT';close.style.cssText='padding:8px 12px;border:0;border-radius:8px;background:#0ea5e9;color:#00111d;font-weight:900';
-   close.addEventListener('click',()=>{
-    const exitPrice=Number(fill.value);if(!Number.isFinite(exitPrice)||exitPrice<=0||exitPrice>=100){fill.setCustomValidity('Enter an exit fill from 0.1 to 99.9 cents');fill.reportValidity();return;}
-    const history=readManualExitHistory(),pnl=(exitPrice-entry)*qty/100-fees;
-    history.push({asset,ticker:p.ticker,side:p.side,entryCents:entry,exitCents:exitPrice,quantity:qty,fees,pnl,closedAt:Date.now(),status:'USER_REPORTED_EXIT_NOT_EXCHANGE_VERIFIED'});
-    try{localStorage.setItem(manualExitHistoryKey,JSON.stringify(history.slice(-100)));const current=readManualPositionsForPanel();delete current[asset];localStorage.setItem('banktrades:manual-positions:v1',JSON.stringify(current));renderManualPositionPanel();}
-    catch{explanation.textContent='Could not save exit record in this browser. Your position remains tracked.';}
-   });
-   controls.append(fill,close);card.append(controls);
-  }
-  list.append(card);
- }
  const history=readManualExitHistory();
  if(history.length){const heading=document.createElement('strong');heading.textContent='RECENT RECORDED EXITS';heading.style.cssText='display:block;margin:12px 0 5px;font-size:12px';list.append(heading);
   for(const item of history.slice(-5).reverse()){const row=document.createElement('small');row.style.cssText='display:block;padding:5px 0;border-top:1px solid #334155;font-size:11px';

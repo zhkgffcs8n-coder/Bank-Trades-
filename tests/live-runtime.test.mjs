@@ -7,7 +7,7 @@ import {createLiveControl} from '../netlify/functions/kalshi-live-control.mjs';
 function database(){const values=new Map();let version=0;return {async get(k){return structuredClone(values.get(k)?.data??null);},async getWithMetadata(k){return structuredClone(values.get(k)||null);},async setJSON(k,v,o={}){const old=values.get(k);if(o.onlyIfNew&&old||o.onlyIfMatch&&o.onlyIfMatch!==old?.etag)return {modified:false};const etag=String(++version);values.set(k,{data:structuredClone(v),etag});return {modified:true,etag};}};}
 const id='owner1234';
 async function started(){const db=database(),repo=liveRepository(db,id),session=await repo.acquire();session.state.enabled=true;session.state.stopped=false;await session.persist(session.state);await repo.startFence(null);await session.release();return {db,repo};}
-function exchange(){let pos=0,balance=1000,orders=[],fills=[],cancelCalls=0;return {async snapshot(){return structuredClone({at:Date.now(),complete:true,balanceCents:balance,orders,fills,positions:pos?[{ticker:'BTC-ROUND',position_fp:pos.toFixed(2)}]:[],settlements:[]});},async create(o){const price=Number(o.price),qty=Number(o.count),isBuy=!o.reduce_only;pos+=o.side==='bid'?qty:-qty;balance+=isBuy?-price*100*qty-1:price*100*qty-1;const oid='order'+orders.length;orders.push({order_id:oid,client_order_id:o.client_order_id,ticker:o.ticker,status:'executed',fill_count_fp:qty.toFixed(2)});fills.push({fill_id:'f'+fills.length,order_id:oid,ticker:o.ticker,count_fp:qty.toFixed(2),yes_price_dollars:o.price,fee_cost:'0.01',created_time:new Date().toISOString()});return {order_id:oid};},async cancel(){cancelCalls++;},count:()=>orders.length,cancels:()=>cancelCalls};}
+function exchange(){let pos=0,balance=1000,orders=[],fills=[],cancelCalls=0;return {async snapshot(){return structuredClone({at:Date.now(),complete:true,balanceCents:balance,orders,fills,positions:pos?[{ticker:'BTC-ROUND',position_fp:pos.toFixed(2)}]:[],settlements:[]});},async create(o){const price=Number(o.price),qty=Number(o.count),isBuy=!o.reduce_only;pos+=o.side==='bid'?qty:-qty;balance+=isBuy?-price*100*qty-1:price*100*qty-1;const oid='order'+orders.length;orders.push({order_id:oid,client_order_id:o.client_order_id,ticker:o.ticker,status:'executed',fill_count_fp:qty.toFixed(2)});const fillSide=((o.side==='bid')===isBuy)?'yes':'no';fills.push({fill_id:'f'+fills.length,order_id:oid,ticker:o.ticker,side:fillSide,action:isBuy?'buy':'sell',count_fp:qty.toFixed(2),yes_price_dollars:o.price,no_price_dollars:(1-Number(o.price)).toFixed(4),fee_cost:'0.01',created_time:new Date().toISOString()});return {order_id:oid};},async cancel(){cancelCalls++;},count:()=>orders.length,cancels:()=>cancelCalls};}
 const quote=bid=>({ticker:'BTC-ROUND',upAsk:bid+1,upBid:bid,downAsk:100-bid,downBid:99-bid,at:Date.now(),expiresAt:Date.now()+120000});
 const signals=async()=>[{ticker:'BTC-ROUND',action:'BUY UP',at:Date.now()}];
 test('atomic lease allows only one worker and retains crash lock',async()=>{const db=database(),a=liveRepository(db,id),b=liveRepository(db,id);const results=await Promise.allSettled([a.acquire(),b.acquire()]);assert.equal(results.filter(x=>x.status==='fulfilled').length,1);await assert.rejects(a.acquire(),/EXECUTION_BUSY/);await results.find(x=>x.status==='fulfilled').value.release();const again=await b.acquire();await again.release();});
@@ -265,4 +265,75 @@ test('Start Live reconciles a previous settlement failure before arming',async()
   if(prior===undefined)delete process.env.KALSHI_LIVE_OWNER_ID;
   else process.env.KALSHI_LIVE_OWNER_ID=prior;
  }
+});
+
+test('manual protection START accepts direct Kalshi buys with no KaiBot entry intents',async t=>{
+ const previous=process.env.KALSHI_LIVE_OWNER_ID;
+ t.after(()=>{if(previous===undefined)delete process.env.KALSHI_LIVE_OWNER_ID;else process.env.KALSHI_LIVE_OWNER_ID=previous;});
+ process.env.KALSHI_LIVE_OWNER_ID=id;
+ const db=database(),repo=liveRepository(db,id),session=await repo.acquire();
+ const now=Date.now();session.state.enabled=false;session.state.stopped=true;await session.persist(session.state);await session.release();
+ const client={async snapshot(){return {complete:true,at:Date.now(),balanceCents:1000,orders:[],settlements:[],
+  positions:[{ticker:'KXBTC15M-TEST',position_fp:'2.00',exchange_index:2,subaccount_number:1}],
+  fills:[{fill_id:'manual-buy',order_id:'manual-buy-order',ticker:'KXBTC15M-TEST',side:'yes',action:'buy',
+   count_fp:'2.00',yes_price_dollars:'0.5000',no_price_dollars:'0.5000',fee_cost:'0.0200',created_time:new Date(now-1000).toISOString()}]};}};
+ const handler=createLiveControl({getOwner:async()=>({id}),getRuntime:async()=>({repo,client:async()=>client})});
+ const response=await handler(new Request('https://site.test/control',{method:'POST',headers:{origin:'https://site.test','content-type':'application/json'},
+  body:JSON.stringify({action:'protect-start',confirmation:'START_POSITION_PROTECTION'})}));
+ assert.equal(response.status,200);
+ const result=await response.json();assert.equal(result.enabled,true);assert.equal(result.protectionOnly,true);assert.equal(result.openPositions,1);
+ const state=(await repo.read()).state;assert.equal(state.intents.length,0);assert.equal(state.protectionOnly,true);
+});
+test('manual position protection refuses an untracked or flat account',async t=>{
+ const previous=process.env.KALSHI_LIVE_OWNER_ID;
+ t.after(()=>{if(previous===undefined)delete process.env.KALSHI_LIVE_OWNER_ID;else process.env.KALSHI_LIVE_OWNER_ID=previous;});
+ process.env.KALSHI_LIVE_OWNER_ID=id;
+ const db=database(),repo=liveRepository(db,id),client={async snapshot(){return {complete:true,at:Date.now(),positions:[],fills:[],orders:[],settlements:[]};}};
+ const handler=createLiveControl({getOwner:async()=>({id}),getRuntime:async()=>({repo,client:async()=>client})});
+ const response=await handler(new Request('https://site.test/control',{method:'POST',headers:{origin:'https://site.test','content-type':'application/json'},body:JSON.stringify({action:'protect-start',confirmation:'START_POSITION_PROTECTION'})}));
+ assert.equal(response.status,409);
+ assert.equal((await repo.read()).state.enabled,false);
+ assert.equal(await repo.stopped(),true);
+});
+
+test('direct Kalshi manual fills are reconstructed without any KaiBot entry intent',async()=>{
+ const {deriveManualPositions}=await import('../src/manual-position-protection.mjs');
+ const now=Date.now(),snapshot={complete:true,at:now,balanceCents:1000,orders:[],settlements:[],
+  positions:[{ticker:'KXBTC15M-TEST',position_fp:'2.00',exchange_index:2,subaccount_number:1}],
+  fills:[{fill_id:'manual-buy-1',order_id:'manual-order-1',ticker:'KXBTC15M-TEST',side:'yes',action:'buy',
+   count_fp:'2.00',yes_price_dollars:'0.5000',no_price_dollars:'0.5000',fee_cost:'0.0200',created_time:new Date(now-1000).toISOString()}]};
+ const positions=deriveManualPositions(snapshot,now);
+ assert.equal(positions.length,1);assert.equal(positions[0].side,'up');assert.equal(positions[0].qty,2);
+ assert.equal(positions[0].costCents,102);assert.equal(positions[0].entryCents,51);
+});
+test('manual Kalshi position protection submits a reduce-only exit from the account fill ledger',async()=>{
+ const {runManualPositionProtection}=await import('../src/manual-position-protection.mjs');
+ const db=database(),repo=liveRepository(db,id),session=await repo.acquire();
+ session.state.enabled=true;session.state.stopped=false;session.state.protectionOnly=true;
+ await session.persist(session.state);await repo.startFence(null);await session.release();
+ const now=Date.now();let position=2,created=null,orders=[],fills=[
+  {fill_id:'manual-buy-1',order_id:'manual-order-1',ticker:'KXBTC15M-TEST',side:'yes',action:'buy',count_fp:'2.00',
+   yes_price_dollars:'0.5000',no_price_dollars:'0.5000',fee_cost:'0.0200',created_time:new Date(now-1000).toISOString()}
+ ];
+ const client={
+  async snapshot(){return {complete:true,at:Date.now(),balanceCents:1000,orders:structuredClone(orders),fills:structuredClone(fills),
+   positions:position?[{ticker:'KXBTC15M-TEST',position_fp:position.toFixed(2),exchange_index:2,subaccount_number:1}]:[],settlements:[]};},
+  async create(order){created=order;orders=[{order_id:'manual-exit-1',client_order_id:order.client_order_id,ticker:order.ticker,
+   status:'executed',fill_count_fp:order.count}];fills.push({fill_id:'manual-sell-1',order_id:'manual-exit-1',ticker:order.ticker,
+   side:'yes',action:'sell',count_fp:order.count,yes_price_dollars:'0.6000',no_price_dollars:'0.4000',
+   fee_cost:'0.0200',created_time:new Date().toISOString()});position=0;return {order_id:'manual-exit-1'};}
+ };
+ const result=await runManualPositionProtection({repo,client,quoteFor:async ticker=>({ticker,at:Date.now(),expiresAt:Date.now()+60000,upBid:60,upAsk:61,downBid:39,downAsk:40})});
+ assert.equal(result.status,'MANUAL_EXIT_SUBMITTED');assert.equal(result.reason,'TAKE_PROFIT');
+ assert.equal(created.reduce_only,true);assert.equal(created.side,'ask');assert.equal(created.count,'2.00');assert.equal(created.exchange_index,2);assert.equal(created.subaccount,1);
+ const next=await runManualPositionProtection({repo,client,quoteFor:async ticker=>({ticker,at:Date.now(),expiresAt:Date.now()+60000,upBid:60,upAsk:61,downBid:39,downAsk:40})});
+ assert.equal(next.status,'NO_OPEN_KALSHI_POSITIONS');
+ assert.equal((await repo.read()).state.manualProtectionPending,null);
+});
+test('manual Kalshi position tracker refuses to guess cost basis when account fills do not match position quantity',async()=>{
+ const {deriveManualPositions}=await import('../src/manual-position-protection.mjs');
+ const now=Date.now();
+ assert.throws(()=>deriveManualPositions({complete:true,at:now,positions:[{ticker:'KXBTC15M-TEST',position_fp:'3.00'}],
+  fills:[{fill_id:'f1',ticker:'KXBTC15M-TEST',side:'yes',action:'buy',count_fp:'2.00',yes_price_dollars:'0.5',
+   no_price_dollars:'0.5',fee_cost:'0.01',created_time:new Date(now-1000).toISOString()}]},now),/MANUAL_POSITION_FILL_QUANTITY_MISMATCH/);
 });

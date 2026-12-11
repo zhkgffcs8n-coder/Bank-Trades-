@@ -5,6 +5,7 @@ import {openKalshiCredentials} from './kalshi-credential-envelope.mjs';
 import {kalshiClient} from './kalshi-execution-client.mjs';
 import {liveBuildCommit} from './kalshi-release-gate.mjs';
 import {runLiveCycle} from '../../../src/live-cycle.mjs';
+import {runManualPositionProtection} from '../../../src/manual-position-protection.mjs';
 import {parseCollectorPrice,validCollectorQuote} from '../../../src/collector-quote.mjs';
 export function parseLiveQuote(m,ticker,at,receivedAt){
  if(m?.ticker!==ticker||m.status!=='active'||receivedAt<at||receivedAt-at>10000)return null;
@@ -15,7 +16,7 @@ export function parseLiveQuote(m,ticker,at,receivedAt){
  const yesAsk=parseCollectorPrice(m,'yes_ask'),yesBid=parseCollectorPrice(m,'yes_bid');
  const noAsk=parseCollectorPrice(m,'no_ask'),noBid=parseCollectorPrice(m,'no_bid');
  if(!validCollectorQuote({yesAsk,yesBid,noAsk,noBid}))return null;
- return {ticker,at,expiresAt,upAsk:yesAsk*100,upBid:yesBid*100,downAsk:noAsk*100,downBid:noBid*100};
+ return {ticker,at,expiresAt,exchangeIndex:Number.isSafeInteger(m.exchange_index)?m.exchange_index:null,upAsk:yesAsk*100,upBid:yesBid*100,downAsk:noAsk*100,downBid:noBid*100};
 }
 export const liveStore=()=>getStore({name:'bank-trades-live-execution-v1',consistency:'strong'});
 export async function runtime(userId){
@@ -38,7 +39,7 @@ export async function runtime(userId){
   const session=await repo.acquire();
   try{
    const state=session.state;
-   if(!state.enabled||!state.scalperArmedAt||at<state.scalperArmedAt||await repo.stopped())return {status:'LIVE_OFF_OR_EVENT_BEFORE_ARM'};
+   if(!state.enabled||state.protectionOnly===true||!state.scalperArmedAt||at<state.scalperArmedAt||await repo.stopped())return {status:'LIVE_OFF_OR_EVENT_BEFORE_ARM'};
    if(cross&&state.crossCoinArmed!==true)return {status:'START_REQUIRED_FOR_CROSS_COIN'};
    state.scalperEvents??={};
    const slot=cross?'cross-'+stage:stage;
@@ -50,7 +51,7 @@ export async function runtime(userId){
   return live.tick();
  },async tick(){
   const record=await repo.read();
-  const armed=record.state.manualArmVersion===1&&record.state.enabled&&!!record.state.scalperArmedAt&&!await repo.stopped();
+  const armed=record.state.manualArmVersion===1&&record.state.enabled&&(record.state.protectionOnly===true||!!record.state.scalperArmedAt)&&!await repo.stopped();
   const report=async result=>{
    await db.setJSON('heartbeat/'+user.id,{at:Date.now(),result,commit:liveBuildCommit()});
    return result;
@@ -62,9 +63,17 @@ export async function runtime(userId){
    return report({status:'ARMED_WAITING',reason:/^[A-Z0-9_]+$/.test(error.message)?error.message:'KALSHI_CLIENT_UNAVAILABLE'});
   }
   let intakeStatus='NO_SIGNAL';
-  const result=await runLiveCycle({repo,client:exchange,canTrade:state=>state.manualArmVersion===1&&state.enabled&&!!state.scalperArmedAt,
+  if(record.state.protectionOnly===true){
+   const result=await runManualPositionProtection({repo,client:exchange,quoteFor:async ticker=>{
+    const at=Date.now(),data=await exchange.request('GET','/trade-api/v2/markets/'+encodeURIComponent(ticker));
+    return parseLiveQuote(data.market,ticker,at,Date.now());
+   }});
+   return report(result);
+  }
+  const result=await runLiveCycle({repo,client:exchange,canTrade:state=>state.manualArmVersion===1&&state.enabled&&(state.protectionOnly===true||!!state.scalperArmedAt),
    championMode:true,waitForDependencies:true,signalStatus:()=>intakeStatus,
    signals:async state=>{
+    if(state.protectionOnly===true){intakeStatus='POSITION_PROTECTION_ONLY';return [];}
     const at=Date.now(),events=Object.values(state.scalperEvents??{}).filter(event=>at>=event.at&&at-event.at<=10000);
     intakeStatus=events.length?'OFFICIAL_SCALPER_EVENT':'WAITING_FOR_FRESH_OFFICIAL_SCALPER_EVENT';
     return events.filter(event=>!event.action.startsWith('BUY ')||!events.some(exit=>
