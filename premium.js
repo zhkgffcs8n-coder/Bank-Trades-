@@ -1117,7 +1117,12 @@ function renderManualPositionPanel(){
  total.style.cssText='margin:10px 0 14px;padding:16px;border:3px solid '+(accountValued?(accountPnlCents>=0?'#22c55e':'#fb7185'):'#f59e0b')+';border-radius:16px;background:'+(accountValued?(accountPnlCents>=0?'#052e16':'#450a0a'):'#172033')+';box-shadow:0 0 18px '+(accountValued?(accountPnlCents>=0?'#22c55e55':'#fb718555'):'#f59e0b33');
  const totalLabel=document.createElement('div');totalLabel.textContent='TOTAL OPEN POSITION P&L · ALL KALSHI POSITIONS';totalLabel.style.cssText='font-size:13px;font-weight:1000;letter-spacing:.08em;color:#d1fae5';
  const totalValue=document.createElement('strong');
- totalValue.textContent=accountValued?(accountPnlCents>=0?'+':'−')+'
+ totalValue.textContent=accountValued?(accountPnlCents>=0?'+':'−')+'USD '+(Math.abs(accountPnlCents)/100).toFixed(2):'WAITING FOR LIVE BID';
+ totalValue.style.cssText='display:block;margin:6px 0;font-size:clamp(42px,8vw,62px);line-height:1.02;font-weight:1000;color:'+(accountValued?(accountPnlCents>=0?'#4ade80':'#fda4af'):'#fcd34d');
+ const totalNote=document.createElement('small');
+ totalNote.textContent=accountValued+' of '+accountOpen+' authenticated Kalshi position(s) valued at fresh matching bids'+(accountValued<accountOpen?' · remaining positions excluded until their quotes are fresh':'')+' · estimated before unreported exit fees';
+ totalNote.style.cssText='font-size:11px;color:#cbd5e1';
+ total.append(totalLabel,totalValue,totalNote);list.prepend(total);
  const history=readManualExitHistory();
  if(history.length){const heading=document.createElement('strong');heading.textContent='RECENT RECORDED EXITS';heading.style.cssText='display:block;margin:12px 0 5px;font-size:12px';list.append(heading);
   for(const item of history.slice(-5).reverse()){const row=document.createElement('small');row.style.cssText='display:block;padding:5px 0;border-top:1px solid #334155;font-size:11px';
