@@ -191,10 +191,15 @@ function arrange(){
  // directly below the live command desk instead of buried in the Auto Trade tab.
  const exitTracker=document.getElementById('exchangeExitTracker');
  if(exitTracker){
-  exitTracker.style.display='block';
+  // This card belongs on the main terminal, not inside the hidden Auto Trade tab.
+  exitTracker.classList.remove('pro-panel');
+  exitTracker.hidden=false;
+  exitTracker.style.setProperty('display','block','important');
   exitTracker.style.width='100%';
   exitTracker.style.margin='14px 0';
-  if(marketDesk)marketDesk.after(exitTracker);else grid.after(exitTracker);
+  exitTracker.style.position='relative';
+  exitTracker.style.visibility='visible';
+  grid.after(exitTracker);
  }
  const lower=document.getElementById('btLowerCommandRow');
  if(lower){const easy=document.getElementById('quickAssets')?.closest('.card');const desk=document.getElementById('signalDesk');if(easy&&easy.parentElement===lower)grid.querySelector('.bt-command-left')?.append(easy);if(desk&&desk.parentElement===lower)grid.querySelector('.bt-command-right')?.append(desk);lower.remove()}
