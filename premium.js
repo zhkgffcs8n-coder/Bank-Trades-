@@ -1015,8 +1015,8 @@ function mountManualPositionPanel(){
    const armed=d.enabled===true,protectionOnly=d.protectionOnly===true,fullLive=armed&&!protectionOnly;
    const liveRecoverable=d.staleLockRecoveryEligible===true;
    const protectionRecoverable=d.protectionLockRecoveryEligible===true;
-   liveStart.disabled=!d.canArm||armed||(d.busy&&!liveRecoverable);
-   start.disabled=!d.canArm||protectionOnly||fullLive||(d.busy&&!protectionRecoverable);
+   liveStart.disabled=!d.canArm||armed;
+   start.disabled=!d.canArm||protectionOnly||fullLive;
    // STOP must remain clickable during a wedged worker so it can close the
    // live fence immediately; the API reports if cancellation is still pending.
    stop.disabled=!armed&&!d.busy;
@@ -1051,7 +1051,7 @@ function mountManualPositionPanel(){
     total.append(totalLabel,totalValue,totalNote);accountList.append(total);
    }
    start.style.opacity=start.disabled?'.55':'1';stop.style.opacity=stop.disabled?'.55':'1';
-   actionStatus.textContent=fullLive?'🟢 LIVE AUTO TRADING ARMED · BUY entries and scalper exits enabled · '+(d.heartbeat?.result?.status||'WAITING FOR NEXT CHECK').replaceAll('_',' '):protectionOnly?'🟢 EXIT-ONLY PROTECTION ARMED · no new entries · '+(d.heartbeat?.result?.status||'WAITING FOR NEXT CHECK').replaceAll('_',' '):d.busy?'⚠ EXECUTION WORKER BUSY · lock age '+Math.floor((d.lockAgeMs||0)/1000)+'s · '+(liveRecoverable?'safe live recovery available':protectionRecoverable?'safe protection recovery available':'recovery blocked by active state, pending order, fresh heartbeat, or live fence')+'.':'Both modes are OFF. Yellow starts Pro Scalper live entry/exit; green starts exit-only protection.';
+   actionStatus.textContent=fullLive?'🟢 LIVE AUTO TRADING ARMED · BUY entries and scalper exits enabled · '+(d.heartbeat?.result?.status||'WAITING FOR NEXT CHECK').replaceAll('_',' '):protectionOnly?'🟢 EXIT-ONLY PROTECTION ARMED · no new entries · '+(d.heartbeat?.result?.status||'WAITING FOR NEXT CHECK').replaceAll('_',' '):d.busy?'⚠ EXECUTION WORKER BUSY · lock age '+Math.floor((d.lockAgeMs||0)/1000)+'s · blocker: '+(d.lockRecoveryBlocker||'UNKNOWN')+'. You can press START to request safe recovery; the server will refuse if an order may still be running.':'Both modes are OFF. Yellow starts Pro Scalper live entry/exit; green starts exit-only protection.';
    actionStatus.style.color=armed?'#4ade80':'#cbd5e1';
   }catch(e){
    start.disabled=true;stop.disabled=true;actionStatus.textContent=e.message;
