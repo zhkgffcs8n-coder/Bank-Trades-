@@ -38,7 +38,12 @@ export async function runLiveCycle({repo,client,signals,quoteFor,canTrade,champi
    const netPositive=decision?.exitReference!=null?bid>=decision.exitReference:bid-p.entryCents>10;
    const championExit=decision&&(['SELL FAST','TIME EXIT','EXIT'].some(action=>decision.action===action+' '+side)||
     decision.action==='TAKE PROFIT '+side&&netPositive)?decision.action:null;
-   const reason=championMode?championExit:exitAction({...p,bidCents:quote[p.side+'Bid'],peakCents:state.peaks[p.ticker],profitPct:state.limits.profitPct,stopPct:state.limits.stopPct,trailPct:state.limits.trailPct,trailActivationPct:state.limits.trailActivationPct});
+   // Keep the champion's profit-taking/reversal decisions intact, but add an
+   // independent hard-loss backstop. This does not alter entry signals or
+   // the champion replay; it only protects an already-open exchange position.
+   const hardStop=championMode&&Number.isFinite(state.limits.stopPct)&&
+    (bid-p.entryCents)/p.entryCents*100<=-state.limits.stopPct;
+   const reason=championMode?(championExit||(hardStop?'HARD_STOP_LOSS':null)):exitAction({...p,bidCents:quote[p.side+'Bid'],peakCents:state.peaks[p.ticker],profitPct:state.limits.profitPct,stopPct:state.limits.stopPct,trailPct:state.limits.trailPct,trailActivationPct:state.limits.trailActivationPct});
    if(reason||!state.limits.unlimitedBudgets&&risk.dailyLossCents+risk.openCostCents>=Math.min(state.limits.lossCents,championMode?300:Infinity)||quote.expiresAt-Date.now()<30000){
     const intent=await submitIntent({state,client,persist,checkStopped:repo.stopped,snapshot:await client.snapshot(),signal:{ticker:p.ticker,at:Date.now()},quote,action:'sell',position:p});
     reconcile(state,await client.snapshot());await persist(state);return {status:'EXIT_SUBMITTED',reason:reason||'RISK_OR_EXPIRY',id:intent.id};
