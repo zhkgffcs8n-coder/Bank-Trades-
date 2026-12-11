@@ -35,7 +35,10 @@ export async function runLiveCycle({repo,client,signals,quoteFor,canTrade,champi
    const decision=decisions?.find(signal=>signal.ticker===p.ticker&&(signal.source??'pro-scalper')===source&&
     Number.isFinite(signal.at)&&Date.now()-signal.at>=0&&Date.now()-signal.at<=10000&&signal.action.endsWith(' '+side));
    const bid=quote[p.side+'Bid'];
-   const netPositive=decision?.exitReference!=null?bid>=decision.exitReference:bid-p.entryCents>10;
+   // A TAKE PROFIT call is an exit instruction, not a request to wait for
+   // the signal's old quote to be revisited. Confirm the current executable bid
+   // is still above the reconciled cost basis, then submit the sell at that bid.
+   const netPositive=bid>p.entryCents;
    const championExit=decision&&(['SELL FAST','TIME EXIT','EXIT'].some(action=>decision.action===action+' '+side)||
     decision.action==='TAKE PROFIT '+side&&netPositive)?decision.action:null;
    // Keep the champion's profit-taking/reversal decisions intact, but add an
