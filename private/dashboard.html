@@ -1568,4 +1568,23 @@ $('exchangeExitRefresh').addEventListener('click',refresh);
 refresh();
 setInterval(()=>{if(!document.hidden)refresh();},30000);
 })();
+</script>
+<script>
+(()=>{'use strict';
+ // Hard-place the existing authenticated exit tracker in the main document flow.
+ // Do this after all dashboard panels are present so tab/layout scripts cannot
+ // leave it nested inside the hidden Auto Trade panel.
+ const tracker=document.getElementById('exchangeExitTracker');
+ const main=document.querySelector('main');
+ const pro=document.getElementById('pro');
+ if(!tracker||!main||!pro)return;
+ tracker.classList.remove('pro-panel');
+ tracker.hidden=false;
+ tracker.removeAttribute('hidden');
+ tracker.style.setProperty('display','block','important');
+ tracker.style.setProperty('visibility','visible','important');
+ tracker.style.setProperty('width','100%');
+ tracker.style.setProperty('margin','16px 0');
+ pro.insertAdjacentElement('afterend',tracker);
+})();
 </script></body></html>
