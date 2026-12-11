@@ -1090,4 +1090,4 @@ window.addEventListener('banktrades:premium-contracts',renderManualPositionPanel
 window.addEventListener('storage',event=>{if(event.key==='banktrades:manual-positions:v1'||event.key===manualExitHistoryKey)renderManualPositionPanel();});
 document.addEventListener('DOMContentLoaded',renderManualPositionPanel);
 setInterval(()=>{if(!document.hidden)renderManualPositionPanel()},1000);
-})()
+})();
