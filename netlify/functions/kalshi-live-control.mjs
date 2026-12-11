@@ -28,7 +28,7 @@ export function createLiveControl({getOwner=owner,getRuntime=runtime,getRelease=
    heartbeat:await live.db.get('heartbeat/'+user.id,{type:'json'})};
   if(new URL(req.url).searchParams.get('includePositions')==='1'){
    try{
-    const exchange=await live.client(false),snapshot=await exchange.snapshot();
+    const exchange=await live.client(false),snapshot=await (exchange.positionSnapshot?exchange.positionSnapshot():exchange.snapshot());
     const positions=deriveManualPositions(snapshot);
     response.manualPositions=await Promise.all(positions.map(async p=>{
      const at=Date.now(),data=await exchange.request('GET','/trade-api/v2/markets/'+encodeURIComponent(p.ticker));
