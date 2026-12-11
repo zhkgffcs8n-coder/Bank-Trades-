@@ -1548,12 +1548,17 @@ async function act(action,confirmation){
  if(busy)return;
  if(action==='protect-start'&&!window.confirm('Arm Kalshi position-only exit protection now, before entering a position? It will wait with zero positions, then monitor verified manual Kalshi positions and may submit reduce-only sell orders at your saved profit, stop-loss or trailing thresholds. It does not start Pro Scalper entries.'))return;
  busy=true;
+ let outcome='';
  try{
   const d=await request(action,{confirmation});
-  status.textContent=d.error||d.status|| (d.enabled?'Exit protection armed.':'Protection stopped.');
+  outcome=d.error||d.status||(d.enabled?'Exit protection armed.':'Protection stopped.');
   await refresh();
- }catch(e){status.textContent='ACTION NOT CONFIRMED · '+e.message;}
- finally{busy=false;await refresh();}
+ }catch(e){outcome='ACTION NOT CONFIRMED · '+e.message;}
+ finally{
+  busy=false;
+  await refresh();
+  if(outcome)status.textContent=outcome;
+ }
 }
 $('exchangeProtectionStart').addEventListener('click',()=>act('protect-start','START_POSITION_PROTECTION'));
 apiConnect?.addEventListener('click',()=>{const card=$('kalshiConnectionCard');card?.scrollIntoView({behavior:'smooth',block:'start'});$('kalshiKeyId')?.focus({preventScroll:true});});
