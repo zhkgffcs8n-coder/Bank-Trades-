@@ -5,7 +5,7 @@ import {openKalshiCredentials} from './kalshi-credential-envelope.mjs';
 import {kalshiClient} from './kalshi-execution-client.mjs';
 import {liveBuildCommit} from './kalshi-release-gate.mjs';
 import {runLiveCycle} from '../../../src/live-cycle.mjs';
-import {runManualPositionProtection} from '../../../src/manual-position-protection.mjs';
+import {runManualPositionProtection,deriveManualPositions} from '../../../src/manual-position-protection.mjs';
 import {parseCollectorPrice,validCollectorQuote} from '../../../src/collector-quote.mjs';
 export function parseLiveQuote(m,ticker,at,receivedAt){
  if(m?.ticker!==ticker||m.status!=='active'||receivedAt<at||receivedAt-at>10000)return null;
@@ -48,7 +48,13 @@ export async function runtime(userId){
    state.scalperEvents[slot]={ticker,source,action:action+' '+side.toUpperCase(),at,receivedAt:now,entryReference:entry,exitReference:exitBid};
    await session.persist(state);
   }finally{await session.release();}
-  return live.tick();
+  const result=await live.tick();
+  await db.setJSON('official-scalper-execution/'+user.id,{
+   signalAt:at,receivedAt:now,ticker,side,stage,action,
+   outcome:result.status||'UNKNOWN',reason:result.reason||null,
+   completedAt:Date.now(),latencyMs:Date.now()-at
+  });
+  return result;
  },async tick(){
   const record=await repo.read();
   const armed=record.state.manualArmVersion===1&&record.state.enabled&&(record.state.protectionOnly===true||!!record.state.scalperArmedAt)&&!await repo.stopped();
@@ -83,6 +89,23 @@ export async function runtime(userId){
     const at=Date.now(),data=await exchange.request('GET','/trade-api/v2/markets/'+encodeURIComponent(ticker)),m=data.market;
     return parseLiveQuote(m,ticker,at,Date.now());
    }});
+  // Immediately synchronize the visible tracker from Kalshi's confirmed
+  // account snapshot after an entry/exit. The tracker never infers fills from
+  // the Pro Scalper signal itself.
+  if(['ENTRY_SUBMITTED','EXIT_SUBMITTED'].includes(result.status)){
+   try{
+    const snapshot=await (exchange.positionSnapshot?exchange.positionSnapshot():exchange.snapshot());
+    if(snapshot?.complete&&Array.isArray(snapshot.positions)&&Array.isArray(snapshot.fills)){
+     const positions=deriveManualPositions(snapshot);
+     const valued=await Promise.all(positions.map(async p=>{
+      const at=Date.now(),data=await exchange.request('GET','/trade-api/v2/markets/'+encodeURIComponent(p.ticker));
+      const quote=parseLiveQuote(data.market,p.ticker,at,Date.now()),bid=quote?.[p.side+'Bid']??null;
+      return {...p,bidCents:bid,peakCents:Number.isFinite(record.state.manualProtectionPeaks?.[p.ticker])?record.state.manualProtectionPeaks[p.ticker]:p.entryCents,estimatedPnlCents:Number.isFinite(bid)?(bid-p.entryCents)*p.qty:null,quoteAt:quote?.at??null};
+     }));
+     await db.setJSON('manual-position-snapshot/'+userId,{positions:valued,checkedAt:Date.now()});
+    }
+   }catch{}
+  }
   return report(result);
  }};
  return live;
