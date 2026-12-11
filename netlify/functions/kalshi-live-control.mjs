@@ -117,7 +117,7 @@ export function createLiveControl({getOwner=owner,getRuntime=runtime,getRelease=
    const client=await live.client();
    const snapshot=await client.snapshot();
    const manualPositions=deriveManualPositions(snapshot);
-   if(!manualPositions.length)fail(409,'NO_OPEN_KALSHI_POSITIONS');
+   if(!manualPositions.length)return json({enabled:false,error:'NO_OPEN_KALSHI_POSITIONS'},409);
    state.manualProtectionPositionsAt=Date.now();
    state.manualProtectionOpenCount=manualPositions.length;
   }
