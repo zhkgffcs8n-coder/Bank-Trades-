@@ -985,8 +985,12 @@ function readManualExitHistory(){
  try{const value=JSON.parse(localStorage.getItem(manualExitHistoryKey)||'[]');return Array.isArray(value)?value.slice(-20):[];}catch{return [];}
 }
 function mountManualPositionPanel(){
- if(manualPositionPanel?.isConnected)return manualPositionPanel;
- const host=$('liveTerminal')||$('premiumAI')?.parentElement||$('premiumRows')?.closest('section');
+ const preferredHost=document.querySelector('.bt-command-middle');
+ if(manualPositionPanel?.isConnected){
+  if(preferredHost&&manualPositionPanel.parentElement!==preferredHost)preferredHost.prepend(manualPositionPanel);
+  return manualPositionPanel;
+ }
+ const host=preferredHost||$('liveTerminal')||$('premiumAI')?.parentElement||$('premiumRows')?.closest('section');
  if(!host)return null;
  const panel=document.createElement('section');panel.id='btManualPositionManager';panel.className='card';
  panel.style.cssText='margin:12px 0;padding:14px;border:2px solid #22c55e;border-radius:16px;background:#081b17;color:#f8fafc';
