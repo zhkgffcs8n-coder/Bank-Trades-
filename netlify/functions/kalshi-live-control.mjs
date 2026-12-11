@@ -54,7 +54,7 @@ export function createLiveControl({getOwner=owner,getRuntime=runtime,getRelease=
  if(action==='tick')return json(await live.tick());
  if(action==='stop'||action==='emergency-stop'||action==='protect-stop')await live.repo.stop();
  const startFence=action==='start'||action==='protect-start'?await live.repo.fence():null;
- const attempts=action==='start'||action==='reconcile'?13:1;
+ const attempts=action==='start'||action==='protect-start'||action==='reconcile'?13:1;
  let session;
  for(let attempt=1;attempt<=attempts;attempt++){
   try{session=await live.repo.acquire();break;}catch(e){
@@ -120,7 +120,6 @@ export function createLiveControl({getOwner=owner,getRuntime=runtime,getRelease=
    const snapshot=await client.snapshot();
    const manualPositions=deriveManualPositions(snapshot);
    if(snapshot.orders.some(order=>order.status==='resting'))return json({enabled:false,error:'CANCEL_RESTING_ORDERS_BEFORE_PROTECTION'},409);
-   if(!manualPositions.length)return json({enabled:false,error:'NO_OPEN_KALSHI_POSITIONS'},409);
    state.manualProtectionPositionsAt=Date.now();
    state.manualProtectionOpenCount=manualPositions.length;
   }
