@@ -24,7 +24,7 @@ export function createLiveControl({getOwner=owner,getRuntime=runtime,getRelease=
    stopped:await live.repo.stopped(),busy:!!lock,entryMode:state.entryMode??'balanced',limits:effectiveLiveLimits(state.limits),
    risk:state.risk||null,failure:state.failure||null,lastReconciledAt:state.lastReconciledAt||null,
    manualProtectionPending:state.manualProtectionPending||null,
-   manualProtectionHistory:(state.manualProtectionHistory||[]).slice(-20).reverse(),
+   manualProtectionHistory:(state.manualProtectionHistory||[]).slice(-100).reverse(),
    heartbeat:await live.db.get('heartbeat/'+user.id,{type:'json'})};
   if(new URL(req.url).searchParams.get('includePositions')==='1'){
    try{
