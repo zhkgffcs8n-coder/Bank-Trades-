@@ -114,7 +114,7 @@ export function createLiveControl({getOwner=owner,getRuntime=runtime,getRelease=
     }
    }
    state.risk=accountRisk(state,snapshot);state.failure=null;state.lastReconciledAt=Date.now();
-   if(action==='protect-start'&&state.risk.open.length===0)fail(409,'NO_KAIBOT_MANAGED_OPEN_POSITIONS');
+   // Manual protection may be armed before a position exists. It watches the authenticated Kalshi account and only acts after a verified position, fills and executable bid are available.
    await session.persist(state);
   }
   if(action==='protect-start'){
