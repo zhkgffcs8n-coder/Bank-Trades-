@@ -237,7 +237,7 @@ test('settled manual exit matches exchange fills before clearing reconciliation'
 });
 
 test('Start Live reconciles a previous settlement failure before arming',async()=>{
- const {repo}=await started();
+ const {repo,db}=await started();
  await repo.stop();
  const session=await repo.acquire();
  session.state.enabled=false;session.state.stopped=true;session.state.failure='SETTLEMENT_MISMATCH';
@@ -247,7 +247,7 @@ test('Start Live reconciles a previous settlement failure before arming',async()
  try{
   let safe=false;
   const control=createLiveControl({getOwner:async()=>({id}),getCommit:()=>null,
-   getRuntime:async()=>({repo,client:async()=>({snapshot:async()=>({complete:safe,at:Date.now(),
+   getRuntime:async()=>({repo,db,client:async()=>({snapshot:async()=>({complete:safe,at:Date.now(),
     balanceCents:1000,orders:[],fills:[],positions:[],settlements:[]})})})});
   const start=()=>control(new Request('https://example.com/live',{method:'POST',
    headers:{origin:'https://example.com','content-type':'application/json'},
