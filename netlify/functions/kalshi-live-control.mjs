@@ -141,6 +141,15 @@ export function createLiveControl({getOwner=owner,getRuntime=runtime,getRelease=
    if(action==='protect-start'){
     state.manualProtectionPositionsAt=Date.now();
     state.manualProtectionOpenCount=0;
+    // Best-effort read-only count for the confirmation response. Failure does
+    // not block pre-arm; the scheduled monitor independently requires a fresh,
+    // complete account snapshot before it can inspect or sell anything.
+    try{
+     const readClient=await live.client(false);
+     const snap=await (readClient.positionSnapshot?readClient.positionSnapshot():readClient.snapshot());
+     if(snap?.complete&&Array.isArray(snap.positions)&&Array.isArray(snap.fills))
+      state.manualProtectionOpenCount=deriveManualPositions(snap).length;
+    }catch{}
    }else{
     state.failure=null;
    }
