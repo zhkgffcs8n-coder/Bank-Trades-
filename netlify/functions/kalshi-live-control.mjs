@@ -3,7 +3,7 @@ import {runtime} from './lib/live-runtime.mjs';
 import {liveBuildCommit,releaseStatus} from './lib/kalshi-release-gate.mjs';
 import {ENTRY_MODES,validateLimits,reconcile,reconcileManualExit,emergencyStop} from '../../src/live-execution.mjs';
 import {accountRisk,confirmedTradeHistory} from '../../src/live-accounting.mjs';
-import {deriveManualPositions} from '../../src/manual-position-protection.mjs';
+import {deriveManualPositions,verifyManualProtectionPending} from '../../src/manual-position-protection.mjs';
 import {parseLiveQuote} from './lib/live-runtime.mjs';
 const liveTrialCaps={orderCents:100,dailyCents:500,lossCents:300,maxPositions:1};
 function effectiveLiveLimits(limits){
@@ -93,9 +93,22 @@ export function createLiveControl({getOwner=owner,getRuntime=runtime,getRelease=
  // around unrelated historical intents, but never an active worker, pending
  // manual exit, fresh heartbeat, enabled state, or live stop-fence.
  if(action==='start'||action==='protect-start'){
-  const recovery=await live.repo.recoverStaleLock({maxAgeMs:300000,protectionOnly:action==='protect-start'});
-  if(recovery.reason==='EXECUTION_STATE_NOT_SAFE_TO_RECOVER'||recovery.reason==='LIVE_FENCE_NOT_STOPPED'||recovery.reason==='WORKER_HEARTBEAT_STILL_FRESH'||recovery.reason==='STATE_CHANGED_DURING_RECOVERY')
-   return json({enabled:false,error:'EXECUTION_LOCK_NOT_SAFE_TO_RECOVER',reason:recovery.reason},409);
+  let manualExitVerification=null;
+  const current=(await live.repo.read()).state;
+  if(current.manualProtectionPending){
+   try{
+    const readClient=await live.client(false);
+    const snapshot=await (readClient.positionSnapshot?readClient.positionSnapshot():readClient.snapshot());
+    manualExitVerification=verifyManualProtectionPending(current.manualProtectionPending,snapshot);
+    if(manualExitVerification.status!=='EXIT_ORDER_RECONCILED')
+     return json({enabled:false,error:'MANUAL_EXIT_PENDING',reason:manualExitVerification.status},409);
+   }catch(error){
+    return json({enabled:false,error:'MANUAL_EXIT_PENDING',reason:/^[A-Z0-9_:.-]+$/.test(error.message||'')?error.message:'KALSHI_EXIT_RECONCILIATION_UNAVAILABLE'},409);
+   }
+  }
+  const recovery=await live.repo.recoverStaleLock({maxAgeMs:300000,protectionOnly:action==='protect-start',manualExitVerification});
+  if(recovery.reason==='EXECUTION_STATE_NOT_SAFE_TO_RECOVER'||recovery.reason==='LIVE_FENCE_NOT_STOPPED'||recovery.reason==='WORKER_HEARTBEAT_STILL_FRESH'||recovery.reason==='STATE_CHANGED_DURING_RECOVERY'||recovery.reason==='MANUAL_EXIT_PENDING')
+   return json({enabled:false,error:recovery.reason,reason:recovery.reason},409);
  }
  const startFence=action==='start'||action==='protect-start'?await live.repo.fence():null;
  const attempts=action==='start'||action==='protect-start'||action==='reconcile'?61:1;
