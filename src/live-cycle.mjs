@@ -22,7 +22,19 @@ export async function runLiveCycle({repo,client,signals,quoteFor,canTrade,champi
    return {status:'ARMED_WAITING',reason:/^KALSHI_HTTP_/.test(error.message)?error.message:'KALSHI_SNAPSHOT_UNAVAILABLE'};
   }
   if(waitForDependencies&&!snap.complete)return {status:'ARMED_WAITING',reason:'KALSHI_SNAPSHOT_INCOMPLETE'};
-  reconcile(state,snap);const risk=accountRisk(state,snap);state.lastReconciledAt=Date.now();state.risk=risk;await persist(state);
+  try{reconcile(state,snap);}catch(error){
+   // Manual owner START may arm the strategy while a historical account
+   // mismatch is being reviewed. Never submit entries against unreconciled
+   // positions or settlements: keep the worker armed but waiting for the
+   // explicit owner VERIFY ACCOUNT & FILLS action to resolve the discrepancy.
+   if(waitForDependencies&&(error.settlementMismatch||error.settlementRevenueMismatch||error.positionMismatch||
+      /^POSITION_(?:MISMATCH|MISSING)_/.test(error.message||'')||
+      ['INCOMPLETE_ACCOUNT_SNAPSHOT','UNRESOLVED_ORDER','FILL_COUNT_MISMATCH','ORDER_NOT_TERMINAL',
+       'UNMANAGED_RESTING_ORDER','SETTLEMENT_REVENUE_MISMATCH'].some(code=>(error.message||'').startsWith(code))))
+    return {status:'ARMED_WAITING',reason:'ACCOUNT_RECONCILIATION_REQUIRED'};
+   throw error;
+  }
+  const risk=accountRisk(state,snap);state.lastReconciledAt=Date.now();state.risk=risk;await persist(state);
   const decisions=championMode?await signals(state):null;
   for(const p of risk.open){
    const quote=await safeQuote(quoteFor,p.ticker,waitForDependencies);
