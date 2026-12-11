@@ -985,7 +985,9 @@ function readManualExitHistory(){
  try{const value=JSON.parse(localStorage.getItem(manualExitHistoryKey)||'[]');return Array.isArray(value)?value.slice(-20):[];}catch{return [];}
 }
 function mountManualPositionPanel(){
- const preferredHost=document.querySelector('.bt-command-middle');
+ // The reference terminal puts the live account-position protector in the
+ // left command column, directly beside the Pro Scalper column on the right.
+ const preferredHost=document.querySelector('.bt-command-grid.bt-command-stacked .bt-command-left');
  if(manualPositionPanel?.isConnected){
   if(preferredHost&&manualPositionPanel.parentElement!==preferredHost)preferredHost.prepend(manualPositionPanel);
   return manualPositionPanel;
