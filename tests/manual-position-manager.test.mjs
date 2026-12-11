@@ -106,7 +106,7 @@ const exitSnapshot = ({side='up',direction=true,action='executed'}={}) => {
   const fill={order_id:'exit-1',ticker:'KXBTC15M-TEST',count_fp:'2.00',yes_price_dollars:'0.60',no_price_dollars:'0.40',fee_cost:'0.01',action:'sell',side:side==='up'?'yes':'no'};
   if(direction){
     fill.outcome_side=side==='up'?'no':'yes';
-    fill.book_side=side==='up'?'ask':'bid';
+    fill.book_side='ask';
   }
   return {complete:true,at:now,orders:[order],fills:[fill]};
 };
@@ -130,11 +130,25 @@ test('continues to reconcile legacy sell fills',()=>{
   assert.equal(result.status,'EXIT_ORDER_RECONCILED');
 });
 
-test('uses Kalshi sold side as authoritative when outcome_side describes resulting exposure',()=>{
+test('uses modern outcome_side and book_side when reconciling current Kalshi fills',()=>{
   const snapshot=exitSnapshot({side:'up'});
-  snapshot.fills[0].outcome_side='yes';
+  delete snapshot.fills[0].action;
+  delete snapshot.fills[0].side;
+  snapshot.fills[0].outcome_side='no';
+  snapshot.fills[0].book_side='ask';
   const result=verifyManualProtectionPending(pendingExit('up'),snapshot);
   assert.equal(result.status,'EXIT_ORDER_RECONCILED');
+  assert.equal(result.filled,2);
+});
+
+test('rejects a modern Kalshi bid fill as an exit',()=>{
+  const snapshot=exitSnapshot({side:'up'});
+  delete snapshot.fills[0].action;
+  delete snapshot.fills[0].side;
+  snapshot.fills[0].outcome_side='no';
+  snapshot.fills[0].book_side='bid';
+  const result=verifyManualProtectionPending(pendingExit('up'),snapshot);
+  assert.equal(result.status,'EXIT_FILL_DIRECTION_MISMATCH');
 });
 
 test('rejects a fill whose sold side does not close the pending position',()=>{
