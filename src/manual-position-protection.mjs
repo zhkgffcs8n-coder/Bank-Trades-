@@ -61,7 +61,9 @@ export function deriveManualPositions(snapshot,now=Date.now()){
  return result;
 }
 
-function verifyPending(pending,snapshot){
+export function verifyManualProtectionPending(pending,snapshot,now=Date.now()){
+ if(!pending)return {status:'NO_PENDING_MANUAL_EXIT'};
+ if(!snapshot?.complete||!fresh(snapshot.at,now))return {status:'WAITING_FOR_FRESH_KALSHI_ACCOUNT'};
  const order=snapshot.orders.find(o=>o.client_order_id===pending.clientOrderId||o.order_id===pending.orderId);
  if(!order)return {status:'EXIT_ORDER_NOT_YET_VISIBLE'};
  if(order.ticker!==pending.ticker||!['executed','canceled'].includes(order.status))return {status:'EXIT_ORDER_NOT_TERMINAL'};
@@ -88,7 +90,7 @@ export async function runManualPositionProtection({repo,client,quoteFor,now=Date
   const snapshot=await (client.positionSnapshot?client.positionSnapshot():client.snapshot());
   if(!snapshot?.complete||!fresh(snapshot.at,Date.now()))return {status:'WAITING_FOR_FRESH_KALSHI_ACCOUNT'};
   if(state.manualProtectionPending){
-   const verified=verifyPending(state.manualProtectionPending,snapshot);
+   const verified=verifyManualProtectionPending(state.manualProtectionPending,snapshot);
    if(verified.status!=='EXIT_ORDER_RECONCILED')return {...verified,ticker:state.manualProtectionPending.ticker};
    state.manualProtectionHistory??=[];
    state.manualProtectionHistory.push({...state.manualProtectionPending,...verified,verifiedAt:Date.now()});
