@@ -3,6 +3,8 @@ import {runtime} from './lib/live-runtime.mjs';
 import {liveBuildCommit,releaseStatus} from './lib/kalshi-release-gate.mjs';
 import {ENTRY_MODES,validateLimits,reconcile,reconcileManualExit,emergencyStop} from '../../src/live-execution.mjs';
 import {accountRisk,confirmedTradeHistory} from '../../src/live-accounting.mjs';
+import {deriveManualPositions} from '../../src/manual-position-protection.mjs';
+import {parseLiveQuote} from './lib/live-runtime.mjs';
 const liveTrialCaps={orderCents:100,dailyCents:500,lossCents:300,maxPositions:1};
 function effectiveLiveLimits(limits){
  if(limits.unlimitedBudgets===true)return limits;
@@ -14,7 +16,28 @@ function exceedsLiveCaps(limits){
 }
 export function createLiveControl({getOwner=owner,getRuntime=runtime,getRelease=releaseStatus,getCommit=liveBuildCommit}={}){return async req=>{try{
  const user=await getOwner(),live=await getRuntime(user.id);
- if(req.method==='GET'){const {state,lock}=await live.repo.read();let trades=null;try{trades=confirmedTradeHistory(state);}catch{}return json({...getRelease(),trades,enabled:state.manualArmVersion===1&&state.enabled&&!!state.scalperArmedAt&&!await live.repo.stopped(),protectionOnly:state.protectionOnly===true,canArm:process.env.KALSHI_LIVE_OWNER_ID===user.id,stopped:await live.repo.stopped(),busy:!!lock,entryMode:state.entryMode??'balanced',limits:effectiveLiveLimits(state.limits),risk:state.risk||null,failure:state.failure||null,lastReconciledAt:state.lastReconciledAt||null,heartbeat:await live.db.get('heartbeat/'+user.id,{type:'json'})});}
+ if(req.method==='GET'){
+  const {state,lock}=await live.repo.read();let trades=null;try{trades=confirmedTradeHistory(state);}catch{}
+  const protectionOnly=state.protectionOnly===true;
+  const enabled=state.manualArmVersion===1&&state.enabled&&(protectionOnly||!!state.scalperArmedAt)&&!await live.repo.stopped();
+  const response={...getRelease(),trades,enabled,protectionOnly,canArm:process.env.KALSHI_LIVE_OWNER_ID===user.id,
+   stopped:await live.repo.stopped(),busy:!!lock,entryMode:state.entryMode??'balanced',limits:effectiveLiveLimits(state.limits),
+   risk:state.risk||null,failure:state.failure||null,lastReconciledAt:state.lastReconciledAt||null,
+   heartbeat:await live.db.get('heartbeat/'+user.id,{type:'json'})};
+  if(new URL(req.url).searchParams.get('includePositions')==='1'){
+   try{
+    const exchange=await live.client(false),snapshot=await exchange.snapshot();
+    const positions=deriveManualPositions(snapshot);
+    response.manualPositions=await Promise.all(positions.map(async p=>{
+     const at=Date.now(),data=await exchange.request('GET','/trade-api/v2/markets/'+encodeURIComponent(p.ticker));
+     const quote=parseLiveQuote(data.market,p.ticker,at,Date.now()),bid=quote?.[p.side+'Bid']??null;
+     return {...p,bidCents:bid,estimatedPnlCents:Number.isFinite(bid)?(bid-p.entryCents)*p.qty:null,quoteAt:quote?.at??null};
+    }));
+    response.manualPositionsCheckedAt=Date.now();
+   }catch(error){response.manualPositionsError:/^[A-Z0-9_:.-]+$/.test(error.message||'')?error.message:'MANUAL_POSITION_READ_FAILED';}
+  }
+  return json(response);
+ }
  if(req.method!=='POST')fail(405,'Method not allowed');
  if(req.headers.get('origin')!==new URL(req.url).origin)fail(403,'Origin mismatch');
  if(!req.headers.get('content-type')?.startsWith('application/json'))fail(415,'JSON required');
