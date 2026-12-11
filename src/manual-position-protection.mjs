@@ -1,3 +1,4 @@
+import {randomUUID} from 'node:crypto';
 import {makeOrder,exitAction} from './live-execution.mjs';
 
 const num=(v)=>{const n=Number(v);return Number.isFinite(n)?n:NaN;};
@@ -101,7 +102,7 @@ export async function runManualPositionProtection({repo,client,quoteFor,now=Date
     profitPct:state.limits.profitPct,stopPct:state.limits.stopPct,
     trailPct:state.limits.trailPct,trailActivationPct:state.limits.trailActivationPct});
    if(!reason)continue;
-   const id=crypto.randomUUID();
+   const id=randomUUID();
    const order=makeOrder({ticker:p.ticker,side:p.side,action:'sell',qty:p.qty,priceCents:Math.max(1,Math.min(99,Math.floor(bid))),id});
    state.manualProtectionPending={clientOrderId:id,ticker:p.ticker,side:p.side,qty:p.qty,entryCents:p.entryCents,
     bidCents:bid,reason,at:Date.now(),status:'SUBMITTING'};
