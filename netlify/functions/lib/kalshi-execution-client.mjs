@@ -74,8 +74,25 @@ export function kalshiClient(credentials,{fetchImpl=fetch,environment='productio
     byId.set(id,fill);
    }
    const fills=[...byId.values()];
-   const orders=await pages('/trade-api/v2/portfolio/orders','orders');
-   return {orders,fills,positions,at:startedAt,complete:true};
+   // Finished orders are archived out of portfolio/orders at Kalshi's
+   // orders_updated_ts cutoff. A pending manual exit can therefore disappear
+   // from the live endpoint while its fills remain in historical/fills.
+   // Read historical orders for the exact tickers being reconciled and merge
+   // by order_id; resting orders remain sourced from portfolio/orders.
+   const liveOrders=await pages('/trade-api/v2/portfolio/orders','orders');
+   const historicalOrders=[];
+   for(const ticker of tickers){
+    historicalOrders.push(...await pages('/trade-api/v2/historical/orders','orders',{ticker}));
+   }
+   const orderById=new Map();
+   for(const order of [...historicalOrders,...liveOrders]){
+    if(!order.order_id)throw Error('MANUAL_ORDER_LEDGER_INCOMPLETE');
+    const prior=orderById.get(order.order_id);
+    if(prior&&JSON.stringify(prior)!==JSON.stringify(order))throw Error('MANUAL_ORDER_CONFLICT');
+    orderById.set(order.order_id,order);
+   }
+   const orders=[...orderById.values()];
+   return {orders,fills,positions,at:Date.now(),complete:true};
   },
   async snapshot(){
    const startedAt=Date.now();
