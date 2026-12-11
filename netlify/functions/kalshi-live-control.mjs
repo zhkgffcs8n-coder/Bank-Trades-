@@ -14,19 +14,20 @@ function exceedsLiveCaps(limits){
 }
 export function createLiveControl({getOwner=owner,getRuntime=runtime,getRelease=releaseStatus,getCommit=liveBuildCommit}={}){return async req=>{try{
  const user=await getOwner(),live=await getRuntime(user.id);
- if(req.method==='GET'){const {state,lock}=await live.repo.read();let trades=null;try{trades=confirmedTradeHistory(state);}catch{}return json({...getRelease(),trades,enabled:state.manualArmVersion===1&&state.enabled&&!!state.scalperArmedAt&&!await live.repo.stopped(),canArm:process.env.KALSHI_LIVE_OWNER_ID===user.id,stopped:await live.repo.stopped(),busy:!!lock,entryMode:state.entryMode??'balanced',limits:effectiveLiveLimits(state.limits),risk:state.risk||null,failure:state.failure||null,lastReconciledAt:state.lastReconciledAt||null,heartbeat:await live.db.get('heartbeat/'+user.id,{type:'json'})});}
+ if(req.method==='GET'){const {state,lock}=await live.repo.read();let trades=null;try{trades=confirmedTradeHistory(state);}catch{}return json({...getRelease(),trades,enabled:state.manualArmVersion===1&&state.enabled&&!!state.scalperArmedAt&&!await live.repo.stopped(),protectionOnly:state.protectionOnly===true,canArm:process.env.KALSHI_LIVE_OWNER_ID===user.id,stopped:await live.repo.stopped(),busy:!!lock,entryMode:state.entryMode??'balanced',limits:effectiveLiveLimits(state.limits),risk:state.risk||null,failure:state.failure||null,lastReconciledAt:state.lastReconciledAt||null,heartbeat:await live.db.get('heartbeat/'+user.id,{type:'json'})});}
  if(req.method!=='POST')fail(405,'Method not allowed');
  if(req.headers.get('origin')!==new URL(req.url).origin)fail(403,'Origin mismatch');
  if(!req.headers.get('content-type')?.startsWith('application/json'))fail(415,'JSON required');
  const body=await req.json(),action=body?.action;
- if(!['start','stop','emergency-stop','configure','reconcile','tick','scalper-event'].includes(action))fail(400,'Invalid action');
+ if(!['start','stop','emergency-stop','protect-start','protect-stop','configure','reconcile','tick','scalper-event'].includes(action))fail(400,'Invalid action');
  if(action==='start'&&body.confirmation!=='START_REAL_MONEY_WITH_LIMITS')return json({enabled:false,error:'EXPLICIT_LIVE_CONFIRMATION_REQUIRED'},409);
+ if(action==='protect-start'&&body.confirmation!=='START_POSITION_PROTECTION')return json({enabled:false,error:'EXPLICIT_PROTECTION_CONFIRMATION_REQUIRED'},409);
  if(action==='scalper-event'){
   if(process.env.KALSHI_LIVE_OWNER_ID!==user.id)fail(403,'Configured owner required');
   return json(await live.acceptScalperEvent(body.signal));
  }
  if(action==='tick')return json(await live.tick());
- if(action==='stop'||action==='emergency-stop')await live.repo.stop();
+ if(action==='stop'||action==='emergency-stop'||action==='protect-stop')await live.repo.stop();
  const startFence=action==='start'?await live.repo.fence():null;
  const attempts=action==='start'||action==='reconcile'?13:1;
  let session;
@@ -34,7 +35,7 @@ export function createLiveControl({getOwner=owner,getRuntime=runtime,getRelease=
   try{session=await live.repo.acquire();break;}catch(e){
    if(e.message!=='EXECUTION_BUSY')throw e;
    if(attempt<attempts){await new Promise(resolve=>setTimeout(resolve,250));continue;}
-  if(action==='stop'||action==='emergency-stop')return json({enabled:false,stopRequested:true,cancelled:false,error:'Worker busy; cancellation pending, not verified'},202);
+  if(action==='stop'||action==='emergency-stop'||action==='protect-stop')return json({enabled:false,stopRequested:true,cancelled:false,error:'Worker busy; cancellation pending, not verified'},202);
   return json({error:'Worker busy. This action was not completed. Try again when the worker is idle.'},409);
   }
  }
@@ -50,14 +51,14 @@ export function createLiveControl({getOwner=owner,getRuntime=runtime,getRelease=
     {...body.limits,dailyCents:state.limits.dailyCents,lossCents:state.limits.lossCents}:body.limits;
    await session.persist(state);return json({ok:true,limits:state.limits,...getRelease()});
   }
-  if(action==='stop'||action==='emergency-stop'){
-   state.enabled=false;state.stopped=true;await session.persist(state);
+  if(action==='stop'||action==='emergency-stop'||action==='protect-stop'){
+   state.enabled=false;state.stopped=true;state.protectionOnly=false;await session.persist(state);
    if(!state.intents.length)return json({stopped:true,cancelled:true,positionsClosed:false,scope:'No bot orders have been submitted; manual Kalshi orders are untouched'});
    const client=await live.client();try{reconcile(state,await client.snapshot());await session.persist(state);}catch{}
    return json(await emergencyStop({state,client,persist:session.persist}));
   }
-  if(action==='start'&&process.env.KALSHI_LIVE_OWNER_ID!==user.id)fail(409,'Scheduled worker owner is not configured for this account');
-  if(action==='reconcile'||state.failure==='SETTLEMENT_MISMATCH'){
+  if((action==='start'||action==='protect-start')&&process.env.KALSHI_LIVE_OWNER_ID!==user.id)fail(409,'Scheduled worker owner is not configured for this account');
+  if(action==='reconcile'||action==='protect-start'||state.failure==='SETTLEMENT_MISMATCH'){
    const client=await live.client();
    const snapshot=await client.snapshot();
    const commit=getCommit();
@@ -85,15 +86,18 @@ export function createLiveControl({getOwner=owner,getRuntime=runtime,getRelease=
       error:'Kalshi account read passed. Open positions outside this bot block reconciliation: '+positions.map(p=>p.ticker+' ('+p.quantity+' contracts)').join(', ')+'.'},409);
     }
    }
-   state.risk=accountRisk(state,snapshot);state.failure=null;state.lastReconciledAt=Date.now();await session.persist(state);
+   state.risk=accountRisk(state,snapshot);state.failure=null;state.lastReconciledAt=Date.now();
+   if(action==='protect-start'&&state.risk.open.length===0)fail(409,'NO_KAIBOT_MANAGED_OPEN_POSITIONS');
+   await session.persist(state);
   }
-  if(action==='start'){
+  if(action==='start'||action==='protect-start'){
    validateLimits(state.limits);
    state.limits=effectiveLiveLimits(state.limits);
-   state.scalperArmedAt=Date.now();state.scalperEvents={};state.crossCoinArmed=true;
-   state.manualArmVersion=1;state.enabled=true;state.stopped=false;state.failure=null;
+   state.scalperArmedAt=Date.now();state.scalperEvents={};state.crossCoinArmed=action==='start';
+   state.manualArmVersion=1;state.protectionOnly=action==='protect-start';state.protectionStartedAt=action==='protect-start'?Date.now():null;
+   state.enabled=true;state.stopped=false;state.failure=null;
    await session.persist(state);await live.repo.startFence(startFence);
-   return json({enabled:true,stopped:false,status:'ARMED_WAITING',reason:'AWAITING_EXECUTION_CHECKS'});
+   return json({enabled:true,protectionOnly:state.protectionOnly,openPositions:state.risk?.open?.length||0,stopped:false,status:state.protectionOnly?'PROTECTION_ARMED_WAITING':'ARMED_WAITING',reason:'AWAITING_EXECUTION_CHECKS'});
   }
   return json({reconciled:true,risk:state.risk,checkedAt:state.lastReconciledAt,...getRelease()});
  }finally{await session.release();}
