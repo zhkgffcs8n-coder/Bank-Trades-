@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { assessAlert, parseAlert, recordAlert, tradingViewEntryCheck } from '../netlify/functions/lib/tradingview-btc.mjs';
+import { assessAlert, liveScalperEvent, parseAlert, recordAlert, tradingViewEntryCheck } from '../netlify/functions/lib/tradingview-btc.mjs';
 
 const close = 1_800_000_000_000;
 const payload = { symbol: 'CRYPTO:BTCUSD', interval: '1S', candleCloseAt: close, direction: 'UP', bullScore: 6, bearScore: 3 };
@@ -48,4 +48,30 @@ test('enabled entry check requires a fresh, same-round, agreeing signal and a Ka
   assert.ok(tradingViewEntryCheck(feed, 'round-a', 'down', 64000, close + 100));
   assert.ok(tradingViewEntryCheck(feed, 'round-a', 'up', 0, close + 100));
   assert.ok(tradingViewEntryCheck(feed, 'round-a', 'up', 64000, close + 20001));
+});
+
+
+test('bridges only fresh server-generated BTC Pro Scalper entries to the live event schema', () => {
+  const at = close + 1000;
+  const position = { ticker: 'KXBTC15M-TEST', side: 'up', entry: 62.5, entryAt: at, exit: null };
+  assert.deepEqual(liveScalperEvent(position, at + 100), {
+    source: 'pro-scalper', ticker: position.ticker, side: 'up',
+    stage: 'entry', action: 'BUY', entry: 62.5, at
+  });
+  assert.equal(liveScalperEvent(position, at - 1), null);
+  assert.equal(liveScalperEvent(position, at + 10_001), null);
+  assert.equal(liveScalperEvent({ ...position, ticker: 'KXETH15M-TEST' }, at + 100), null);
+});
+
+test('bridges fresh BTC Pro Scalper exits and rejects unknown or stale exit states', () => {
+  const at = close + 2000;
+  const position = { ticker: 'KXBTC15M-TEST', side: 'down', entry: 48,
+    entryAt: close + 1000, exit: 'EXIT · MOMENTUM REVERSED', exitBid: 61, exitAt: at };
+  assert.deepEqual(liveScalperEvent(position, at + 100), {
+    source: 'pro-scalper', ticker: position.ticker, side: 'down',
+    stage: 'exit', action: 'EXIT', entry: 48, exitBid: 61, at
+  });
+  assert.equal(liveScalperEvent(position, at + 10_001), null);
+  assert.equal(liveScalperEvent({ ...position, exit: 'UNRECOGNIZED' }, at + 100), null);
+  assert.equal(liveScalperEvent({ ...position, exitBid: 0 }, at + 100), null);
 });
