@@ -82,14 +82,16 @@ export function verifyManualProtectionPending(pending,snapshot,now=Date.now()){
  const reported=num(order.fill_count_fp??order.fill_count);
  if(!Number.isFinite(reported)||Math.abs(filled-reported)>1e-7||filled>pending.qty+1e-7)return {status:'EXIT_FILL_RECONCILIATION_PENDING'};
  const entryOutcome=pending.side==='up'?'yes':'no';
- // Current Kalshi fills expose outcome_side (the resulting exposure), while
- // older payloads expose literal side + action. Closing YES sells create NO
- // exposure; closing NO sells create YES exposure. Validate either schema.
+ // Kalshi portfolio fill records use side for the contract being sold (the
+ // held outcome). Some payload versions also include outcome_side, which can
+ // describe resulting exposure and is opposite the position being closed.
+ // Prefer the explicit sold side; use outcome_side only when side is absent.
  const wrongDirection=fills.some(f=>{
   if(f.action!=='sell')return true;
+  if(['yes','no'].includes(f.side))return f.side!==entryOutcome;
   if(['yes','no'].includes(f.outcome_side))
    return f.outcome_side!==(entryOutcome==='yes'?'no':'yes');
-  return f.side!==entryOutcome;
+  return true;
  });
  if(wrongDirection)return {status:'EXIT_FILL_DIRECTION_MISMATCH'};
  if(filled<=0)return {status:'EXIT_ORDER_RECONCILED',ticker:pending.ticker,orderId:order.order_id,clientOrderId:pending.clientOrderId,filled:0,remaining:pending.qty,averageExitCents:null,exitFeesCents:0,realizedPnlCents:0};
