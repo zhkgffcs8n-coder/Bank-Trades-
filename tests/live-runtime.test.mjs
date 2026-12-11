@@ -409,3 +409,15 @@ test('fresh execution lock is never recovered',async()=>{
  const result=await repo.recoverStaleLock({maxAgeMs:300000});
  assert.deepEqual(result,{recovered:false,reason:'LOCK_NOT_STALE'});
 });
+
+
+test('position-only protection can recover a stale idle lease despite unrelated bot intents',async()=>{
+ const now=Date.now(),db=database(),repo=liveRepository(db,id),seed=await repo.acquire();
+ seed.state.enabled=false;seed.state.protectionOnly=false;
+ seed.state.intents=[{id:'old-bot-intent',status:'AWAITING_RECONCILIATION'}];
+ await seed.persist(seed.state);await seed.release();
+ const current=await db.getWithMetadata('owner/'+id);
+ await db.setJSON('owner/'+id,{state:current.data.state,lock:{token:'stale',at:now-360000}},{onlyIfMatch:current.etag});
+ const result=await repo.recoverStaleLock({maxAgeMs:300000,now,protectionOnly:true});
+ assert.deepEqual(result,{recovered:true,reason:'STALE_IDLE_LOCK_RECOVERED'});
+});
