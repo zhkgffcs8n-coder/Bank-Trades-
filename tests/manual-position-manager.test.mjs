@@ -106,7 +106,7 @@ const exitSnapshot = ({side='up',direction=true,action='executed'}={}) => {
   const fill={order_id:'exit-1',ticker:'KXBTC15M-TEST',count_fp:'2.00',yes_price_dollars:'0.60',no_price_dollars:'0.40',fee_cost:'0.01',action:'sell',side:side==='up'?'yes':'no'};
   if(direction){
     fill.outcome_side=side==='up'?'no':'yes';
-    fill.book_side='ask';
+    fill.book_side=side==='up'?'ask':'bid';
   }
   return {complete:true,at:now,orders:[order],fills:[fill]};
 };
@@ -137,6 +137,17 @@ test('uses modern outcome_side and book_side when reconciling current Kalshi fil
   snapshot.fills[0].outcome_side='no';
   snapshot.fills[0].book_side='ask';
   const result=verifyManualProtectionPending(pendingExit('up'),snapshot);
+  assert.equal(result.status,'EXIT_ORDER_RECONCILED');
+  assert.equal(result.filled,2);
+});
+
+test('reconciles a modern DOWN exit as YES exposure on the bid book',()=>{
+  const snapshot=exitSnapshot({side:'down'});
+  delete snapshot.fills[0].action;
+  delete snapshot.fills[0].side;
+  snapshot.fills[0].outcome_side='yes';
+  snapshot.fills[0].book_side='bid';
+  const result=verifyManualProtectionPending(pendingExit('down'),snapshot);
   assert.equal(result.status,'EXIT_ORDER_RECONCILED');
   assert.equal(result.filled,2);
 });
