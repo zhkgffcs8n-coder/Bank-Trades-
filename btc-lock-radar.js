@@ -974,10 +974,17 @@ const lastKaibotSignalAt=new Map();
 function forwardOfficialScalperSignal(position,stage,action,bid){
   if(typeof fetch!=='function')return;
   if(!position||!Number.isFinite(position.entry)||!Number.isFinite(bid)||bid<=0||bid>100)return;
-  const now=Date.now(),key=position.ticker+':'+stage+':'+action+' '+position.side.toUpperCase();
+  const now=Date.now();
+  // Preserve the timestamp created by the Pro Scalper decision itself.
+  // Execution can then measure signal-to-order latency instead of treating
+  // the later dashboard paint/network send time as the signal time.
+  const sourceAt=stage==='entry'?position.entryAt:position.exitAt;
+  const at=Number.isFinite(sourceAt)?sourceAt:now;
+  if(at>now||now-at>10000)return;
+  const key=position.ticker+':'+stage+':'+action+' '+position.side.toUpperCase()+':'+at;
   if(now-(lastKaibotSignalAt.get(key)||0)<900)return;
   lastKaibotSignalAt.set(key,now);
-  const signal={source:'pro-scalper',ticker:position.ticker,side:position.side,stage,action,entry:position.entry,exitBid:bid,at:now};
+  const signal={source:'pro-scalper',ticker:position.ticker,side:position.side,stage,action,entry:position.entry,exitBid:bid,at};
   const send=async()=>{
     try{
       const response=await fetch('/.netlify/functions/kalshi-live-control',{method:'POST',credentials:'same-origin',
@@ -1161,7 +1168,7 @@ function scalp(market,left,side,strong,quotes,feed,evidence){
       showScalp('NO ENTRY · Waiting for aligned '+selectedCoin+' momentum and a tight spread');
       return;
     }
-    tracked={ticker,side:entrySide,entry:quotes[entrySide].ask,exit:null,expiresAt:Date.parse(market.close_time)||Date.now()+left*1000};
+    tracked={ticker,side:entrySide,entry:quotes[entrySide].ask,entryAt:Date.now(),exit:null,expiresAt:Date.parse(market.close_time)||Date.now()+left*1000};
     if(selectedCoin==='BTC'){
       showScalp('WAIT · Confirming shared BTC call');
       void publishSharedBtcCall(tracked);
@@ -1194,7 +1201,7 @@ function scalp(market,left,side,strong,quotes,feed,evidence){
   const newExit=tracked.exit&&tracked.exitBid==null;
   if(newExit){
     tracked.exitBid=quote.bid;
-    if(tracked.entryAt)tracked.exitAt=Date.now();
+    tracked.exitAt=Date.now();
   }
   if(entered||newExit)persistScalpPosition(selectedCoin,tracked,market,left);
   const liveMove=move.toFixed(1);
