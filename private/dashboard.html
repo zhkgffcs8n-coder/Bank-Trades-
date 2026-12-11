@@ -1482,7 +1482,7 @@ function render(d){
  const exits=(Array.isArray(d.manualProtectionHistory)?d.manualProtectionHistory:[]).filter(x=>Number(x.filled)>0);
  const realized=exits.reduce((sum,x)=>sum+(Number.isFinite(x.realizedPnlCents)?x.realizedPnlCents:0),0);
  const wins=exits.filter(x=>Number(x.realizedPnlCents)>0).length,losses=exits.filter(x=>Number(x.realizedPnlCents)<0).length,flats=exits.length-wins-losses;
- line(history,'CUMULATIVE VERIFIED REALIZED P&L: '+money(realized)+' · '+wins+' WINS / '+losses+' LOSSES / '+flats+' FLAT EXITS','font-weight:900;padding:8px 0');
+ line(history,'RECENT VERIFIED REALIZED P&L (LAST 100 EXITS): '+money(realized)+' · '+wins+' WINS / '+losses+' LOSSES / '+flats+' FLAT EXITS','font-weight:900;padding:8px 0');
  if(!exits.length)line(history,'No exchange-confirmed exit fills recorded yet.');
  for(const x of exits){
   const at=x.verifiedAt?new Date(x.verifiedAt).toLocaleString():'time unavailable';
