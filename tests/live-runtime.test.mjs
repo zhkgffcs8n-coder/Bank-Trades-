@@ -317,7 +317,7 @@ test('manual Kalshi position protection submits a reduce-only exit from the acco
  ];
  const client={
   async snapshot(){return {complete:true,at:Date.now(),balanceCents:1000,orders:structuredClone(orders),fills:structuredClone(fills),
-   positions:position?[{ticker:'KXBTC15M-TEST',position_fp:position.toFixed(2)}]:[],settlements:[]};},
+   positions:position?[{ticker:'KXBTC15M-TEST',position_fp:position.toFixed(2),exchange_index:2,subaccount_number:1}]:[],settlements:[]};},
   async create(order){created=order;orders=[{order_id:'manual-exit-1',client_order_id:order.client_order_id,ticker:order.ticker,
    status:'executed',fill_count_fp:order.count}];fills.push({fill_id:'manual-sell-1',order_id:'manual-exit-1',ticker:order.ticker,
    side:'yes',action:'sell',count_fp:order.count,yes_price_dollars:'0.6000',no_price_dollars:'0.4000',
