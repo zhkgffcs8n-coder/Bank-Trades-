@@ -85,7 +85,9 @@ export function createLiveControl({getOwner=owner,getRuntime=runtime,getRelease=
   if(action==='start'&&process.env.KALSHI_LIVE_OWNER_ID!==user.id)fail(409,'Scheduled worker owner is not configured for this account');
   // Position-only protection is authorized by the owner() authentication above;
   // it must not depend on the separate scheduled live-scalper owner setting.
-  if(action==='reconcile'||state.failure==='SETTLEMENT_MISMATCH'){
+  // A stale bot-settlement warning must not block the independent manual
+  // position-only protector. Only an explicit reconcile action runs bot accounting.
+  if(action==='reconcile'){
    const client=await live.client();
    const snapshot=await client.snapshot();
    const commit=getCommit();
@@ -129,8 +131,14 @@ export function createLiveControl({getOwner=owner,getRuntime=runtime,getRelease=
    state.scalperArmedAt=Date.now();state.scalperEvents={};state.crossCoinArmed=action==='start';
    state.manualArmVersion=1;state.protectionOnly=action==='protect-start';state.protectionStartedAt=action==='protect-start'?Date.now():null;
    state.enabled=true;state.stopped=false;state.failure=null;
-   await session.persist(state);await live.repo.startFence(startFence);
-   return json({enabled:true,protectionOnly:state.protectionOnly,openPositions:action==='protect-start'?(state.manualProtectionOpenCount||0):(state.risk?.open?.length||0),stopped:false,status:state.protectionOnly?'PROTECTION_ARMED_WAITING':'ARMED_WAITING',reason:'AWAITING_EXECUTION_CHECKS'});
+   // Flip the stop fence before persisting enabled=true. If another stop/start
+   // races this request, the fence rejects the arm while state remains disabled.
+   await live.repo.startFence(startFence);
+   await session.persist(state);
+   return json({ok:true,enabled:true,protectionOnly:state.protectionOnly,
+    openPositions:action==='protect-start'?(state.manualProtectionOpenCount||0):(state.risk?.open?.length||0),
+    stopped:false,status:state.protectionOnly?'PROTECTION_ARMED_WAITING':'ARMED_WAITING',
+    reason:'AWAITING_EXECUTION_CHECKS',armedAt:state.protectionStartedAt||state.scalperArmedAt});
   }
   return json({reconciled:true,risk:state.risk,checkedAt:state.lastReconciledAt,...getRelease()});
  }finally{await session.release();}
