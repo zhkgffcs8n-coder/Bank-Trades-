@@ -1455,9 +1455,9 @@ let busy=false,apiConnected=null,apiCheckBusy=false,apiReason='';
 const apiStatus=$('exchangeExitApiStatus'),apiConnect=$('exchangeExitApiConnect');
 const money=c=>Number.isFinite(Number(c))?(Number(c)/100).toLocaleString(undefined,{style:'currency',currency:'USD'}):'—';
 const pct=c=>Number.isFinite(Number(c))?(Number(c)/100).toFixed(1)+'¢':'—';
-async function request(action,extra={}){
+async function request(action,extra={},includePositions=true){
  const opts=action?{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...extra})}:{method:'GET',credentials:'same-origin',cache:'no-store'};
- const url=action?'/.netlify/functions/kalshi-live-control':'/.netlify/functions/kalshi-live-control?includePositions=1';
+ const url=action?'/.netlify/functions/kalshi-live-control':'/.netlify/functions/kalshi-live-control'+(includePositions?'?includePositions=1':'');
  const r=await fetch(url,opts),d=await r.json();if(!r.ok)throw Error(d.error||'HTTP '+r.status);return d;
 }
 function line(parent,textValue,style){
@@ -1471,8 +1471,8 @@ function render(d){
   (d.manualProtectionPending?' · pending '+d.manualProtectionPending.ticker+' ('+String(d.manualProtectionPending.status||'').replaceAll('_',' ')+')':'')+
   (d.manualPositionsError?' · ACCOUNT READ: '+d.manualPositionsError.replaceAll('_',' '):'')+
   (d.manualPositionsCheckedAt?' · checked '+new Date(d.manualPositionsCheckedAt).toLocaleTimeString():'');
- start.disabled=!d.canArm||apiConnected!==true||enabled||d.enabled===true;
- start.title=!d.canArm?'Owner access is not configured for this account':apiConnected!==true?'Connect and verify the Kalshi API first':d.enabled&&!enabled?'Stop live scalper before switching to position-only auto exit':enabled?'Auto exit protection is already armed':'Arm protection now; it will wait for your first verified Kalshi position';
+ start.disabled=!d.canArm||enabled||d.enabled===true;
+ start.title=!d.canArm?'Owner access is not configured for this account':d.enabled&&!enabled?'Stop live scalper before switching to position-only auto exit':enabled?'Auto exit protection is already armed':'Arm protection now; it will wait for your first verified Kalshi position';
  if(apiStatus){apiStatus.textContent=apiConnected===true?'KALSHI API: CONNECTED':apiConnected===false?'KALSHI API: NOT CONNECTED':'KALSHI API: CHECKING / UNAVAILABLE';apiStatus.style.color=apiConnected===true?'#22c55e':apiConnected===false?'#f87171':'#fbbf24';}
  if(apiConnect)apiConnect.hidden=apiConnected===true;
  $('exchangeProtectionStop').disabled=!enabled;
@@ -1526,11 +1526,10 @@ async function refreshApiStatus(){
  finally{apiCheckBusy=false;}
  if(apiStatus){apiStatus.textContent=apiConnected?'KALSHI API: CONNECTED':'KALSHI API: NOT CONNECTED'+(apiReason?' · '+apiReason:'');apiStatus.style.color=apiConnected?'#22c55e':'#f87171';}
  if(apiConnect)apiConnect.hidden=apiConnected===true;
- $('exchangeProtectionStart').disabled=apiConnected!==true;
+ // API rate limits must not prevent pre-arming; the monitor fails closed until a fresh snapshot is available.
 }
 async function refresh(){
  if(busy)return;
- await refreshApiStatus();
  try{render(await request());}
  catch(e){status.textContent='EXIT TRACKER UNAVAILABLE · '+e.message;rows.textContent='Could not verify open positions.';}
 }
@@ -1550,7 +1549,21 @@ apiConnect?.addEventListener('click',()=>{const card=$('kalshiConnectionCard');c
 $('kalshiConnectionRefresh')?.addEventListener('click',refreshApiStatus);
 $('exchangeProtectionStop').addEventListener('click',()=>act('protect-stop'));
 $('exchangeExitRefresh').addEventListener('click',refresh);
-refresh();
-setInterval(()=>{if(!document.hidden)refresh();},5000);
+let protectionTickBusy=false,lastPositionRefresh=0;
+async function protectionPoll(){
+ if(busy||protectionTickBusy||document.hidden)return;
+ protectionTickBusy=true;
+ try{
+  const state=await request(null,{},false);
+  if(state.enabled&&state.protectionOnly){
+   const result=await request('tick');
+   status.textContent=result.status||'Protection monitoring Kalshi positions.';
+  }
+  if(Date.now()-lastPositionRefresh>=30000){await refresh();lastPositionRefresh=Date.now();}
+ }catch(e){status.textContent='PROTECTION CHECK WAITING · '+e.message;}
+ finally{protectionTickBusy=false;}
+}
+refresh().then(()=>{lastPositionRefresh=Date.now();});
+setInterval(protectionPoll,15000);
 })();
 </script></body></html>
