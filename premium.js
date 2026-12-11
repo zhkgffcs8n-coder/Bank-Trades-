@@ -992,8 +992,10 @@ function renderLiveAccountPositions(){
   const fresh=Number.isFinite(latestPositionQuoteAt)&&Date.now()-latestPositionQuoteAt>=0&&Date.now()-latestPositionQuoteAt<=10000&&market?.ticker===p.ticker&&Number.isFinite(bid)&&bid>0;
   const pnl=fresh?bid*p.qty-p.costCents:NaN;
   const key=p.ticker+':'+p.side,peak=Math.max(liveAccountPeaks.get(key)||p.peakCents||p.entryCents,fresh?bid:0);liveAccountPeaks.set(key,peak);
-  const reason=p.exitReason||null;
-  const action=p.recommendedAction|| (reason?'SELL '+p.side.toUpperCase():'HOLD '+p.side.toUpperCase());
+  const roi=fresh?(bid-p.entryCents)/p.entryCents*100:NaN;
+  const trailReady=fresh&&peak>=p.entryCents*(1+(Number(p.trailActivationPct)||5)/100)&&bid<=peak*(1-(Number(p.trailPct)||4)/100);
+  const reason=fresh?(roi>=Number(p.profitPct||15)?'TAKE_PROFIT':roi<=-Number(p.stopPct||8)?'STOP_LOSS':p.decisionEvidence==='FRESH_OPPOSITE_SIGNAL'?'OPPOSITE_PRO_SCALPER_SIGNAL':trailReady&&p.decisionEvidence!=='FRESH_PRO_SCALPER_CONFIRMATION'?'TRAILING_EXIT':null):null;
+  const action=fresh?(reason?'SELL '+p.side.toUpperCase():'HOLD '+p.side.toUpperCase()):'WAIT · LIVE KALSHI BID NOT MATCHED';
   const card=document.createElement('article');card.style.cssText='margin:8px 0;padding:12px;border:1px solid #475569;border-radius:12px;background:#0b1220';
   const title=document.createElement('strong');title.textContent=p.ticker+' · '+p.side.toUpperCase();title.style.cssText='display:block;font-size:14px';
   const decision=document.createElement('div');decision.textContent=fresh?action:'WAIT · LIVE KALSHI BID NOT MATCHED';decision.style.cssText='margin:8px 0;padding:9px;border-radius:9px;background:'+(reason?'#450a0a':'#132b3c')+';color:'+(reason?'#fda4af':'#a7f3d0')+';font-weight:1000;font-size:17px';
@@ -1099,11 +1101,13 @@ function renderManualPositionPanel(){
   explanation.textContent=exitReady?'EXIT SIGNAL · NOT EXECUTED BY THIS BROWSER TRACKER. '+(advice.reason||''):(advice?.reason||'Waiting for a fresh matching Kalshi bid.');
   card.append(title,pnl,quote,decision,explanation);list.append(card);
  }
+ if(entries.length){
  const total=document.createElement('div');total.style.cssText='margin:0 0 12px;padding:13px;border:2px solid '+(valuedPositions?(aggregatePnl>=0?'#22c55e':'#fb7185'):'#64748b')+';border-radius:14px;background:'+(valuedPositions?(aggregatePnl>=0?'#052e16':'#450a0a'):'#172033');
  const totalLabel=document.createElement('div');totalLabel.textContent='TOTAL OPEN POSITION P&L';totalLabel.style.cssText='font-size:12px;font-weight:1000;letter-spacing:.08em;color:#d1fae5';
  const totalValue=document.createElement('strong');totalValue.textContent=valuedPositions?(aggregatePnl>=0?'+':'−')+'$'+Math.abs(aggregatePnl).toFixed(2):'—';totalValue.style.cssText='display:block;margin:3px 0;font-size:clamp(34px,6vw,48px);line-height:1.05;font-weight:1000;color:'+(valuedPositions?(aggregatePnl>=0?'#4ade80':'#fda4af'):'#cbd5e1');
  const totalNote=document.createElement('small');totalNote.textContent=valuedPositions?valuedPositions+' browser-tracked position(s) with fresh matching bids':'No browser-tracked position with a fresh matching bid';totalNote.style.cssText='font-size:10px;color:#cbd5e1';
  total.append(totalLabel,totalValue,totalNote);list.prepend(total);
+ }
  const history=readManualExitHistory();
  if(history.length){const heading=document.createElement('strong');heading.textContent='RECENT RECORDED EXITS';heading.style.cssText='display:block;margin:12px 0 5px;font-size:12px';list.append(heading);
   for(const item of history.slice(-5).reverse()){const row=document.createElement('small');row.style.cssText='display:block;padding:5px 0;border-top:1px solid #334155;font-size:11px';
