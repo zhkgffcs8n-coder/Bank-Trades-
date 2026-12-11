@@ -60,7 +60,7 @@ export function createLiveControl({getOwner=owner,getRuntime=runtime,getRelease=
  // Repair only a provably idle stale lease before attempting to arm. Active
  // protection, pending exits, unresolved bot orders, a running heartbeat, or a
  // non-stopped fence are never cleared by this recovery path.
- if(action==='protect-start')await live.repo.recoverStaleLock({maxAgeMs:300000});
+ if(action==='protect-start')await live.repo.recoverStaleLock({maxAgeMs:300000,protectionOnly:true});
  const startFence=action==='start'||action==='protect-start'?await live.repo.fence():null;
  const attempts=action==='start'||action==='protect-start'||action==='reconcile'?61:1;
  let session;
