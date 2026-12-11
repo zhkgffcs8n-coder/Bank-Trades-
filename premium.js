@@ -1013,7 +1013,12 @@ function mountManualPositionPanel(){
    else for(const p of d.manualPositions){const card=document.createElement('div');card.style.cssText='margin:7px 0;padding:11px;border:1px solid #475569;border-radius:10px;background:#0b1220';
     const title=document.createElement('strong');title.textContent=p.ticker+' · '+p.side.toUpperCase();title.style.cssText='display:block;font-size:14px';
     const detail=document.createElement('div');detail.textContent='QTY '+p.qty+' · ENTRY COST '+p.entryCents.toFixed(1)+'¢ · LIVE SELL BID '+(Number.isFinite(p.bidCents)?p.bidCents.toFixed(1)+'¢':'UNAVAILABLE');detail.style.cssText='margin-top:5px;font-size:12px';
-    const pnl=document.createElement('strong');pnl.textContent=Number.isFinite(p.estimatedPnlCents)?(p.estimatedPnlCents>=0?'+':'−')+'stop.style.opacity=stop.disabled?'.55':'1';
+    const pnl=document.createElement('strong');
+    pnl.textContent=Number.isFinite(p.estimatedPnlCents)?(p.estimatedPnlCents>=0?'+':'−')+'$'+(Math.abs(p.estimatedPnlCents)/100).toFixed(2)+' estimated before exit fees':'P&L unavailable';
+    pnl.style.cssText='display:block;margin-top:5px;color:'+(Number.isFinite(p.estimatedPnlCents)?(p.estimatedPnlCents>=0?'#4ade80':'#fda4af'):'#fbbf24');
+    card.append(title,detail,pnl);accountList.append(card);
+   }
+   start.style.opacity=start.disabled?'.55':'1';stop.style.opacity=stop.disabled?'.55':'1';
    actionStatus.textContent=armed?'🟢 POSITION PROTECTION ARMED · '+(d.heartbeat?.result?.status||'WAITING FOR NEXT CHECK').replaceAll('_',' '):'Protection is OFF. Press START PROTECTION to manage your verified direct Kalshi positions.';
    actionStatus.style.color=armed?'#4ade80':'#cbd5e1';
   }catch(e){start.disabled=true;stop.disabled=true;actionStatus.textContent=e.message;}
