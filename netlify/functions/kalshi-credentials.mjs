@@ -47,7 +47,7 @@ export async function verifyKalshi(keyId,privateKeyPem,fetchImpl=fetch,{clock=Da
   await sleep(Math.max(retryAfterMs??0,500*2**attempt+Math.floor(random()*250)));
  }
 }
-export function createCredentialHandler({getOwner=owner,getDb=db,getLive=(userId)=>liveRepository(getStore({name:'bank-trades-live-execution-v1',consistency:'strong'}),userId),verify}={}){return async req=>{let liveSession;try{
+export function createCredentialHandler({getOwner=owner,getDb=db,getLive=(userId)=>liveRepository(getStore({name:'bank-trades-live-execution-v1',consistency:'strong'}),userId),verify}={}){return async req=>{let liveSession,postBody;try{
  const user=await getOwner();
  const verifyOwner=verify??((keyId,pem,options)=>guardedVerification(getDb(),'verification/'+user.id,()=>verifyKalshi(keyId,pem),Date.now,options));
  if(req.method==='GET'){
@@ -65,8 +65,8 @@ export function createCredentialHandler({getOwner=owner,getDb=db,getLive=(userId
  if(req.headers.get('origin')!==new URL(req.url).origin)fail(403,'Origin mismatch');
  if(req.method==='POST'){
   if(!req.headers.get('content-type')?.toLowerCase().startsWith('application/json'))fail(415,'JSON required');
-  const body=await req.json();
-  if(body?.action==='authenticate'){
+  postBody=await req.json();
+  if(postBody?.action==='authenticate'){
    const record=await getDb().get(storageKey(user),{type:'json'});
    if(!record?.envelope)fail(409,'No encrypted Kalshi credentials are saved yet');
    if(record.securityVersion!==2)fail(409,'Replace the old key with a newly generated key first');
@@ -90,7 +90,7 @@ export function createCredentialHandler({getOwner=owner,getDb=db,getLive=(userId
   return json({ok:true,credentialsStored:false,liveOrdersEnabled:false});
  }
  if(!req.headers.get('content-type')?.toLowerCase().startsWith('application/json'))fail(415,'JSON required');
- const body=await req.json();
+ const body=postBody??await req.json();
  if(!body||typeof body!=='object')fail(400,'Invalid request');
  if(body.rotationConfirmed!==true)fail(400,'Confirm exposed credentials were revoked and this is a newly generated key');
  const old=await getDb().get(storageKey(user),{type:'json'});
