@@ -341,3 +341,36 @@ test('manual Kalshi position tracker refuses to guess cost basis when account fi
   fills:[{fill_id:'f1',ticker:'KXBTC15M-TEST',side:'yes',action:'buy',count_fp:'2.00',yes_price_dollars:'0.5',
    no_price_dollars:'0.5',fee_cost:'0.01',created_time:new Date(now-1000).toISOString()}]},now),/MANUAL_POSITION_FILL_QUANTITY_MISMATCH/);
 });
+
+
+test('position-only protection can arm despite a stale bot settlement warning',async t=>{
+ const previous=process.env.KALSHI_LIVE_OWNER_ID;
+ t.after(()=>{if(previous===undefined)delete process.env.KALSHI_LIVE_OWNER_ID;else process.env.KALSHI_LIVE_OWNER_ID=previous;});
+ process.env.KALSHI_LIVE_OWNER_ID=id;
+ const db=database(),repo=liveRepository(db,id),session=await repo.acquire();
+ session.state.enabled=false;session.state.stopped=true;session.state.failure='SETTLEMENT_MISMATCH';
+ await session.persist(session.state);await session.release();
+ const handler=createLiveControl({getOwner:async()=>({id}),getRuntime:async()=>({repo,db,client:async()=>{throw Error('must not read exchange during pre-arm');}})});
+ const response=await handler(new Request('https://site.test/control',{method:'POST',headers:{origin:'https://site.test','content-type':'application/json'},
+  body:JSON.stringify({action:'protect-start',confirmation:'START_POSITION_PROTECTION'})}));
+ assert.equal(response.status,200);
+ const result=await response.json();assert.equal(result.enabled,true);assert.equal(result.protectionOnly,true);
+ assert.equal((await repo.read()).state.failure,'SETTLEMENT_MISMATCH');
+ assert.equal(await repo.stopped(),false);
+ assert.equal((await db.get('runner-owner',{type:'json'})).userId,id);
+});
+
+test('a failed concurrent-start fence never persists an enabled protector',async t=>{
+ const previous=process.env.KALSHI_LIVE_OWNER_ID;
+ t.after(()=>{if(previous===undefined)delete process.env.KALSHI_LIVE_OWNER_ID;else process.env.KALSHI_LIVE_OWNER_ID=previous;});
+ process.env.KALSHI_LIVE_OWNER_ID=id;
+ const db=database(),repo=liveRepository(db,id),original=repo.startFence;
+ repo.startFence=async()=>{throw Error('STOP_CHANGED_DURING_START');};
+ const handler=createLiveControl({getOwner:async()=>({id}),getRuntime:async()=>({repo,db})});
+ const response=await handler(new Request('https://site.test/control',{method:'POST',headers:{origin:'https://site.test','content-type':'application/json'},
+  body:JSON.stringify({action:'protect-start',confirmation:'START_POSITION_PROTECTION'})}));
+ assert.equal(response.status,503);
+ assert.equal((await repo.read()).state.enabled,false);
+ assert.equal(await repo.stopped(),true);
+ repo.startFence=original;
+});
