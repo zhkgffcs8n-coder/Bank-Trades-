@@ -52,7 +52,25 @@ export function kalshiClient(credentials,{fetchImpl=fetch,environment='productio
    // and open orders (resting-order/pending-exit safety). Avoid unrelated
    // balance and settlement reads that increase 429 pressure.
    const positions=await pages('/trade-api/v2/portfolio/positions','market_positions');
-   const fills=await pages('/trade-api/v2/portfolio/fills','fills');
+   const tickers=[...new Set(positions.filter(p=>Math.abs(Number(p.position_fp??p.position)||0)>1e-7).map(p=>p.ticker).filter(Boolean))];
+   const liveFills=[],historicalFills=[];
+   // Kalshi moves older fills out of /portfolio/fills at a rolling cutoff.
+   // Reconstruct each currently-open market from BOTH stores; ticker filters
+   // keep the history read bounded to markets whose positions need protection.
+   for(const ticker of tickers){
+    const filter={ticker};
+    liveFills.push(...await pages('/trade-api/v2/portfolio/fills','fills',filter));
+    historicalFills.push(...await pages('/trade-api/v2/historical/fills','fills',filter));
+   }
+   const byId=new Map();
+   for(const fill of [...historicalFills,...liveFills]){
+    const id=fill.fill_id||fill.trade_id;
+    if(!id)throw Error('MANUAL_FILL_LEDGER_INCOMPLETE');
+    const prior=byId.get(id);
+    if(prior&&JSON.stringify(prior)!==JSON.stringify(fill))throw Error('MANUAL_FILL_CONFLICT');
+    byId.set(id,fill);
+   }
+   const fills=[...byId.values()];
    const orders=await pages('/trade-api/v2/portfolio/orders','orders');
    return {orders,fills,positions,at:startedAt,complete:true};
   },
