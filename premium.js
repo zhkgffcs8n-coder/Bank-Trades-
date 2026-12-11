@@ -1014,14 +1014,14 @@ function mountManualPositionPanel(){
     const title=document.createElement('strong');title.textContent=p.ticker+' · '+p.side.toUpperCase();title.style.cssText='display:block;font-size:14px';
     const detail=document.createElement('div');detail.textContent='QTY '+p.qty+' · ENTRY COST '+p.entryCents.toFixed(1)+'¢ · LIVE SELL BID '+(Number.isFinite(p.bidCents)?p.bidCents.toFixed(1)+'¢':'UNAVAILABLE');detail.style.cssText='margin-top:5px;font-size:12px';
     const pnl=document.createElement('strong');pnl.textContent=Number.isFinite(p.estimatedPnlCents)?(p.estimatedPnlCents>=0?'+':'−')+'stop.style.opacity=stop.disabled?'.55':'1';
-   actionStatus.textContent=armed?'🟢 POSITION PROTECTION ARMED · '+(d.heartbeat?.result?.status||'WAITING FOR NEXT CHECK').replaceAll('_',' '):'Protection is OFF. Press START PROTECTION only after your Kalshi position is verified.';
+   actionStatus.textContent=armed?'🟢 POSITION PROTECTION ARMED · '+(d.heartbeat?.result?.status||'WAITING FOR NEXT CHECK').replaceAll('_',' '):'Protection is OFF. Press START PROTECTION to manage your verified direct Kalshi positions.';
    actionStatus.style.color=armed?'#4ade80':'#cbd5e1';
   }catch(e){start.disabled=true;stop.disabled=true;actionStatus.textContent=e.message;}
  }
  async function protectionAction(action){
   if(start.disabled&&action==='protect-start'||stop.disabled&&action==='protect-stop')return;
   const isStart=action==='protect-start';
-  if(isStart&&!window.confirm('START POSITION PROTECTION? It will manage only KaiBot positions verified against Kalshi. It will not open new positions. Profit target: 15%. Stop loss: 8%.'))return;
+  if(isStart&&!window.confirm('START POSITION PROTECTION? It will manage open positions you bought directly on Kalshi after verifying their fills and quantity. It will not open new positions. Profit target: 15%. Stop loss: 8%.'))return;
   if(!isStart&&!window.confirm('STOP POSITION PROTECTION? This stops automatic monitoring. Any open Kalshi position will remain open.'))return;
   start.disabled=true;stop.disabled=true;actionStatus.textContent=isStart?'Verifying Kalshi positions and starting protection…':'Stopping position protection…';
   try{
@@ -1046,7 +1046,7 @@ function renderManualPositionPanel(){
  status.textContent=fresh?'● Kalshi quote feed updating · last batch '+Math.max(0,Math.floor((Date.now()-latestPositionQuoteAt)/1000))+'s ago':'⚠ Kalshi quote feed stale or unavailable · no current exit valuation';
  status.style.color=fresh?'#4ade80':'#fbbf24';
  let aggregatePnl=0,valuedPositions=0;
- if(!entries.length){const empty=document.createElement('p');empty.textContent='No browser-entered positions. The server protector can only manage positions reconciled to KaiBot’s Kalshi order/fill ledger.';empty.style.fontSize='13px';list.append(empty);}
+ if(!entries.length){const empty=document.createElement('p');empty.textContent='No local browser entries. Your actual Kalshi account positions are displayed above.';empty.style.fontSize='13px';list.append(empty);}
  for(const [asset,p] of entries){
   const card=document.createElement('article');card.style.cssText='padding:11px;margin:8px 0;border:1px solid #475569;border-radius:10px;background:#0b1220';
   const side=String(p.side||'').toLowerCase(),market=latestPositionQuotes.find(row=>row.asset===asset)?.market;
