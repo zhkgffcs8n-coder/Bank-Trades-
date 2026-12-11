@@ -34,7 +34,7 @@ export function createLiveControl({getOwner=owner,getRuntime=runtime,getRelease=
      return {...p,bidCents:bid,estimatedPnlCents:Number.isFinite(bid)?(bid-p.entryCents)*p.qty:null,quoteAt:quote?.at??null};
     }));
     response.manualPositionsCheckedAt=Date.now();
-   }catch(error){response.manualPositionsError:/^[A-Z0-9_:.-]+$/.test(error.message||'')?error.message:'MANUAL_POSITION_READ_FAILED';}
+   }catch(error){response.manualPositionsError=/^[A-Z0-9_:.-]+$/.test(error.message||'')?error.message:'MANUAL_POSITION_READ_FAILED';}
   }
   return json(response);
  }
