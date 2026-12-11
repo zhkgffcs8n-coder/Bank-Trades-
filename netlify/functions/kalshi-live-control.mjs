@@ -87,7 +87,7 @@ export function createLiveControl({getOwner=owner,getRuntime=runtime,getRelease=
   // it must not depend on the separate scheduled live-scalper owner setting.
   // A stale bot-settlement warning must not block the independent manual
   // position-only protector. Only an explicit reconcile action runs bot accounting.
-  if(action==='reconcile'){
+  if(action==='reconcile'||(action==='start'&&state.failure==='SETTLEMENT_MISMATCH')){
    const client=await live.client();
    const snapshot=await client.snapshot();
    const commit=getCommit();
@@ -119,26 +119,33 @@ export function createLiveControl({getOwner=owner,getRuntime=runtime,getRelease=
    // Manual protection may be armed before a position exists. It watches the authenticated Kalshi account and only acts after a verified position, fills and executable bid are available.
    await session.persist(state);
   }
-  if(action==='protect-start'){
-   // Pre-arm is deliberately independent of the exchange snapshot. The monitor
-   // will require a fresh, complete snapshot before it can inspect or sell a position.
-   state.manualProtectionPositionsAt=Date.now();
-   state.manualProtectionOpenCount=0;
-  }
   if(action==='start'||action==='protect-start'){
+   // Validate and persist runner ownership before touching the enabled state.
    validateLimits(state.limits);
-   state.limits=effectiveLiveLimits(state.limits);
-   state.scalperArmedAt=Date.now();state.scalperEvents={};state.crossCoinArmed=action==='start';
-   state.manualArmVersion=1;state.protectionOnly=action==='protect-start';state.protectionStartedAt=action==='protect-start'?Date.now():null;
-   state.enabled=true;state.stopped=false;state.failure=null;
-   // Flip the stop fence before persisting enabled=true. If another stop/start
-   // races this request, the fence rejects the arm while state remains disabled.
+   const nextLimits=effectiveLiveLimits(state.limits);
    if(action==='protect-start'){
-    // Persist the authenticated owner identity for the scheduled Netlify runner.
-    // The runner still re-validates the owner role before every monitoring tick.
+    // Owner identity is registered only by this owner-authenticated endpoint.
+    // The scheduled runner revalidates the owner's role before every tick.
     await live.db.setJSON('runner-owner',{userId:user.id,configuredAt:Date.now(),source:'owner-authenticated-protection-arm'});
    }
+   // Flip the stop fence before persisting enabled=true. A concurrent STOP
+   // rejects the arm while the stored state is still disabled.
    await live.repo.startFence(startFence);
+   state.limits=nextLimits;
+   state.scalperArmedAt=Date.now();
+   state.scalperEvents={};
+   state.crossCoinArmed=action==='start';
+   state.manualArmVersion=1;
+   state.protectionOnly=action==='protect-start';
+   state.protectionStartedAt=action==='protect-start'?Date.now():null;
+   if(action==='protect-start'){
+    state.manualProtectionPositionsAt=Date.now();
+    state.manualProtectionOpenCount=0;
+   }else{
+    state.failure=null;
+   }
+   state.enabled=true;
+   state.stopped=false;
    await session.persist(state);
    return json({ok:true,enabled:true,protectionOnly:state.protectionOnly,
     openPositions:action==='protect-start'?(state.manualProtectionOpenCount||0):(state.risk?.open?.length||0),
