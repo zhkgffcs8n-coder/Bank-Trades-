@@ -288,7 +288,7 @@ test('manual position protection refuses an untracked or flat account',async t=>
  const previous=process.env.KALSHI_LIVE_OWNER_ID;
  t.after(()=>{if(previous===undefined)delete process.env.KALSHI_LIVE_OWNER_ID;else process.env.KALSHI_LIVE_OWNER_ID=previous;});
  process.env.KALSHI_LIVE_OWNER_ID=id;
- const db=database(),repo=liveRepository(db,id),client=exchange();
+ const db=database(),repo=liveRepository(db,id),client={async snapshot(){return {complete:true,at:Date.now(),positions:[],fills:[],orders:[],settlements:[]};}};
  const handler=createLiveControl({getOwner:async()=>({id}),getRuntime:async()=>({repo,client:async()=>client})});
  const response=await handler(new Request('https://site.test/control',{method:'POST',headers:{origin:'https://site.test','content-type':'application/json'},body:JSON.stringify({action:'protect-start',confirmation:'START_POSITION_PROTECTION'})}));
  assert.equal(response.status,409);
