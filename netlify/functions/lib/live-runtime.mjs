@@ -44,7 +44,7 @@ export async function runtime(userId){
    state.scalperEvents??={};
    const slot=cross?'cross-'+stage:stage;
    const prior=state.scalperEvents[slot];
-   if(prior?.ticker===ticker||prior?.at>=at)return {status:'DUPLICATE_OR_OLDER_SCALPER_EVENT'};
+   if(prior?.at>=at)return {status:'DUPLICATE_OR_OLDER_SCALPER_EVENT'};
    state.scalperEvents[slot]={ticker,source,stage,action:action+' '+side.toUpperCase(),side,score:Number.isFinite(score)?score:null,at,receivedAt:now,entryReference:entry,exitReference:exitBid};
    await session.persist(state);
   }finally{await session.release();}
