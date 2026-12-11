@@ -66,8 +66,8 @@ export function evaluateManualPositionGuidance({position,bidCents,peakCents,limi
   profitPct:limits.profitPct,stopPct:limits.stopPct,trailPct:limits.trailPct,trailActivationPct:limits.trailActivationPct});
  const side=position.side.toUpperCase(),opposite=position.side==='up'?'DOWN':'UP';
  const recent=signals.filter(s=>s?.ticker===position.ticker&&Number.isFinite(s.at)&&now>=s.at&&now-s.at<=10000);
- const supportive=recent.some(s=>s.stage==='entry'&&s.action==='BUY '+side&&Number(s.score)>=70);
- const opposing=recent.some(s=>(s.stage==='entry'&&s.action==='BUY '+opposite&&Number(s.score)>=70)||(s.stage==='exit'&&(s.action==='SELL FAST '+side||s.action==='TAKE PROFIT '+side)));
+ const supportive=recent.some(s=>s.stage==='entry'&&s.action==='BUY '+side);
+ const opposing=recent.some(s=>(s.stage==='entry'&&s.action==='BUY '+opposite)||(s.stage==='exit'&&(s.action==='SELL FAST '+side||s.action==='TAKE PROFIT '+side)));
  if(base==='TAKE_PROFIT')return {action:'SELL '+side,reason:base,evidence:'PROFIT_TARGET_REACHED'};
  if(base==='STOP_LOSS')return {action:'SELL '+side,reason:base,evidence:'HARD_STOP_LOSS'};
  if(opposing)return {action:'SELL '+side,reason:base||'OPPOSITE_PRO_SCALPER_SIGNAL',evidence:'FRESH_OPPOSITE_SIGNAL'};
