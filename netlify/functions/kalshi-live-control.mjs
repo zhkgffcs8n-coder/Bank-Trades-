@@ -33,7 +33,7 @@ export function createLiveControl({getOwner=owner,getRuntime=runtime,getRelease=
     response.manualPositions=await Promise.all(positions.map(async p=>{
      const at=Date.now(),data=await exchange.request('GET','/trade-api/v2/markets/'+encodeURIComponent(p.ticker));
      const quote=parseLiveQuote(data.market,p.ticker,at,Date.now()),bid=quote?.[p.side+'Bid']??null;
-     return {...p,bidCents:bid,estimatedPnlCents:Number.isFinite(bid)?(bid-p.entryCents)*p.qty:null,quoteAt:quote?.at??null};
+     return {...p,bidCents:bid,peakCents:Number.isFinite(state.manualProtectionPeaks?.[p.ticker])?state.manualProtectionPeaks[p.ticker]:p.entryCents,estimatedPnlCents:Number.isFinite(bid)?(bid-p.entryCents)*p.qty:null,quoteAt:quote?.at??null};
     }));
     response.manualPositionsCheckedAt=Date.now();
    }catch(error){response.manualPositionsError=/^[A-Z0-9_:.-]+$/.test(error.message||'')?error.message:'MANUAL_POSITION_READ_FAILED';}
