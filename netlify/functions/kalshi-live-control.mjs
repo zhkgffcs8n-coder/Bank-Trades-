@@ -133,6 +133,11 @@ export function createLiveControl({getOwner=owner,getRuntime=runtime,getRelease=
    state.enabled=true;state.stopped=false;state.failure=null;
    // Flip the stop fence before persisting enabled=true. If another stop/start
    // races this request, the fence rejects the arm while state remains disabled.
+   if(action==='protect-start'){
+    // Persist the authenticated owner identity for the scheduled Netlify runner.
+    // The runner still re-validates the owner role before every monitoring tick.
+    await live.db.setJSON('runner-owner',{userId:user.id,configuredAt:Date.now(),source:'owner-authenticated-protection-arm'});
+   }
    await live.repo.startFence(startFence);
    await session.persist(state);
    return json({ok:true,enabled:true,protectionOnly:state.protectionOnly,
