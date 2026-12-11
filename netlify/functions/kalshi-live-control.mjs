@@ -22,9 +22,13 @@ export function createLiveControl({getOwner=owner,getRuntime=runtime,getRelease=
   const enabled=state.manualArmVersion===1&&state.enabled&&(protectionOnly||!!state.scalperArmedAt)&&!await live.repo.stopped();
   const stopped=await live.repo.stopped();
   const lockAgeMs=lock&&Number.isFinite(lock.at)?Math.max(0,Date.now()-lock.at):null;
+  const heartbeat=await live.db.get('heartbeat/'+user.id,{type:'json'});
+  const heartbeatStale=!Number.isFinite(heartbeat?.at)||Date.now()-heartbeat.at>=300000;
+  const safeBase=!!lock&&lockAgeMs>=300000&&stopped&&!state.enabled&&!state.manualProtectionPending&&heartbeatStale;
   const response={...getRelease(),trades,enabled,protectionOnly,canArm:true,
    stopped,busy:!!lock,lockAgeMs,busyReason:lock?'EXECUTION_WORKER_BUSY':null,
-   staleLockRecoveryEligible:!!lock&&lockAgeMs>=300000&&stopped&&!state.enabled&&!state.protectionOnly&&!state.manualProtectionPending&&!(state.intents||[]).some(i=>!['RECONCILED','ABORTED'].includes(i.status)),
+   staleLockRecoveryEligible:safeBase&&!state.protectionOnly&&!(state.intents||[]).some(i=>!['RECONCILED','ABORTED'].includes(i.status)),
+   protectionLockRecoveryEligible:safeBase,
    entryMode:state.entryMode??'balanced',limits:effectiveLiveLimits(state.limits),
    risk:state.risk||null,failure:state.failure||null,lastReconciledAt:state.lastReconciledAt||null,
    manualProtectionPending:state.manualProtectionPending||null,
@@ -82,10 +86,15 @@ export function createLiveControl({getOwner=owner,getRuntime=runtime,getRelease=
  }
  if(action==='tick')return json(await live.tick());
  if(action==='stop'||action==='emergency-stop'||action==='protect-stop')await live.repo.stop();
- // Repair only a provably idle stale lease before attempting to arm. Active
- // protection, pending exits, unresolved bot orders, a running heartbeat, or a
- // non-stopped fence are never cleared by this recovery path.
- if(action==='protect-start')await live.repo.recoverStaleLock({maxAgeMs:300000,protectionOnly:true});
+ // Recover only a provably idle stale lease. Full live mode additionally
+ // requires all prior bot intents reconciled; exit-only protection may recover
+ // around unrelated historical intents, but never an active worker, pending
+ // manual exit, fresh heartbeat, enabled state, or live stop-fence.
+ if(action==='start'||action==='protect-start'){
+  const recovery=await live.repo.recoverStaleLock({maxAgeMs:300000,protectionOnly:action==='protect-start'});
+  if(recovery.reason==='EXECUTION_STATE_NOT_SAFE_TO_RECOVER'||recovery.reason==='LIVE_FENCE_NOT_STOPPED'||recovery.reason==='WORKER_HEARTBEAT_STILL_FRESH'||recovery.reason==='STATE_CHANGED_DURING_RECOVERY')
+   return json({enabled:false,error:'EXECUTION_LOCK_NOT_SAFE_TO_RECOVER',reason:recovery.reason},409);
+ }
  const startFence=action==='start'||action==='protect-start'?await live.repo.fence():null;
  const attempts=action==='start'||action==='protect-start'||action==='reconcile'?61:1;
  let session;
