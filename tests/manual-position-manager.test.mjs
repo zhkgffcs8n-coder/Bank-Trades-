@@ -107,6 +107,7 @@ const exitSnapshot = ({side='up',direction=true,action='executed'}={}) => {
   if(direction){
     fill.outcome_side=side==='up'?'no':'yes';
     fill.book_side=side==='up'?'ask':'bid';
+    fill.side=fill.outcome_side;
   }else{
     fill.action='sell';
     fill.side=side==='up'?'yes':'no';
