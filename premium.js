@@ -1006,7 +1006,7 @@ function mountManualPositionPanel(){
    const r=await fetch('/.netlify/functions/kalshi-live-control?includePositions=1',{credentials:'same-origin',cache:'no-store'});
    const d=await r.json();if(!r.ok)throw Error(d.error||'Protection status unavailable');
    const armed=d.enabled===true&&d.protectionOnly===true;
-   start.disabled=!d.canArm||armed||d.busy||!d.manualPositions?.length;stop.disabled=!armed||d.busy;
+   start.disabled=!d.canArm||armed||d.busy;stop.disabled=!armed||d.busy;
    accountList.replaceChildren();
    if(d.manualPositionsError){const err=document.createElement('small');err.textContent='Kalshi position read unavailable: '+d.manualPositionsError;err.style.color='#fbbf24';accountList.append(err);}
    else if(!d.manualPositions?.length){const empty=document.createElement('small');empty.textContent='No open Kalshi positions detected. Buy directly on Kalshi, then refresh this panel.';empty.style.cssText='display:block;padding:9px;border:1px solid #334155;border-radius:9px;color:#cbd5e1';accountList.append(empty);}
@@ -1019,7 +1019,7 @@ function mountManualPositionPanel(){
     card.append(title,detail,pnl);accountList.append(card);
    }
    start.style.opacity=start.disabled?'.55':'1';stop.style.opacity=stop.disabled?'.55':'1';
-   actionStatus.textContent=armed?'🟢 POSITION PROTECTION ARMED · '+(d.heartbeat?.result?.status||'WAITING FOR NEXT CHECK').replaceAll('_',' '):'Protection is OFF. Press START PROTECTION to manage your verified direct Kalshi positions.';
+   actionStatus.textContent=armed?'🟢 POSITION PROTECTION ARMED · '+(d.heartbeat?.result?.status||'WAITING FOR NEXT CHECK').replaceAll('_',' '):'Protection is OFF. You can pre-arm now; it will wait for your first verified direct Kalshi position.';
    actionStatus.style.color=armed?'#4ade80':'#cbd5e1';
   }catch(e){start.disabled=true;stop.disabled=true;actionStatus.textContent=e.message;}
  }
