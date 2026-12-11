@@ -4,8 +4,13 @@ import {runtime,liveStore} from './lib/live-runtime.mjs';
 import {releaseStatus} from './lib/kalshi-release-gate.mjs';
 export default async()=>{
  const status=releaseStatus();
- const id=process.env.KALSHI_LIVE_OWNER_ID;
+ const configuredId=process.env.KALSHI_LIVE_OWNER_ID;
  try{
+  // Position-only protection can register its owner through the authenticated
+  // control endpoint; this lets the scheduled runner monitor without a manual
+  // environment-variable handoff. runtime() re-checks the account's owner role.
+  const saved=await liveStore().get('runner-owner',{type:'json'});
+  const id=configuredId||saved?.userId;
   if(!id){
    const db=liveStore();
    const history=getStore({name:'bank-trades-market-history',consistency:'strong'});
