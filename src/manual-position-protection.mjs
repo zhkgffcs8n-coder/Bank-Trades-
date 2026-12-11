@@ -71,7 +71,16 @@ export function verifyManualProtectionPending(pending,snapshot,now=Date.now()){
  const filled=fills.reduce((sum,f)=>sum+fillQuantity(f),0);
  const reported=num(order.fill_count_fp??order.fill_count);
  if(!Number.isFinite(reported)||Math.abs(filled-reported)>1e-7||filled>pending.qty+1e-7)return {status:'EXIT_FILL_RECONCILIATION_PENDING'};
- if(fills.some(f=>f.action!=='sell'||f.side!==(pending.side==='up'?'yes':'no')))return {status:'EXIT_FILL_DIRECTION_MISMATCH'};
+ const entryOutcome=pending.side==='up'?'yes':'no';
+ const closingOutcome=entryOutcome==='yes'?'no':'yes';
+ const closingBookSide=entryOutcome==='yes'?'ask':'bid';
+ if(fills.some(f=>{
+  const hasDirection=f.outcome_side!=null||f.book_side!=null;
+  return hasDirection
+   ?(f.outcome_side!=null&&f.outcome_side!==closingOutcome)||
+    (f.book_side!=null&&f.book_side!==closingBookSide)
+   :f.action!=='sell'||f.side!==entryOutcome;
+ }))return {status:'EXIT_FILL_DIRECTION_MISMATCH'};
  if(filled<=0)return {status:'EXIT_ORDER_RECONCILED',ticker:pending.ticker,orderId:order.order_id,clientOrderId:pending.clientOrderId,filled:0,remaining:pending.qty,averageExitCents:null,exitFeesCents:0,realizedPnlCents:0};
  const proceedsCents=fills.reduce((sum,f)=>sum+fillQuantity(f)*fillPrice(f)*100,0);
  const exitFeesCents=fills.reduce((sum,f)=>sum+num(f.fee_cost??f.fee_cost_dollars)*100,0);
