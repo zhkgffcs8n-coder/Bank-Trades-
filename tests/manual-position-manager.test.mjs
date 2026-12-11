@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { evaluateManualPosition } from '../src/manual-position-manager.mjs';
+import { evaluateManualPositionGuidance } from '../src/manual-position-protection.mjs';
 
 const policy = {
   takeProfitReturnPct: 0.15,
@@ -97,4 +98,26 @@ test('waits when the exit-fee estimate is unavailable', () => {
   });
   assert.equal(result.action, 'WAIT FOR FRESH QUOTE');
   assert.equal(result.reason, 'MISSING_OR_INVALID_EXECUTABLE_BID');
+});
+
+const protectionLimits={profitPct:15,stopPct:8,trailPct:4,trailActivationPct:5};
+const accountPosition={ticker:'KXBTC15M-TEST',side:'up',entryCents:40};
+test('holds a profitable pullback when a fresh high-confidence Pro Scalper signal confirms the held side',()=>{
+ const result=evaluateManualPositionGuidance({position:accountPosition,bidCents:43,peakCents:48,limits:protectionLimits,
+  signals:[{ticker:accountPosition.ticker,stage:'entry',action:'BUY UP',score:82,at:10000}],now:10500});
+ assert.equal(result.action,'HOLD UP');assert.equal(result.evidence,'FRESH_PRO_SCALPER_CONFIRMATION');
+});
+test('hard stop loss still exits even when Pro Scalper supports holding',()=>{
+ const result=evaluateManualPositionGuidance({position:accountPosition,bidCents:36,peakCents:40,limits:protectionLimits,
+  signals:[{ticker:accountPosition.ticker,stage:'entry',action:'BUY UP',score:95,at:10000}],now:10500});
+ assert.equal(result.action,'SELL UP');assert.equal(result.reason,'STOP_LOSS');
+});
+test('take-profit target always cashes out instead of waiting for another signal',()=>{
+ const result=evaluateManualPositionGuidance({position:accountPosition,bidCents:47,peakCents:47,limits:protectionLimits,signals:[],now:10500});
+ assert.equal(result.action,'SELL UP');assert.equal(result.reason,'TAKE_PROFIT');
+});
+test('fresh high-confidence opposite-side signal requests an exit',()=>{
+ const result=evaluateManualPositionGuidance({position:accountPosition,bidCents:42,peakCents:42,limits:protectionLimits,
+  signals:[{ticker:accountPosition.ticker,stage:'entry',action:'BUY DOWN',score:88,at:10000}],now:10500});
+ assert.equal(result.action,'SELL UP');assert.equal(result.evidence,'FRESH_OPPOSITE_SIGNAL');
 });
