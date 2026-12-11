@@ -1479,16 +1479,34 @@ function render(d){
  rows.replaceChildren();
  const positions=Array.isArray(d.manualPositions)?d.manualPositions:[];
  if(!positions.length)line(rows,d.manualPositionsError?'Positions unavailable until the account snapshot succeeds.':'No open Kalshi positions detected.');
+ const openPnl=positions.reduce((sum,p)=>sum+(Number.isFinite(p.estimatedPnlCents)?p.estimatedPnlCents:0),0);
+ const hero=document.createElement('div');hero.style.cssText='margin:12px 0;padding:18px;border:2px solid '+(openPnl>=0?'#22c55e':'#ef4444')+';border-radius:14px;background:'+(openPnl>=0?'#052e1a':'#3b0b12')+';text-align:center';
+ const hl=document.createElement('div');hl.textContent='TOTAL OPEN POSITION P&L';hl.style.cssText='font-size:14px;font-weight:900;color:#cbd5e1';
+ const hv=document.createElement('div');hv.textContent=positions.some(p=>Number.isFinite(p.estimatedPnlCents))?money(openPnl):'WAITING FOR LIVE BID';hv.style.cssText='font-size:clamp(34px,9vw,54px);font-weight:1000;color:'+(openPnl>=0?'#4ade80':'#f87171')+';margin:8px 0';
+ const hn=document.createElement('div');hn.textContent='Estimated from executable Kalshi bids · not realized until fills confirm';hn.style.cssText='font-size:11px;color:#cbd5e1';hero.append(hl,hv,hn);rows.append(hero);
  for(const p of positions){
-  const pnl=Number.isFinite(p.estimatedPnlCents)?money(p.estimatedPnlCents):'Waiting for a fresh executable bid';
-  line(rows,p.ticker+' · '+String(p.side).toUpperCase()+' · '+p.qty+' contracts', 'padding:10px 0 3px;border-top:1px solid #334155;font-weight:900');
-  line(rows,'ENTRY '+pct(p.entryCents)+' · LIVE EXIT BID '+pct(p.bidCents)+' · EST. OPEN P&L '+pnl);
+  const pnl=Number.isFinite(p.estimatedPnlCents)?money(p.estimatedPnlCents):'WAITING FOR FRESH BID';
+  const roi=Number.isFinite(p.bidCents)&&p.entryCents>0?(p.bidCents-p.entryCents)/p.entryCents*100:null;
+  const l=d.limits||{},peak=p.entryCents;
+  const reason=roi===null?null:roi<=-Number(l.stopPct)?'STOP LOSS':roi>=Number(l.profitPct)?'TAKE PROFIT':null;
+  const signal=reason?'SELL · '+reason:'HOLD '+(p.side==='up'?'UP':'DOWN');
+  const color=reason?'#f87171':p.side==='up'?'#4ade80':'#60a5fa';
+  const card=document.createElement('div');card.style.cssText='margin:12px 0;padding:14px;border:1px solid #475569;border-radius:12px;background:#0b1728';
+  const h=document.createElement('div');h.textContent=p.ticker+' · '+String(p.side).toUpperCase()+' · '+p.qty+' CONTRACTS';h.style.cssText='font-size:15px;font-weight:900';
+  const sig=document.createElement('div');sig.textContent=signal;sig.style.cssText='font-size:clamp(24px,6vw,34px);font-weight:1000;color:'+color+';margin:8px 0';
+  const val=document.createElement('div');val.textContent=pnl;val.style.cssText='font-size:clamp(32px,8vw,46px);font-weight:1000;color:'+(Number(p.estimatedPnlCents)>=0?'#4ade80':'#f87171')+';line-height:1.15';
+  const detail=document.createElement('div');detail.textContent='ENTRY '+pct(p.entryCents)+' · LIVE EXIT BID '+pct(p.bidCents)+(roi===null?'':' · ROI '+roi.toFixed(1)+'%');detail.style.cssText='font-size:13px;color:#cbd5e1;margin-top:8px';
+  const note=document.createElement('div');note.textContent=reason?'Exit threshold reached; exchange fill confirmation is still required.':'Hold signal follows the current position direction; it is not a guarantee.';note.style.cssText='font-size:11px;color:#94a3b8;margin-top:6px';
+  card.append(h,sig,val,detail,note);rows.append(card);
  }
  history.replaceChildren();
  const exits=(Array.isArray(d.manualProtectionHistory)?d.manualProtectionHistory:[]).filter(x=>Number(x.filled)>0);
  const realized=exits.reduce((sum,x)=>sum+(Number.isFinite(x.realizedPnlCents)?x.realizedPnlCents:0),0);
  const wins=exits.filter(x=>Number(x.realizedPnlCents)>0).length,losses=exits.filter(x=>Number(x.realizedPnlCents)<0).length,flats=exits.length-wins-losses;
- line(history,'RECENT VERIFIED REALIZED P&L (LAST 100 EXITS): '+money(realized)+' · '+wins+' WINS / '+losses+' LOSSES / '+flats+' FLAT EXITS','font-weight:900;padding:8px 0');
+ const rh=document.createElement('div');rh.style.cssText='margin:10px 0;padding:16px;border-radius:12px;background:'+(realized>=0?'#052e1a':'#3b0b12')+';border:2px solid '+(realized>=0?'#22c55e':'#ef4444')+';text-align:center';
+ const rl=document.createElement('div');rl.textContent='VERIFIED REALIZED P&L · LAST 100 EXITS';rl.style.cssText='font-size:13px;font-weight:900;color:#cbd5e1';
+ const rv=document.createElement('div');rv.textContent=money(realized);rv.style.cssText='font-size:clamp(32px,8vw,46px);font-weight:1000;color:'+(realized>=0?'#4ade80':'#f87171');
+ const rs=document.createElement('div');rs.textContent=wins+' WINS / '+losses+' LOSSES / '+flats+' FLAT';rs.style.cssText='font-size:13px;font-weight:900;color:#e2e8f0';rh.append(rl,rv,rs);history.append(rh);
  if(!exits.length)line(history,'No exchange-confirmed exit fills recorded yet.');
  for(const x of exits){
   const at=x.verifiedAt?new Date(x.verifiedAt).toLocaleString():'time unavailable';
