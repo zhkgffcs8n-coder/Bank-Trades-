@@ -1013,10 +1013,13 @@ function mountManualPositionPanel(){
    const r=await fetch('/.netlify/functions/kalshi-live-control?includePositions=1',{credentials:'same-origin',cache:'no-store'});
    const d=await r.json();if(!r.ok)throw Error(d.error||'Protection status unavailable');
    const armed=d.enabled===true,protectionOnly=d.protectionOnly===true,fullLive=armed&&!protectionOnly;
-   const recoverable=d.staleLockRecoveryEligible===true;
-   liveStart.disabled=!d.canArm||armed||(!recoverable&&d.busy);
-   start.disabled=!d.canArm||protectionOnly||fullLive||(!recoverable&&d.busy);
-   stop.disabled=!armed||d.busy;
+   const liveRecoverable=d.staleLockRecoveryEligible===true;
+   const protectionRecoverable=d.protectionLockRecoveryEligible===true;
+   liveStart.disabled=!d.canArm||armed||(d.busy&&!liveRecoverable);
+   start.disabled=!d.canArm||protectionOnly||fullLive||(d.busy&&!protectionRecoverable);
+   // STOP must remain clickable during a wedged worker so it can close the
+   // live fence immediately; the API reports if cancellation is still pending.
+   stop.disabled=!armed&&!d.busy;
    liveStart.textContent=fullLive?'🟢 LIVE AUTO TRADING ARMED':protectionOnly?'STOP PROTECTION BEFORE LIVE START':'⚡ START LIVE AUTO TRADING';
    start.textContent=protectionOnly?'🟢 PROTECTION ARMED':'▶ START PROTECTION';
    accountList.replaceChildren();
@@ -1048,7 +1051,7 @@ function mountManualPositionPanel(){
     total.append(totalLabel,totalValue,totalNote);accountList.append(total);
    }
    start.style.opacity=start.disabled?'.55':'1';stop.style.opacity=stop.disabled?'.55':'1';
-   actionStatus.textContent=fullLive?'🟢 LIVE AUTO TRADING ARMED · BUY entries and scalper exits enabled · '+(d.heartbeat?.result?.status||'WAITING FOR NEXT CHECK').replaceAll('_',' '):protectionOnly?'🟢 EXIT-ONLY PROTECTION ARMED · no new entries · '+(d.heartbeat?.result?.status||'WAITING FOR NEXT CHECK').replaceAll('_',' '):d.busy?'⚠ EXECUTION WORKER BUSY · lock age '+Math.floor((d.lockAgeMs||0)/1000)+'s. START will only recover it if safely stale and no order is pending.':'Both modes are OFF. Live auto trading requires the yellow START button; protection-only does not open trades.';
+   actionStatus.textContent=fullLive?'🟢 LIVE AUTO TRADING ARMED · BUY entries and scalper exits enabled · '+(d.heartbeat?.result?.status||'WAITING FOR NEXT CHECK').replaceAll('_',' '):protectionOnly?'🟢 EXIT-ONLY PROTECTION ARMED · no new entries · '+(d.heartbeat?.result?.status||'WAITING FOR NEXT CHECK').replaceAll('_',' '):d.busy?'⚠ EXECUTION WORKER BUSY · lock age '+Math.floor((d.lockAgeMs||0)/1000)+'s · '+(liveRecoverable?'safe live recovery available':protectionRecoverable?'safe protection recovery available':'recovery blocked by active state, pending order, fresh heartbeat, or live fence')+'.':'Both modes are OFF. Yellow starts Pro Scalper live entry/exit; green starts exit-only protection.';
    actionStatus.style.color=armed?'#4ade80':'#cbd5e1';
   }catch(e){
    start.disabled=true;stop.disabled=true;actionStatus.textContent=e.message;
