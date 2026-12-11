@@ -159,13 +159,9 @@ export function reconcileManualExit(state,snapshot,mismatch,now=Date.now()){
  if(!exitOrder||!['executed','canceled'].includes(exitOrder.status))return false;
  if(!exitFills.every(fill=>{
   const at=Date.parse(fill.created_time),qty=Number(fill.count_fp??fill.count);
-  const closingOutcome=side==='yes'?'no':'yes';
-  const closingBookSide=side==='yes'?'ask':'bid';
-  const hasDirection=fill.outcome_side!=null||fill.book_side!=null;
-  const closesPosition=hasDirection
-   ?(fill.outcome_side==null||fill.outcome_side===closingOutcome)&&
-    (fill.book_side==null||fill.book_side===closingBookSide)
-   :fill.action==='sell'&&fill.side===side;
+  // Kalshi portfolio fills encode the sold contract as action=sell
+  // with side equal to the held outcome (yes for UP, no for DOWN).
+  const closesPosition=fill.action==='sell'&&fill.side===side;
   return fill.order_id===orderId&&closesPosition&&
    Number.isFinite(qty)&&qty>0&&at>entryAt&&at<=settledAt&&at<=now;
  }))return false;
