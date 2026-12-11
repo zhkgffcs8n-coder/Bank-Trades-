@@ -46,6 +46,16 @@ export function kalshiClient(credentials,{fetchImpl=fetch,environment='productio
   }throw Error('PAGINATION_LIMIT');
  }
  return {request,pages,
+  async positionSnapshot(){
+   const startedAt=Date.now();
+   // Position protection needs only positions, fills (basis/reconciliation),
+   // and open orders (resting-order/pending-exit safety). Avoid unrelated
+   // balance and settlement reads that increase 429 pressure.
+   const positions=await pages('/trade-api/v2/portfolio/positions','market_positions');
+   const fills=await pages('/trade-api/v2/portfolio/fills','fills');
+   const orders=await pages('/trade-api/v2/portfolio/orders','orders');
+   return {orders,fills,positions,at:startedAt,complete:true};
+  },
   async snapshot(){
    const startedAt=Date.now();
    // Diagnostic-only phase marker. Preserve the original error and request order.
