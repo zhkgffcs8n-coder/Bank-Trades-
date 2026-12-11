@@ -17,20 +17,22 @@ const fresh=(at,now)=>Number.isFinite(at)&&now-at>=0&&now-at<=10000;
 export function deriveManualPositions(snapshot,now=Date.now()){
  if(!snapshot?.complete||!fresh(snapshot.at,now)||!Array.isArray(snapshot.positions)||!Array.isArray(snapshot.fills))
   throw Error('MANUAL_POSITION_SNAPSHOT_INCOMPLETE');
+ const actual=new Map();
+ for(const p of snapshot.positions){
+  const q=quantityOf(p);if(!p.ticker||!Number.isFinite(q)||actual.has(p.ticker))throw Error('MANUAL_POSITION_INVALID');
+  if(Math.abs(q)>1e-7)actual.set(p.ticker,{qty:q,exchangeIndex:p.exchange_index,subaccount:p.subaccount_number??0});
+ }
  const byTicker=new Map();
  const ids=new Map();
  for(const f of snapshot.fills){
-  const id=f.fill_id||f.trade_id,ticker=tickerOf(f),side=f.side,action=f.action,qty=fillQuantity(f),price=fillPrice(f),fee=num(f.fee_cost??f.fee_cost_dollars),at=fillTime(f);
+  const id=f.fill_id||f.trade_id,ticker=tickerOf(f);
+  if(!actual.has(ticker))continue;
+  const side=f.side,action=f.action,qty=fillQuantity(f),price=fillPrice(f),fee=num(f.fee_cost??f.fee_cost_dollars),at=fillTime(f);
   if(!id||!ticker||!['yes','no'].includes(side)||!['buy','sell'].includes(action)||!(qty>0)||!(price>=0&&price<=1)||!(fee>=0)||!Number.isFinite(at)||at>now)
    throw Error('MANUAL_FILL_LEDGER_INCOMPLETE');
   const prior=ids.get(id);if(prior&&JSON.stringify(prior)!==JSON.stringify(f))throw Error('MANUAL_FILL_CONFLICT');ids.set(id,f);
   if(!byTicker.has(ticker))byTicker.set(ticker,[]);
   byTicker.get(ticker).push(f);
- }
- const actual=new Map();
- for(const p of snapshot.positions){
-  const q=quantityOf(p);if(!p.ticker||!Number.isFinite(q)||actual.has(p.ticker))throw Error('MANUAL_POSITION_INVALID');
-  if(Math.abs(q)>1e-7)actual.set(p.ticker,{qty:q,exchangeIndex:p.exchange_index,subaccount:p.subaccount_number??0});
  }
  const result=[];
  for(const [ticker,positionRecord] of actual){
