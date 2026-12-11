@@ -213,3 +213,21 @@ test('KaiBot absolute risk ceilings cannot be raised by legacy owner settings',a
  await assert.rejects(submitIntent(daily),/SPENDING_LIMIT/);
  assert.equal(daily.stats().calls,0);
 });
+
+test('manual position snapshot reads only positions, fills and orders',async()=>{
+ const requests=[];
+ const client=kalshiClient(credentials,{fetchImpl:async url=>{
+  requests.push(new URL(url).pathname);
+  const path=new URL(url).pathname;
+  const field=path.endsWith('/orders')?'orders':path.endsWith('/fills')?'fills':'market_positions';
+  return {ok:true,json:async()=>({[field]:[]})};
+ }});
+ const result=await client.positionSnapshot();
+ assert.equal(result.complete,true);
+ assert.ok(Number.isFinite(result.at));
+ assert.deepEqual(requests,[
+  '/trade-api/v2/portfolio/positions',
+  '/trade-api/v2/portfolio/fills',
+  '/trade-api/v2/portfolio/orders'
+ ]);
+});
