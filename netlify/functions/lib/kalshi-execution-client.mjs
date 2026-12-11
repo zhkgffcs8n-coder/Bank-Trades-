@@ -47,7 +47,6 @@ export function kalshiClient(credentials,{fetchImpl=fetch,environment='productio
  }
  return {request,pages,
   async positionSnapshot({includeTickers=[]}={}){
-   const startedAt=Date.now();
    // Position protection needs only positions, fills (basis/reconciliation),
    // and open orders (resting-order/pending-exit safety). Avoid unrelated
    // balance and settlement reads that increase 429 pressure.
