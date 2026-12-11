@@ -5,9 +5,15 @@ const num=(v)=>{const n=Number(v);return Number.isFinite(n)?n:NaN;};
 const tickerOf=x=>x?.ticker||x?.market_ticker;
 const quantityOf=x=>num(x?.position_fp??x?.position);
 const fillQuantity=f=>num(f?.count_fp??f?.count);
+const oppositeSide=side=>side==='yes'?'no':side==='no'?'yes':null;
 const tradedSide=f=>{
+ // Current Kalshi fills use outcome_side + book_side. "ask" means
+ // the user sold the held outcome; outcome_side describes resulting exposure.
+ if(['yes','no'].includes(f?.outcome_side)&&['bid','ask'].includes(f?.book_side))
+  return f.book_side==='bid'?f.outcome_side:oppositeSide(f.outcome_side);
+ // Backward compatibility for legacy fills where action/side were populated.
  if(['yes','no'].includes(f?.outcome_side)&&['buy','sell'].includes(f?.action))
-  return f.action==='buy'?f.outcome_side:(f.outcome_side==='yes'?'no':'yes');
+  return f.action==='buy'?f.outcome_side:oppositeSide(f.outcome_side);
  if(['yes','no'].includes(f?.side))return f.side;
  return null;
 };
@@ -82,15 +88,16 @@ export function verifyManualProtectionPending(pending,snapshot,now=Date.now()){
  const reported=num(order.fill_count_fp??order.fill_count);
  if(!Number.isFinite(reported)||Math.abs(filled-reported)>1e-7||filled>pending.qty+1e-7)return {status:'EXIT_FILL_RECONCILIATION_PENDING'};
  const entryOutcome=pending.side==='up'?'yes':'no';
- // Kalshi portfolio fill records use side for the contract being sold (the
- // held outcome). Some payload versions also include outcome_side, which can
- // describe resulting exposure and is opposite the position being closed.
- // Prefer the explicit sold side; use outcome_side only when side is absent.
+ // Current Kalshi fills: book_side=ask means this fill sold the held
+ // outcome, while outcome_side describes the resulting exposure (opposite).
+ // Legacy action/side fields remain a fallback for older API payloads.
  const wrongDirection=fills.some(f=>{
-  if(f.action!=='sell')return true;
-  if(['yes','no'].includes(f.side))return f.side!==entryOutcome;
-  if(['yes','no'].includes(f.outcome_side))
-   return f.outcome_side!==(entryOutcome==='yes'?'no':'yes');
+  if(['yes','no'].includes(f.outcome_side)&&['bid','ask'].includes(f.book_side))
+   return f.book_side!=='ask'||f.outcome_side!==oppositeSide(entryOutcome);
+  if(f.action==='sell'&&['yes','no'].includes(f.side))
+   return f.side!==entryOutcome;
+  if(f.action==='sell'&&['yes','no'].includes(f.outcome_side))
+   return f.outcome_side!==oppositeSide(entryOutcome);
   return true;
  });
  if(wrongDirection)return {status:'EXIT_FILL_DIRECTION_MISMATCH'};
