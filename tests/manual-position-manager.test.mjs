@@ -132,7 +132,7 @@ test('continues to reconcile legacy sell fills',()=>{
 
 test('rejects a fill whose Kalshi action/side does not close the position',()=>{
   const snapshot=exitSnapshot({side:'up'});
-  snapshot.fills[0].side='no';
+  snapshot.fills[0].outcome_side='yes';
   const result=verifyManualProtectionPending(pendingExit('up'),snapshot);
   assert.equal(result.status,'EXIT_FILL_DIRECTION_MISMATCH');
 });
