@@ -1472,7 +1472,7 @@ function render(d){
   (d.manualPositionsError?' · ACCOUNT READ: '+d.manualPositionsError.replaceAll('_',' '):'')+
   (d.manualPositionsCheckedAt?' · checked '+new Date(d.manualPositionsCheckedAt).toLocaleTimeString():'');
  start.disabled=!d.canArm||apiConnected!==true||enabled||d.enabled===true;
- start.title=!d.canArm?'Owner access is not configured for this account':apiConnected!==true?'Connect and verify the Kalshi API first':d.enabled&&!enabled?'Stop live scalper before switching to position-only auto exit':enabled?'Auto exit protection is already armed':'Arm protection for verified open Kalshi positions';
+ start.title=!d.canArm?'Owner access is not configured for this account':apiConnected!==true?'Connect and verify the Kalshi API first':d.enabled&&!enabled?'Stop live scalper before switching to position-only auto exit':enabled?'Auto exit protection is already armed':'Arm protection now; it will wait for your first verified Kalshi position';
  if(apiStatus){apiStatus.textContent=apiConnected===true?'KALSHI API: CONNECTED':apiConnected===false?'KALSHI API: NOT CONNECTED':'KALSHI API: CHECKING / UNAVAILABLE';apiStatus.style.color=apiConnected===true?'#22c55e':apiConnected===false?'#f87171':'#fbbf24';}
  if(apiConnect)apiConnect.hidden=apiConnected===true;
  $('exchangeProtectionStop').disabled=!enabled;
@@ -1536,7 +1536,7 @@ async function refresh(){
 }
 async function act(action,confirmation){
  if(busy)return;
- if(action==='protect-start'&&!window.confirm('Start Kalshi position-only exit protection? This does not start Pro Scalper entries. It may submit sell orders when your saved profit, stop-loss or trailing threshold is reached.'))return;
+ if(action==='protect-start'&&!window.confirm('Arm Kalshi position-only exit protection now, before entering a position? It will wait with zero positions, then monitor verified manual Kalshi positions and may submit reduce-only sell orders at your saved profit, stop-loss or trailing thresholds. It does not start Pro Scalper entries.'))return;
  busy=true;
  try{
   const d=await request(action,{confirmation});
