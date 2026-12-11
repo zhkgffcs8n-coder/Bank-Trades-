@@ -3,7 +3,7 @@ import {runtime} from './lib/live-runtime.mjs';
 import {liveBuildCommit,releaseStatus} from './lib/kalshi-release-gate.mjs';
 import {ENTRY_MODES,validateLimits,reconcile,reconcileManualExit,emergencyStop,exitAction} from '../../src/live-execution.mjs';
 import {accountRisk,confirmedTradeHistory} from '../../src/live-accounting.mjs';
-import {deriveManualPositions} from '../../src/manual-position-protection.mjs';
+import {deriveManualPositions,evaluateManualPositionGuidance} from '../../src/manual-position-protection.mjs';
 import {parseLiveQuote} from './lib/live-runtime.mjs';
 const liveTrialCaps={orderCents:100,dailyCents:500,lossCents:300,maxPositions:1};
 function effectiveLiveLimits(limits){
@@ -32,10 +32,10 @@ export function createLiveControl({getOwner=owner,getRuntime=runtime,getRelease=
      const at=Date.now(),data=await exchange.request('GET','/trade-api/v2/markets/'+encodeURIComponent(p.ticker));
      const quote=parseLiveQuote(data.market,p.ticker,at,Date.now()),bid=quote?.[p.side+'Bid']??null;
      const peakCents=Math.max(Number(state.manualProtectionPeaks?.[p.ticker])||p.entryCents,Number(bid)||0);
-     const exitReason=Number.isFinite(bid)?exitAction({entryCents:p.entryCents,bidCents:bid,peakCents,profitPct:state.limits.profitPct,stopPct:state.limits.stopPct,trailPct:state.limits.trailPct,trailActivationPct:state.limits.trailActivationPct}):null;
+     const guidance=Number.isFinite(bid)?evaluateManualPositionGuidance({position:p,bidCents:bid,peakCents,limits:state.limits,signals:Object.values(state.scalperEvents||{}),now:Date.now()}):{action:'WAIT · FRESH QUOTE REQUIRED',reason:null,evidence:'STALE_OR_MISSING_QUOTE'};
      return {...p,bidCents:bid,estimatedPnlCents:Number.isFinite(bid)?(bid*p.qty-p.costCents):null,
       potentialPayoutCents:p.qty*100,potentialProfitCents:p.qty*100-p.costCents,
-      recommendedAction:exitReason?'SELL '+p.side.toUpperCase():'HOLD '+p.side.toUpperCase(),exitReason,
+      recommendedAction:guidance.action,exitReason:guidance.reason,decisionEvidence:guidance.evidence,
       profitPct:state.limits.profitPct,stopPct:state.limits.stopPct,peakCents,quoteAt:quote?.at??null};
     }));
     response.manualPositionsCheckedAt=Date.now();
