@@ -214,20 +214,22 @@ test('KaiBot absolute risk ceilings cannot be raised by legacy owner settings',a
  assert.equal(daily.stats().calls,0);
 });
 
-test('manual position snapshot reads only positions, fills and orders',async()=>{
- const requests=[];
+test('manual position snapshot joins live and archived fills for open markets',async()=>{
+ const requests=[],historical={fill_id:'old-fill',ticker:'BTC-ROUND',side:'yes',action:'buy',count_fp:'1.00'};
+ const live={fill_id:'new-fill',ticker:'BTC-ROUND',side:'yes',action:'buy',count_fp:'2.00'};
  const client=kalshiClient(credentials,{fetchImpl:async url=>{
-  requests.push(new URL(url).pathname);
-  const path=new URL(url).pathname;
-  const field=path.endsWith('/orders')?'orders':path.endsWith('/fills')?'fills':'market_positions';
-  return {ok:true,json:async()=>({[field]:[]})};
+  const parsed=new URL(url);requests.push(parsed.pathname);
+  if(parsed.pathname.endsWith('/positions'))return {ok:true,json:async()=>({market_positions:[{ticker:'BTC-ROUND',position_fp:'3.00'}]})};
+  if(parsed.pathname.endsWith('/historical/fills'))return {ok:true,json:async()=>({fills:[historical]})};
+  if(parsed.pathname.endsWith('/portfolio/fills'))return {ok:true,json:async()=>({fills:[live]})};
+  if(parsed.pathname.endsWith('/orders'))return {ok:true,json:async()=>({orders:[]})};
+  throw Error('unexpected endpoint '+parsed.pathname);
  }});
  const result=await client.positionSnapshot();
  assert.equal(result.complete,true);
- assert.ok(Number.isFinite(result.at));
- assert.deepEqual(requests,[
-  '/trade-api/v2/portfolio/positions',
-  '/trade-api/v2/portfolio/fills',
-  '/trade-api/v2/portfolio/orders'
- ]);
+ assert.equal(result.fills.length,2);
+ assert.deepEqual(result.fills.map(x=>x.fill_id).sort(),['new-fill','old-fill']);
+ assert.ok(requests.includes('/trade-api/v2/historical/fills'));
+ assert.ok(requests.includes('/trade-api/v2/portfolio/fills'));
+ assert.ok(requests.every(path=>!path.endsWith('/settlements')&&!path.endsWith('/balance')));
 });
