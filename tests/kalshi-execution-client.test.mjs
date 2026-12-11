@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {generateKeyPairSync} from 'node:crypto';
 import {kalshiClient} from '../netlify/functions/lib/kalshi-execution-client.mjs';
+import {verifyManualProtectionPending} from '../src/manual-position-protection.mjs';
 
 const {privateKey}=generateKeyPairSync('ed25519');
 const credentials={keyId:'test-key',privateKeyPem:privateKey.export({type:'pkcs8',format:'pem'})};
@@ -12,7 +13,7 @@ test('manual exit snapshot includes archived orders for a closed market ticker',
  const payloads={
   '/portfolio/positions':{market_positions:[]},
   '/portfolio/fills':{fills:[]},
-  '/historical/fills':{fills:[{fill_id:'fill-exit',order_id:'order-exit',ticker,count_fp:'1.00',action:'sell',side:'yes'}]},
+  '/historical/fills':{fills:[{fill_id:'fill-exit',order_id:'order-exit',ticker,count_fp:'1.00',action:'sell',side:'yes',yes_price_dollars:'0.60',no_price_dollars:'0.40',fee_cost:'0.00'}]},
   '/portfolio/orders':{orders:[]},
   '/historical/orders':{orders:[{order_id:'order-exit',client_order_id:'client-exit',ticker,status:'executed',fill_count_fp:'1.00'}]}
  };
@@ -30,4 +31,7 @@ test('manual exit snapshot includes archived orders for a closed market ticker',
  assert.ok(requested.some(x=>x.path==='/historical/orders'&&x.ticker===ticker));
  assert.equal(snapshot.orders.find(x=>x.order_id==='order-exit')?.status,'executed');
  assert.equal(snapshot.fills.find(x=>x.fill_id==='fill-exit')?.order_id,'order-exit');
+ const verified=verifyManualProtectionPending({ticker,clientOrderId:'client-exit',orderId:'order-exit',side:'up',qty:1,entryCents:50},snapshot);
+ assert.equal(verified.status,'EXIT_ORDER_RECONCILED');
+ assert.equal(verified.remaining,0);
 });
