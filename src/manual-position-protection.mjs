@@ -72,15 +72,12 @@ export function verifyManualProtectionPending(pending,snapshot,now=Date.now()){
  const reported=num(order.fill_count_fp??order.fill_count);
  if(!Number.isFinite(reported)||Math.abs(filled-reported)>1e-7||filled>pending.qty+1e-7)return {status:'EXIT_FILL_RECONCILIATION_PENDING'};
  const entryOutcome=pending.side==='up'?'yes':'no';
- const closingOutcome=entryOutcome==='yes'?'no':'yes';
- const closingBookSide=entryOutcome==='yes'?'ask':'bid';
- if(fills.some(f=>{
-  const hasDirection=f.outcome_side!=null||f.book_side!=null;
-  return hasDirection
-   ?(f.outcome_side!=null&&f.outcome_side!==closingOutcome)||
-    (f.book_side!=null&&f.book_side!==closingBookSide)
-   :f.action!=='sell'||f.side!==entryOutcome;
- }))return {status:'EXIT_FILL_DIRECTION_MISMATCH'};
+ // Kalshi's authoritative fill fields describe the contract outcome and
+ // transaction action: selling an UP position is action=sell, side=yes;
+ // selling DOWN is action=sell, side=no. book_side/outcome_side are not
+ // authoritative portfolio-fill fields and must not reverse that meaning.
+ if(fills.some(f=>f.action!=='sell'||f.side!==entryOutcome))
+  return {status:'EXIT_FILL_DIRECTION_MISMATCH'};
  if(filled<=0)return {status:'EXIT_ORDER_RECONCILED',ticker:pending.ticker,orderId:order.order_id,clientOrderId:pending.clientOrderId,filled:0,remaining:pending.qty,averageExitCents:null,exitFeesCents:0,realizedPnlCents:0};
  const proceedsCents=fills.reduce((sum,f)=>sum+fillQuantity(f)*fillPrice(f)*100,0);
  const exitFeesCents=fills.reduce((sum,f)=>sum+num(f.fee_cost??f.fee_cost_dollars)*100,0);
