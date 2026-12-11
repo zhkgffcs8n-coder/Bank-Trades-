@@ -456,7 +456,7 @@ pre{white-space:pre-wrap;word-break:break-word;color:#d5e4ff;font-size:12px}
 <div class="card"><h2>Real Kalshi account · read only</h2><button type="button" id="liveAccountRefresh">REFRESH BALANCE &amp; POSITIONS</button><p id="liveAccountStatus" role="status">Not checked. Paper balances are separate.</p><div id="liveAccountPositions"></div></div><section class="card" id="exchangeExitTracker" style="border:1px solid #22c55e">
 <h2>🛡️ Kalshi Position &amp; Exit Tracker</h2>
 <p id="exchangeExitStatus" role="status">Checking authenticated Kalshi positions…</p>
-<div class="toolbar"><button type="button" id="exchangeProtectionStart">START EXIT PROTECTION</button><button type="button" id="exchangeProtectionStop">STOP EXIT PROTECTION</button><button type="button" id="exchangeExitRefresh">REFRESH POSITIONS</button></div>
+<div class="toolbar"><button type="button" id="exchangeProtectionStart">START AUTO EXIT PROTECTION</button><button type="button" id="exchangeProtectionStop">STOP EXIT PROTECTION</button><button type="button" id="exchangeExitRefresh">REFRESH POSITIONS</button></div>
 <p>Tracks positions from Kalshi's authenticated account and calculates P&amp;L from exchange fills. Exit protection uses the saved profit, stop-loss and trailing thresholds. A submitted sell is not counted as closed until Kalshi reports and reconciles its fills.</p>
 <h3>OPEN KALSHI POSITIONS</h3><div id="exchangePositionRows">Loading…</div>
 <h3>VERIFIED EXIT FILLS</h3><div id="exchangeExitHistory">No verified exits loaded.</div>
@@ -1464,11 +1464,14 @@ function line(parent,textValue,style){
 }
 function render(d){
  const enabled=d.enabled===true&&d.protectionOnly===true;
- status.textContent=(enabled?'EXIT PROTECTION ARMED':d.enabled?'LIVE SCALPER ARMED · POSITION-ONLY PROTECTION OFF':'EXIT PROTECTION OFF')+
+ const start=$('exchangeProtectionStart');
+ status.textContent=(enabled?'AUTO EXIT PROTECTION ARMED':d.enabled?'LIVE SCALPER ACTIVE · STOP IT BEFORE ARMING POSITION-ONLY AUTO EXIT':'AUTO EXIT PROTECTION OFF')+
+  (!d.canArm?' · OWNER ARM PERMISSION NOT CONFIGURED':d.enabled&&!enabled?' · START BUTTON LOCKED WHILE LIVE SCALPER IS ACTIVE':!Array.isArray(d.manualPositions)?' · WAITING FOR ACCOUNT POSITIONS':!d.manualPositions.length?' · NO OPEN POSITIONS TO PROTECT':' · AUTO EXIT ARMING AVAILABLE')+
   (d.manualProtectionPending?' · pending '+d.manualProtectionPending.ticker+' ('+String(d.manualProtectionPending.status||'').replaceAll('_',' ')+')':'')+
   (d.manualPositionsError?' · ACCOUNT READ: '+d.manualPositionsError.replaceAll('_',' '):'')+
   (d.manualPositionsCheckedAt?' · checked '+new Date(d.manualPositionsCheckedAt).toLocaleTimeString():'');
- $('exchangeProtectionStart').disabled=!d.canArm||enabled||d.enabled===true;
+ start.disabled=!d.canArm||enabled||d.enabled===true;
+ start.title=!d.canArm?'Owner access is not configured for this account':d.enabled&&!enabled?'Stop live scalper before switching to position-only auto exit':enabled?'Auto exit protection is already armed':'Arm protection for verified open Kalshi positions';
  $('exchangeProtectionStop').disabled=!enabled;
  rows.replaceChildren();
  const positions=Array.isArray(d.manualPositions)?d.manualPositions:[];
