@@ -284,16 +284,20 @@ test('manual protection START accepts direct Kalshi buys with no KaiBot entry in
  const result=await response.json();assert.equal(result.enabled,true);assert.equal(result.protectionOnly,true);assert.equal(result.openPositions,1);
  const state=(await repo.read()).state;assert.equal(state.intents.length,0);assert.equal(state.protectionOnly,true);
 });
-test('manual position protection refuses an untracked or flat account',async t=>{
+test('manual position protection can pre-arm before any Kalshi position exists',async t=>{
  const previous=process.env.KALSHI_LIVE_OWNER_ID;
  t.after(()=>{if(previous===undefined)delete process.env.KALSHI_LIVE_OWNER_ID;else process.env.KALSHI_LIVE_OWNER_ID=previous;});
  process.env.KALSHI_LIVE_OWNER_ID=id;
- const db=database(),repo=liveRepository(db,id),client={async snapshot(){return {complete:true,at:Date.now(),positions:[],fills:[],orders:[],settlements:[]};}};
+ const db=database(),repo=liveRepository(db,id),session=await repo.acquire();
+ session.state.enabled=false;session.state.stopped=true;session.state.risk={open:[]};
+ await session.persist(session.state);await session.release();
+ const client={async positionSnapshot(){throw Error('pre-arm must not read account positions');}};
  const handler=createLiveControl({getOwner:async()=>({id}),getRuntime:async()=>({repo,client:async()=>client})});
- const response=await handler(new Request('https://site.test/control',{method:'POST',headers:{origin:'https://site.test','content-type':'application/json'},body:JSON.stringify({action:'protect-start',confirmation:'START_POSITION_PROTECTION'})}));
- assert.equal(response.status,409);
- assert.equal((await repo.read()).state.enabled,false);
- assert.equal(await repo.stopped(),true);
+ const response=await handler(new Request('https://site.test/control',{method:'POST',headers:{origin:'https://site.test','content-type':'application/json'},
+  body:JSON.stringify({action:'protect-start',confirmation:'START_POSITION_PROTECTION'})}));
+ assert.equal(response.status,200);
+ const result=await response.json();assert.equal(result.enabled,true);assert.equal(result.protectionOnly,true);
+ assert.equal(result.status,'PROTECTION_ARMED_WAITING');assert.equal(result.openPositions,0);
 });
 
 test('direct Kalshi manual fills are reconstructed without any KaiBot entry intent',async()=>{
