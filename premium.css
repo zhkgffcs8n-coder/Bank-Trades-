@@ -747,3 +747,16 @@ body.bt-arcade-muted #btcProScalper [data-action].bt-hold-glow::after{animation:
 @media(max-width:800px){
  .bt-command-stacked .bt-command-middle>#btManualPositionManager{max-height:360px}
 }
+
+
+/* Reference layout: account position protector in left column beside Pro Scalper. */
+.bt-command-stacked .bt-command-left>#btManualPositionManager{
+ display:block!important;visibility:visible!important;width:100%!important;min-width:0;
+ margin:0 0 10px!important;padding:10px 12px!important;box-sizing:border-box;
+ max-height:440px;overflow:auto;grid-area:auto!important;
+ border:2px solid #22c55e!important;border-radius:14px;
+ background:linear-gradient(145deg,#0b241e,#091522)!important;color:#f8fafc!important;
+}
+.bt-command-stacked .bt-command-left>#btManualPositionManager h3{font-size:16px!important;margin:0 0 6px!important}
+.bt-command-stacked .bt-command-left>#btManualPositionManager p{font-size:11px;line-height:1.35;margin:5px 0}
+.bt-command-stacked .bt-command-left>#btManualPositionManager button{font-size:11px!important;min-height:32px!important;padding:6px 8px!important}
