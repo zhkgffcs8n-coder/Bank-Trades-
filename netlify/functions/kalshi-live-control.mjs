@@ -98,7 +98,7 @@ export function createLiveControl({getOwner=owner,getRuntime=runtime,getRelease=
   if(current.manualProtectionPending){
    try{
     const readClient=await live.client(false);
-    const snapshot=await (readClient.positionSnapshot?readClient.positionSnapshot():readClient.snapshot());
+    const snapshot=await (readClient.positionSnapshot?readClient.positionSnapshot({includeTickers:[current.manualProtectionPending.ticker]}):readClient.snapshot());
     manualExitVerification=verifyManualProtectionPending(current.manualProtectionPending,snapshot);
     if(manualExitVerification.status!=='EXIT_ORDER_RECONCILED')
      return json({enabled:false,error:'MANUAL_EXIT_PENDING',reason:manualExitVerification.status},409);
