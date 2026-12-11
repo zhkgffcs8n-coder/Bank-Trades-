@@ -456,11 +456,11 @@ pre{white-space:pre-wrap;word-break:break-word;color:#d5e4ff;font-size:12px}
 <div class="card"><h2>Real Kalshi account · read only</h2><button type="button" id="liveAccountRefresh">REFRESH BALANCE &amp; POSITIONS</button><p id="liveAccountStatus" role="status">Not checked. Paper balances are separate.</p><div id="liveAccountPositions"></div></div><section class="card" id="exchangeExitTracker" style="border:1px solid #22c55e">
 <h2>🛡️ Kalshi Position &amp; Exit Tracker</h2>
 <p id="exchangeExitStatus" role="status">Checking authenticated Kalshi positions…</p>
-<div class="toolbar"><button type="button" id="exchangeProtectionStart">START AUTO EXIT PROTECTION</button><button type="button" id="exchangeProtectionStop">STOP EXIT PROTECTION</button><button type="button" id="exchangeExitRefresh">REFRESH POSITIONS</button></div>
+<div class="toolbar" style="align-items:center;gap:10px;flex-wrap:wrap"><button type="button" id="exchangeProtectionStart">START AUTO EXIT PROTECTION</button><strong id="exchangeExitApiStatus" role="status" aria-live="polite">KALSHI API: CHECKING…</strong><button type="button" id="exchangeExitApiConnect" hidden>CONNECT KALSHI API</button><button type="button" id="exchangeProtectionStop">STOP EXIT PROTECTION</button><button type="button" id="exchangeExitRefresh">REFRESH POSITIONS</button></div>
 <p>Tracks positions from Kalshi's authenticated account and calculates P&amp;L from exchange fills. Exit protection uses the saved profit, stop-loss and trailing thresholds. A submitted sell is not counted as closed until Kalshi reports and reconciles its fills.</p>
 <h3>OPEN KALSHI POSITIONS</h3><div id="exchangePositionRows">Loading…</div>
 <h3>VERIFIED EXIT FILLS</h3><div id="exchangeExitHistory">No verified exits loaded.</div>
-</section><h2>🔐 Kalshi Account Connection</h2><div class="notice">REAL-MONEY TRADING OFF · Check secure storage readiness and verify a new Kalshi API key before saving. Do not reuse exposed private keys. Saving credentials never enables real orders.</div><div class="card"><h2>Connection status</h2><p id="kalshiConnectionStatus" role="status">Not checked</p><button type="button" id="kalshiConnectionRefresh">CHECK CONNECTION STATUS</button><div class="toolbar"><label>Kalshi API key ID <input id="kalshiKeyId" autocomplete="off" spellcheck="false" style="max-width:280px" placeholder="API key ID"></label></div><label>Kalshi RSA private key (PEM; sent only to this site's server)<textarea id="kalshiPrivateKey" autocomplete="off" spellcheck="false" rows="5" style="display:block;width:100%;background:#0c1b2e;color:white;border:1px solid #4a6182;border-radius:8px" placeholder="-----BEGIN PRIVATE KEY-----"></textarea></label><div class="toolbar"><label><input type="checkbox" id="kalshiRotationConfirmed"> I revoked exposed keys and generated a new API key.</label><button type="button" id="kalshiSaveKey">SAVE ENCRYPTED KEY</button><button type="button" id="kalshiDeleteKey">DELETE SAVED KEY</button></div><p>Owner only. Requires server encryption configuration. Never paste credentials into chat. Saving and verifying credentials does not enable real orders.</p><p>Stored credentials do not mean Kalshi is connected. Auto buy and auto sell remain disabled.</p></div></div>
+</section><section class="card" id="kalshiConnectionCard"><h2>🔐 Kalshi Account Connection</h2><div class="notice">REAL-MONEY TRADING OFF · Check secure storage readiness and verify a new Kalshi API key before saving. Do not reuse exposed private keys. Saving credentials never enables real orders.</div><div class="card"><h2>Connection status</h2><p id="kalshiConnectionStatus" role="status">Not checked</p><button type="button" id="kalshiConnectionRefresh">CHECK CONNECTION STATUS</button><div class="toolbar"><label>Kalshi API key ID <input id="kalshiKeyId" autocomplete="off" spellcheck="false" style="max-width:280px" placeholder="API key ID"></label></div><label>Kalshi RSA private key (PEM; sent only to this site's server)<textarea id="kalshiPrivateKey" autocomplete="off" spellcheck="false" rows="5" style="display:block;width:100%;background:#0c1b2e;color:white;border:1px solid #4a6182;border-radius:8px" placeholder="-----BEGIN PRIVATE KEY-----"></textarea></label><div class="toolbar"><label><input type="checkbox" id="kalshiRotationConfirmed"> I revoked exposed keys and generated a new API key.</label><button type="button" id="kalshiSaveKey">SAVE ENCRYPTED KEY</button><button type="button" id="kalshiDeleteKey">DELETE SAVED KEY</button></div><p>Owner only. Requires server encryption configuration. Never paste credentials into chat. Saving and verifying credentials does not enable real orders.</p><p>Stored credentials do not mean Kalshi is connected. Auto buy and auto sell remain disabled.</p></div></section></div>
 <script>
 (()=>{'use strict';
 const $=id=>document.getElementById(id);
@@ -1451,7 +1451,8 @@ window.addEventListener('banktrades:kaibot-delivery',({detail})=>{
 const $=id=>document.getElementById(id);
 const status=$('exchangeExitStatus'),rows=$('exchangePositionRows'),history=$('exchangeExitHistory');
 if(!status||!rows||!history)return;
-let busy=false;
+let busy=false,apiConnected=null,apiCheckBusy=false;
+const apiStatus=$('exchangeExitApiStatus'),apiConnect=$('exchangeExitApiConnect');
 const money=c=>Number.isFinite(Number(c))?(Number(c)/100).toLocaleString(undefined,{style:'currency',currency:'USD'}):'—';
 const pct=c=>Number.isFinite(Number(c))?(Number(c)/100).toFixed(1)+'¢':'—';
 async function request(action,extra={}){
@@ -1470,8 +1471,10 @@ function render(d){
   (d.manualProtectionPending?' · pending '+d.manualProtectionPending.ticker+' ('+String(d.manualProtectionPending.status||'').replaceAll('_',' ')+')':'')+
   (d.manualPositionsError?' · ACCOUNT READ: '+d.manualPositionsError.replaceAll('_',' '):'')+
   (d.manualPositionsCheckedAt?' · checked '+new Date(d.manualPositionsCheckedAt).toLocaleTimeString():'');
- start.disabled=!d.canArm||enabled||d.enabled===true;
- start.title=!d.canArm?'Owner access is not configured for this account':d.enabled&&!enabled?'Stop live scalper before switching to position-only auto exit':enabled?'Auto exit protection is already armed':'Arm protection for verified open Kalshi positions';
+ start.disabled=!d.canArm||apiConnected!==true||enabled||d.enabled===true;
+ start.title=!d.canArm?'Owner access is not configured for this account':apiConnected!==true?'Connect and verify the Kalshi API first':d.enabled&&!enabled?'Stop live scalper before switching to position-only auto exit':enabled?'Auto exit protection is already armed':'Arm protection for verified open Kalshi positions';
+ if(apiStatus){apiStatus.textContent=apiConnected===true?'KALSHI API: CONNECTED':apiConnected===false?'KALSHI API: NOT CONNECTED':'KALSHI API: CHECKING / UNAVAILABLE';apiStatus.style.color=apiConnected===true?'#22c55e':apiConnected===false?'#f87171':'#fbbf24';}
+ if(apiConnect)apiConnect.hidden=apiConnected===true;
  $('exchangeProtectionStop').disabled=!enabled;
  rows.replaceChildren();
  const positions=Array.isArray(d.manualPositions)?d.manualPositions:[];
@@ -1494,8 +1497,22 @@ function render(d){
   if(x.orderId)line(history,'Kalshi order '+x.orderId+' · '+x.status,'font-size:11px;opacity:.8');
  }
 }
+async function refreshApiStatus(){
+ if(apiCheckBusy)return;
+ apiCheckBusy=true;
+ try{
+  const r=await fetch('/.netlify/functions/kalshi-credentials',{method:'GET',credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}});
+  if(!r.ok)throw Error('HTTP '+r.status);
+  const d=await r.json();apiConnected=d.connected===true;
+ }catch{apiConnected=false;}
+ finally{apiCheckBusy=false;}
+ if(apiStatus){apiStatus.textContent=apiConnected?'KALSHI API: CONNECTED':'KALSHI API: NOT CONNECTED';apiStatus.style.color=apiConnected?'#22c55e':'#f87171';}
+ if(apiConnect)apiConnect.hidden=apiConnected===true;
+ $('exchangeProtectionStart').disabled=apiConnected!==true;
+}
 async function refresh(){
  if(busy)return;
+ await refreshApiStatus();
  try{render(await request());}
  catch(e){status.textContent='EXIT TRACKER UNAVAILABLE · '+e.message;rows.textContent='Could not verify open positions.';}
 }
@@ -1510,7 +1527,9 @@ async function act(action,confirmation){
  }catch(e){status.textContent='ACTION NOT CONFIRMED · '+e.message;}
  finally{busy=false;await refresh();}
 }
-$('exchangeProtectionStart').addEventListener('click',()=>act('protect-start','START_POSITION_PROTECTION'));
+$('exchangeProtectionStart').addEventListener('click',()=>{if(apiConnected!==true){status.textContent='Connect and verify the Kalshi API before arming auto exit.';return;}act('protect-start','START_POSITION_PROTECTION')});
+apiConnect?.addEventListener('click',()=>{const card=$('kalshiConnectionCard');card?.scrollIntoView({behavior:'smooth',block:'start'});$('kalshiKeyId')?.focus({preventScroll:true});});
+$('kalshiConnectionRefresh')?.addEventListener('click',refreshApiStatus);
 $('exchangeProtectionStop').addEventListener('click',()=>act('protect-stop'));
 $('exchangeExitRefresh').addEventListener('click',refresh);
 refresh();
