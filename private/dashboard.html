@@ -1451,7 +1451,7 @@ window.addEventListener('banktrades:kaibot-delivery',({detail})=>{
 const $=id=>document.getElementById(id);
 const status=$('exchangeExitStatus'),rows=$('exchangePositionRows'),history=$('exchangeExitHistory');
 if(!status||!rows||!history)return;
-let busy=false,apiConnected=null,apiCheckBusy=false;
+let busy=false,apiConnected=null,apiCheckBusy=false,apiReason='';
 const apiStatus=$('exchangeExitApiStatus'),apiConnect=$('exchangeExitApiConnect');
 const money=c=>Number.isFinite(Number(c))?(Number(c)/100).toLocaleString(undefined,{style:'currency',currency:'USD'}):'—';
 const pct=c=>Number.isFinite(Number(c))?(Number(c)/100).toFixed(1)+'¢':'—';
@@ -1503,10 +1503,10 @@ async function refreshApiStatus(){
  try{
   const r=await fetch('/.netlify/functions/kalshi-credentials',{method:'GET',credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}});
   if(!r.ok)throw Error('HTTP '+r.status);
-  const d=await r.json();apiConnected=d.connected===true;
- }catch{apiConnected=false;}
+  const d=await r.json();apiConnected=d.connected===true;apiReason=d.reason||'';
+ }catch{apiConnected=false;apiReason='Could not verify the account. Use the API connection section to reconnect or retry.';}
  finally{apiCheckBusy=false;}
- if(apiStatus){apiStatus.textContent=apiConnected?'KALSHI API: CONNECTED':'KALSHI API: NOT CONNECTED';apiStatus.style.color=apiConnected?'#22c55e':'#f87171';}
+ if(apiStatus){apiStatus.textContent=apiConnected?'KALSHI API: CONNECTED':'KALSHI API: NOT CONNECTED'+(apiReason?' · '+apiReason:'');apiStatus.style.color=apiConnected?'#22c55e':'#f87171';}
  if(apiConnect)apiConnect.hidden=apiConnected===true;
  $('exchangeProtectionStart').disabled=apiConnected!==true;
 }
