@@ -1,9 +1,9 @@
 import {owner,json,errorResponse,fail} from './lib/access.mjs';
 import {runtime} from './lib/live-runtime.mjs';
 import {liveBuildCommit,releaseStatus} from './lib/kalshi-release-gate.mjs';
-import {ENTRY_MODES,validateLimits,reconcile,reconcileManualExit,emergencyStop} from '../../src/live-execution.mjs';
+import {ENTRY_MODES,validateLimits,reconcile,reconcileManualExit,emergencyStop,exitAction} from '../../src/live-execution.mjs';
 import {accountRisk,confirmedTradeHistory} from '../../src/live-accounting.mjs';
-import {deriveManualPositions} from '../../src/manual-position-protection.mjs';
+import {deriveManualPositions,evaluateManualPositionGuidance} from '../../src/manual-position-protection.mjs';
 import {parseLiveQuote} from './lib/live-runtime.mjs';
 const liveTrialCaps={orderCents:100,dailyCents:500,lossCents:300,maxPositions:1};
 function effectiveLiveLimits(limits){
@@ -31,7 +31,12 @@ export function createLiveControl({getOwner=owner,getRuntime=runtime,getRelease=
     response.manualPositions=await Promise.all(positions.map(async p=>{
      const at=Date.now(),data=await exchange.request('GET','/trade-api/v2/markets/'+encodeURIComponent(p.ticker));
      const quote=parseLiveQuote(data.market,p.ticker,at,Date.now()),bid=quote?.[p.side+'Bid']??null;
-     return {...p,bidCents:bid,estimatedPnlCents:Number.isFinite(bid)?(bid-p.entryCents)*p.qty:null,quoteAt:quote?.at??null};
+     const peakCents=Math.max(Number(state.manualProtectionPeaks?.[p.ticker])||p.entryCents,Number(bid)||0);
+     const guidance=Number.isFinite(bid)?evaluateManualPositionGuidance({position:p,bidCents:bid,peakCents,limits:state.limits,signals:Object.values(state.scalperEvents||{}),now:Date.now()}):{action:'WAIT · FRESH QUOTE REQUIRED',reason:null,evidence:'STALE_OR_MISSING_QUOTE'};
+     return {...p,bidCents:bid,estimatedPnlCents:Number.isFinite(bid)?(bid*p.qty-p.costCents):null,
+      potentialPayoutCents:p.qty*100,potentialProfitCents:p.qty*100-p.costCents,
+      recommendedAction:guidance.action,exitReason:guidance.reason,decisionEvidence:guidance.evidence,
+      profitPct:state.limits.profitPct,stopPct:state.limits.stopPct,trailPct:state.limits.trailPct,trailActivationPct:state.limits.trailActivationPct,peakCents,quoteAt:quote?.at??null};
     }));
     response.manualPositionsCheckedAt=Date.now();
    }catch(error){response.manualPositionsError=/^[A-Z0-9_:.-]+$/.test(error.message||'')?error.message:'MANUAL_POSITION_READ_FAILED';}
@@ -52,7 +57,7 @@ export function createLiveControl({getOwner=owner,getRuntime=runtime,getRelease=
  if(action==='tick')return json(await live.tick());
  if(action==='stop'||action==='emergency-stop'||action==='protect-stop')await live.repo.stop();
  const startFence=action==='start'||action==='protect-start'?await live.repo.fence():null;
- const attempts=action==='start'||action==='reconcile'?13:1;
+ const attempts=action==='start'||action==='reconcile'||action==='protect-start'?20:1;
  let session;
  for(let attempt=1;attempt<=attempts;attempt++){
   try{session=await live.repo.acquire();break;}catch(e){
@@ -110,7 +115,6 @@ export function createLiveControl({getOwner=owner,getRuntime=runtime,getRelease=
     }
    }
    state.risk=accountRisk(state,snapshot);state.failure=null;state.lastReconciledAt=Date.now();
-   if(action==='protect-start'&&state.risk.open.length===0)fail(409,'NO_KAIBOT_MANAGED_OPEN_POSITIONS');
    await session.persist(state);
   }
   if(action==='protect-start'){

@@ -61,6 +61,21 @@ export function deriveManualPositions(snapshot,now=Date.now()){
  return result;
 }
 
+export function evaluateManualPositionGuidance({position,bidCents,peakCents,limits,signals=[],now=Date.now()}){
+ const base=exitAction({entryCents:position.entryCents,bidCents,peakCents,
+  profitPct:limits.profitPct,stopPct:limits.stopPct,trailPct:limits.trailPct,trailActivationPct:limits.trailActivationPct});
+ const side=position.side.toUpperCase(),opposite=position.side==='up'?'DOWN':'UP';
+ const recent=signals.filter(s=>s?.ticker===position.ticker&&Number.isFinite(s.at)&&now>=s.at&&now-s.at<=10000);
+ const supportive=recent.some(s=>s.stage==='entry'&&s.action==='BUY '+side);
+ const opposing=recent.some(s=>(s.stage==='entry'&&s.action==='BUY '+opposite)||(s.stage==='exit'&&(s.action==='SELL FAST '+side||s.action==='TAKE PROFIT '+side)));
+ if(base==='TAKE_PROFIT')return {action:'SELL '+side,reason:base,evidence:'PROFIT_TARGET_REACHED'};
+ if(base==='STOP_LOSS')return {action:'SELL '+side,reason:base,evidence:'HARD_STOP_LOSS'};
+ if(opposing)return {action:'SELL '+side,reason:base||'OPPOSITE_PRO_SCALPER_SIGNAL',evidence:'FRESH_OPPOSITE_SIGNAL'};
+ if(base==='TRAILING_EXIT'&&supportive)return {action:'HOLD '+side,reason:'TRAILING_EXIT_DEFERRED',evidence:'FRESH_PRO_SCALPER_CONFIRMATION'};
+ if(base==='TRAILING_EXIT')return {action:'SELL '+side,reason:base,evidence:'TRAILING_PROFIT_PROTECTION'};
+ return {action:'HOLD '+side,reason:null,evidence:supportive?'FRESH_PRO_SCALPER_CONFIRMATION':'NO_EXIT_TRIGGER'};
+}
+
 function verifyPending(pending,snapshot){
  const order=snapshot.orders.find(o=>o.client_order_id===pending.clientOrderId||o.order_id===pending.orderId);
  if(!order)return {status:'EXIT_ORDER_NOT_YET_VISIBLE'};
@@ -102,9 +117,8 @@ export async function runManualPositionProtection({repo,client,quoteFor,now=Date
       !Number.isFinite(bid)||bid<=0||bid>=100)return {status:'WAITING_FOR_FRESH_EXECUTABLE_BID',ticker:p.ticker};
    const peak=Math.max(state.manualProtectionPeaks[p.ticker]||p.entryCents,bid);
    state.manualProtectionPeaks[p.ticker]=peak;await persist(state);
-   const reason=exitAction({entryCents:p.entryCents,bidCents:bid,peakCents:peak,
-    profitPct:state.limits.profitPct,stopPct:state.limits.stopPct,
-    trailPct:state.limits.trailPct,trailActivationPct:state.limits.trailActivationPct});
+   const guidance=evaluateManualPositionGuidance({position:p,bidCents:bid,peakCents:peak,limits:state.limits,signals:Object.values(state.scalperEvents||{}),now:Date.now()});
+   const reason=guidance.action.startsWith('SELL ')?guidance.reason:null;
    if(!reason)continue;
    const id=randomUUID();
    const exchangeIndex=Number.isSafeInteger(p.exchangeIndex)?p.exchangeIndex:quote.exchangeIndex;

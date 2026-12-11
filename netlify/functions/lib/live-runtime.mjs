@@ -30,7 +30,7 @@ export async function runtime(userId){
   return kalshiClient(credentials,{allowWrites,allowCancellation:true});
  }
  const live={db,repo,client,async acceptScalperEvent(signal){
-  const now=Date.now(),{ticker,side,stage,action,entry,exitBid,at}=signal??{};
+  const now=Date.now(),{ticker,side,stage,action,entry,exitBid,at,score}=signal??{};
   const cross=signal?.source==='cross-coin',source=cross?'cross-coin':'pro-scalper';
   if(typeof ticker!=='string'||!(cross?/^KX(?:BTC|ETH|SOL|XRP|DOGE|BNB|HYPE|ZEC)15M-[A-Z0-9-]{1,48}$/:/^KXBTC15M-[A-Z0-9-]{1,48}$/).test(ticker)||!['up','down'].includes(side)||
    !Number.isFinite(at)||at>now||now-at>10000||!(Number.isFinite(entry)&&entry>0&&entry<100)||
@@ -39,15 +39,17 @@ export async function runtime(userId){
   const session=await repo.acquire();
   try{
    const state=session.state;
-   if(!state.enabled||state.protectionOnly===true||!state.scalperArmedAt||at<state.scalperArmedAt||await repo.stopped())return {status:'LIVE_OFF_OR_EVENT_BEFORE_ARM'};
-   if(cross&&state.crossCoinArmed!==true)return {status:'START_REQUIRED_FOR_CROSS_COIN'};
+   if(!state.enabled||!state.scalperArmedAt||at<state.scalperArmedAt||await repo.stopped())return {status:'LIVE_OFF_OR_EVENT_BEFORE_ARM'};
+   if(cross&&state.crossCoinArmed!==true&&state.protectionOnly!==true)return {status:'START_REQUIRED_FOR_CROSS_COIN'};
    state.scalperEvents??={};
    const slot=cross?'cross-'+stage:stage;
    const prior=state.scalperEvents[slot];
-   if(prior?.ticker===ticker||prior?.at>=at)return {status:'DUPLICATE_OR_OLDER_SCALPER_EVENT'};
-   state.scalperEvents[slot]={ticker,source,action:action+' '+side.toUpperCase(),at,receivedAt:now,entryReference:entry,exitReference:exitBid};
+   if(prior?.at>=at)return {status:'DUPLICATE_OR_OLDER_SCALPER_EVENT'};
+   state.scalperEvents[slot]={ticker,source,stage,action:action+' '+side.toUpperCase(),side,score:Number.isFinite(score)?score:null,at,receivedAt:now,entryReference:entry,exitReference:exitBid};
    await session.persist(state);
   }finally{await session.release();}
+  const current=await repo.read();
+  if(current.state.protectionOnly===true)return {status:'POSITION_SIGNAL_RECORDED',ticker,stage,score:Number.isFinite(score)?score:null};
   return live.tick();
  },async tick(){
   const record=await repo.read();

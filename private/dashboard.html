@@ -1438,4 +1438,26 @@ window.addEventListener('banktrades:kaibot-delivery',({detail})=>{
  row.textContent=detail.ticker+' · '+detail.stage.toUpperCase()+' · '+String(detail.outcome).replaceAll('_',' ');
  row.hidden=false;
 });
-</script></body></html>
+</script>
+<script>
+window.addEventListener('banktrades:scalper-voice',({detail})=>{
+ if(!detail||!['entry','exit'].includes(detail.stage)||typeof detail.ticker!=='string'||!['up','down'].includes(detail.side))return;
+ const action=detail.stage==='entry'?'BUY':detail.action;
+ if(!['BUY','TAKE PROFIT','SELL FAST'].includes(action))return;
+ const signal={source:'pro-scalper',ticker:detail.ticker,side:detail.side,stage:detail.stage,action,
+  entry:Number(detail.entry),exitBid:Number(detail.exitBid),at:Date.now()};
+ if(!Number.isFinite(signal.entry)||signal.entry<=0||signal.entry>=100||
+   (detail.stage==='exit'&&(!Number.isFinite(signal.exitBid)||signal.exitBid<=0||signal.exitBid>100)))return;
+ const send=async()=>{
+  try{
+   const response=await fetch('/.netlify/functions/kalshi-live-control',{method:'POST',credentials:'same-origin',
+    headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'scalper-event',signal})});
+   const result=await response.json();
+   if(result.error==='Worker busy. This action was not completed. Try again when the worker is idle.'&&Date.now()-signal.at<8500){setTimeout(send,250);return;}
+   window.dispatchEvent(new CustomEvent('banktrades:position-guidance-delivery',{detail:{ticker:signal.ticker,stage,outcome:result.status||result.error||'UNKNOWN'}}));
+  }catch{if(Date.now()-signal.at<8500)setTimeout(send,500);}
+ };
+ void send();
+});
+</script>
+</body></html>
