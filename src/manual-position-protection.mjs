@@ -87,7 +87,7 @@ export async function runManualPositionProtection({repo,client,quoteFor,now=Date
   if(await repo.stopped()||!state.enabled||state.protectionOnly!==true){
    state.enabled=false;state.stopped=true;await persist(state);return {status:'PROTECTION_OFF'};
   }
-  const snapshot=await (client.positionSnapshot?client.positionSnapshot():client.snapshot());
+  const snapshot=await (client.positionSnapshot?client.positionSnapshot({includeTickers:state.manualProtectionPending?[state.manualProtectionPending.ticker]:[]}):client.snapshot());
   if(!snapshot?.complete||!fresh(snapshot.at,Date.now()))return {status:'WAITING_FOR_FRESH_KALSHI_ACCOUNT'};
   if(state.manualProtectionPending){
    const verified=verifyManualProtectionPending(state.manualProtectionPending,snapshot);
