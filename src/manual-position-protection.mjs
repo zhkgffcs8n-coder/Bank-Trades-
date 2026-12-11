@@ -70,7 +70,7 @@ function verifyPending(pending,snapshot){
  const reported=num(order.fill_count_fp??order.fill_count);
  if(!Number.isFinite(reported)||Math.abs(filled-reported)>1e-7||filled>pending.qty+1e-7)return {status:'EXIT_FILL_RECONCILIATION_PENDING'};
  if(fills.some(f=>f.action!=='sell'||f.side!==(pending.side==='up'?'yes':'no')))return {status:'EXIT_FILL_DIRECTION_MISMATCH'};
- return {status:'EXIT_ORDER_RECONCILED',orderId:order.order_id,filled,remaining:Math.max(0,pending.qty-filled)};
+ return {status:'EXIT_ORDER_RECONCILED',ticker:pending.ticker,orderId:order.order_id,filled,remaining:Math.max(0,pending.qty-filled)};
 }
 
 export async function runManualPositionProtection({repo,client,quoteFor,now=Date.now()}){
