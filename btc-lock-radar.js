@@ -972,6 +972,7 @@ function scalpVoiceFlip(position,quote){
 }
 const lastKaibotSignalAt=new Map();
 function forwardOfficialScalperSignal(position,stage,action,bid){
+  if(typeof fetch!=='function')return;
   if(!position||!Number.isFinite(position.entry)||!Number.isFinite(bid)||bid<=0||bid>100)return;
   const now=Date.now(),key=position.ticker+':'+stage+':'+action+' '+position.side.toUpperCase();
   if(now-(lastKaibotSignalAt.get(key)||0)<900)return;
