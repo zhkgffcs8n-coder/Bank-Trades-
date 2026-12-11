@@ -992,9 +992,8 @@ function renderLiveAccountPositions(){
   const fresh=Number.isFinite(latestPositionQuoteAt)&&Date.now()-latestPositionQuoteAt>=0&&Date.now()-latestPositionQuoteAt<=10000&&market?.ticker===p.ticker&&Number.isFinite(bid)&&bid>0;
   const pnl=fresh?bid*p.qty-p.costCents:NaN;
   const key=p.ticker+':'+p.side,peak=Math.max(liveAccountPeaks.get(key)||p.peakCents||p.entryCents,fresh?bid:0);liveAccountPeaks.set(key,peak);
-  const roi=fresh?(bid-p.entryCents)/p.entryCents*100:NaN;
-  const reason=fresh?(roi<=-liveAccountProtectionLimits.stopPct?'STOP_LOSS':roi>=liveAccountProtectionLimits.profitPct?'TAKE_PROFIT':peak>=p.entryCents*(1+liveAccountProtectionLimits.trailActivationPct/100)&&bid<=peak*(1-liveAccountProtectionLimits.trailPct/100)?'TRAILING_EXIT':null):null;
-  const action=reason?'SELL '+p.side.toUpperCase():'HOLD '+p.side.toUpperCase();
+  const reason=p.exitReason||null;
+  const action=p.recommendedAction|| (reason?'SELL '+p.side.toUpperCase():'HOLD '+p.side.toUpperCase());
   const card=document.createElement('article');card.style.cssText='margin:8px 0;padding:12px;border:1px solid #475569;border-radius:12px;background:#0b1220';
   const title=document.createElement('strong');title.textContent=p.ticker+' · '+p.side.toUpperCase();title.style.cssText='display:block;font-size:14px';
   const decision=document.createElement('div');decision.textContent=fresh?action:'WAIT · LIVE KALSHI BID NOT MATCHED';decision.style.cssText='margin:8px 0;padding:9px;border-radius:9px;background:'+(reason?'#450a0a':'#132b3c')+';color:'+(reason?'#fda4af':'#a7f3d0')+';font-weight:1000;font-size:17px';
@@ -1002,7 +1001,7 @@ function renderLiveAccountPositions(){
   const payout='If '+p.side.toUpperCase()+' wins: payout $'+(p.potentialPayoutCents/100).toFixed(2)+' · estimated profit '+(p.potentialProfitCents>=0?'+':'−')+'$'+(Math.abs(p.potentialProfitCents)/100).toFixed(2);
   const detail=document.createElement('div');detail.style.cssText='font-size:12px;line-height:1.55;color:#dbeafe';
   detail.textContent='QTY '+p.qty+' · AVG ENTRY '+p.entryCents.toFixed(1)+'¢ · COST $'+(p.costCents/100).toFixed(2)+' · '+(fresh?'SELL VALUE NOW $'+(bid*p.qty/100).toFixed(2)+' · BID '+bid.toFixed(1)+'¢':'SELL VALUE NOW unavailable')+' · '+payout;
-  const note=document.createElement('small');note.textContent=reason?(liveProtectionArmed?'AUTO-EXIT THRESHOLD: '+reason.replaceAll('_',' ')+' · automatic protection will submit the exit on its worker check.':'SELL SIGNAL · PROTECTION IS OFF. Press START PROTECTION to enable automatic exits.') :fresh?'HOLD guidance · live quote age '+Math.max(0,((Date.now()-latestPositionQuoteAt)/1000).toFixed(1))+'s · estimated at executable bid, not a guaranteed fill.':'No matching fresh quote; no action recommendation.';
+  const note=document.createElement('small');note.textContent=reason?(liveProtectionArmed?'AUTO-EXIT SIGNAL: '+reason.replaceAll('_',' ')+' · worker will submit the verified reduce-only exit.':'SELL SIGNAL · PROTECTION IS OFF. Press START PROTECTION to enable automatic exits.') :fresh?(p.decisionEvidence==='FRESH_PRO_SCALPER_CONFIRMATION'?'HOLD · FRESH PRO SCALPER SIGNAL CONFIRMS THIS SIDE. ':'HOLD guidance · live quote age ')+'live quote age '+Math.max(0,((Date.now()-latestPositionQuoteAt)/1000).toFixed(1))+'s · estimated at executable bid, not a guaranteed fill.':'No matching fresh quote; no action recommendation.';
   note.style.cssText='display:block;margin-top:7px;font-size:10px;color:#cbd5e1';
   card.append(title,decision,pnlLine,detail,note);host.append(card);
   if(fresh){total+=pnl;valued++;}
