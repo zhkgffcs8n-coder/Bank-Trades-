@@ -31,16 +31,39 @@ export function createLiveControl({getOwner=owner,getRuntime=runtime,getRelease=
    manualProtectionHistory:(state.manualProtectionHistory||[]).slice(-100).reverse(),
    heartbeat:await live.db.get('heartbeat/'+user.id,{type:'json'})};
   if(new URL(req.url).searchParams.get('includePositions')==='1'){
-   try{
-    const exchange=await live.client(false),snapshot=await (exchange.positionSnapshot?exchange.positionSnapshot():exchange.snapshot());
-    const positions=deriveManualPositions(snapshot);
-    response.manualPositions=await Promise.all(positions.map(async p=>{
-     const at=Date.now(),data=await exchange.request('GET','/trade-api/v2/markets/'+encodeURIComponent(p.ticker));
-     const quote=parseLiveQuote(data.market,p.ticker,at,Date.now()),bid=quote?.[p.side+'Bid']??null;
-     return {...p,bidCents:bid,peakCents:Number.isFinite(state.manualProtectionPeaks?.[p.ticker])?state.manualProtectionPeaks[p.ticker]:p.entryCents,estimatedPnlCents:Number.isFinite(bid)?(bid-p.entryCents)*p.qty:null,quoteAt:quote?.at??null};
-    }));
-    response.manualPositionsCheckedAt=Date.now();
-   }catch(error){response.manualPositionsError=/^[A-Z0-9_:.-]+$/.test(error.message||'')?error.message:'MANUAL_POSITION_READ_FAILED';}
+   const cacheKey='manual-position-snapshot/'+user.id,now=Date.now();
+   let cached=null;
+   try{cached=await live.db.get(cacheKey,{type:'json'});}catch{}
+   // Reuse a recent verified exchange snapshot instead of multiplying REST
+   // reads on every dashboard repaint. Keep the last good position data if
+   // Kalshi rate-limits a refresh; never relabel stale quotes as live.
+   if(cached&&Array.isArray(cached.positions)&&now-Number(cached.checkedAt)<20000){
+    response.manualPositions=cached.positions;
+    response.manualPositionsCheckedAt=cached.checkedAt;
+    response.manualPositionsCached=true;
+   }else{
+    try{
+     const exchange=await live.client(false),snapshot=await (exchange.positionSnapshot?exchange.positionSnapshot():exchange.snapshot());
+     const positions=deriveManualPositions(snapshot);
+     const valued=await Promise.all(positions.map(async p=>{
+      const at=Date.now(),data=await exchange.request('GET','/trade-api/v2/markets/'+encodeURIComponent(p.ticker));
+      const quote=parseLiveQuote(data.market,p.ticker,at,Date.now()),bid=quote?.[p.side+'Bid']??null;
+      return {...p,bidCents:bid,peakCents:Number.isFinite(state.manualProtectionPeaks?.[p.ticker])?state.manualProtectionPeaks[p.ticker]:p.entryCents,estimatedPnlCents:Number.isFinite(bid)?(bid-p.entryCents)*p.qty:null,quoteAt:quote?.at??null};
+     }));
+     response.manualPositions=valued;
+     response.manualPositionsCheckedAt=Date.now();
+     try{await live.db.setJSON(cacheKey,{positions:valued,checkedAt:response.manualPositionsCheckedAt});}catch{}
+    }catch(error){
+     if(cached&&Array.isArray(cached.positions)){
+      response.manualPositions=cached.positions;
+      response.manualPositionsCheckedAt=cached.checkedAt;
+      response.manualPositionsStale=true;
+      response.manualPositionsWarning=error.message==='KALSHI_HTTP_429'?'POSITION_REFRESH_DELAYED':'POSITION_DATA_REFRESH_DELAYED';
+     }else{
+      response.manualPositionsError=/^[A-Z0-9_:.-]+$/.test(error.message||'')?error.message:'MANUAL_POSITION_READ_FAILED';
+     }
+    }
+   }
   }
   return json(response);
  }
