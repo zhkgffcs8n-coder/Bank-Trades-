@@ -16,7 +16,7 @@ export function parseLiveQuote(m,ticker,at,receivedAt){
  const yesAsk=parseCollectorPrice(m,'yes_ask'),yesBid=parseCollectorPrice(m,'yes_bid');
  const noAsk=parseCollectorPrice(m,'no_ask'),noBid=parseCollectorPrice(m,'no_bid');
  if(!validCollectorQuote({yesAsk,yesBid,noAsk,noBid}))return null;
- return {ticker,at,expiresAt,upAsk:yesAsk*100,upBid:yesBid*100,downAsk:noAsk*100,downBid:noBid*100};
+ return {ticker,at,expiresAt,exchangeIndex:Number.isSafeInteger(m.exchange_index)?m.exchange_index:null,upAsk:yesAsk*100,upBid:yesBid*100,downAsk:noAsk*100,downBid:noBid*100};
 }
 export const liveStore=()=>getStore({name:'bank-trades-live-execution-v1',consistency:'strong'});
 export async function runtime(userId){
