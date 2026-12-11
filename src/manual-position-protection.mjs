@@ -30,10 +30,11 @@ export function deriveManualPositions(snapshot,now=Date.now()){
  const actual=new Map();
  for(const p of snapshot.positions){
   const q=quantityOf(p);if(!p.ticker||!Number.isFinite(q)||actual.has(p.ticker))throw Error('MANUAL_POSITION_INVALID');
-  if(Math.abs(q)>1e-7)actual.set(p.ticker,q);
+  if(Math.abs(q)>1e-7)actual.set(p.ticker,{qty:q,exchangeIndex:p.exchange_index,subaccount:p.subaccount_number??0});
  }
  const result=[];
- for(const [ticker,signedQty] of actual){
+ for(const [ticker,positionRecord] of actual){
+  const signedQty=positionRecord.qty;
   const fills=(byTicker.get(ticker)||[]).sort((a,b)=>fillTime(a)-fillTime(b));
   if(!fills.length)throw Error('MANUAL_POSITION_COST_BASIS_UNAVAILABLE');
   let net=0,costCents=0,lastAt=0;
@@ -52,9 +53,9 @@ export function deriveManualPositions(snapshot,now=Date.now()){
   }
   if(Math.abs(net-signedQty)>1e-6)throw Error('MANUAL_POSITION_FILL_QUANTITY_MISMATCH');
   if(Math.abs(net)<1e-7||!(costCents>0))throw Error('MANUAL_POSITION_COST_BASIS_UNAVAILABLE');
-  result.push({ticker,side:net>0?'up':'down',qty:Math.abs(net),costCents,entryCents:costCents/Math.abs(net),lastFillAt:lastAt});
+  result.push({ticker,side:net>0?'up':'down',qty:Math.abs(net),costCents,entryCents:costCents/Math.abs(net),lastFillAt:lastAt,exchangeIndex:positionRecord.exchangeIndex,subaccount:positionRecord.subaccount});
  }
- for(const [ticker,q] of actual)if(!result.some(p=>p.ticker===ticker&&Math.abs(p.qty-Math.abs(q))<1e-7))throw Error('MANUAL_POSITION_UNTRACKED');
+ for(const [ticker,record] of actual)if(!result.some(p=>p.ticker===ticker&&Math.abs(p.qty-Math.abs(record.qty))<1e-7))throw Error('MANUAL_POSITION_UNTRACKED');
  return result;
 }
 
@@ -103,7 +104,9 @@ export async function runManualPositionProtection({repo,client,quoteFor,now=Date
     trailPct:state.limits.trailPct,trailActivationPct:state.limits.trailActivationPct});
    if(!reason)continue;
    const id=randomUUID();
-   const order=makeOrder({ticker:p.ticker,side:p.side,action:'sell',qty:p.qty,priceCents:Math.max(1,Math.min(99,Math.floor(bid))),id});
+   const exchangeIndex=Number.isSafeInteger(p.exchangeIndex)?p.exchangeIndex:quote.exchangeIndex;
+   if(!Number.isSafeInteger(exchangeIndex)||exchangeIndex<0)throw Error('MANUAL_POSITION_EXCHANGE_INDEX_UNAVAILABLE');
+   const order=makeOrder({ticker:p.ticker,side:p.side,action:'sell',qty:p.qty,priceCents:Math.max(1,Math.min(99,Math.floor(bid))),id,exchangeIndex,subaccount:p.subaccount});
    state.manualProtectionPending={clientOrderId:id,ticker:p.ticker,side:p.side,qty:p.qty,entryCents:p.entryCents,
     bidCents:bid,reason,at:Date.now(),status:'SUBMITTING'};
    await persist(state);
