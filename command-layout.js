@@ -187,21 +187,7 @@ function arrange(){
  if(radar.previousElementSibling!==signals)radar.before(signals);
  const marketDesk=document.getElementById('btcMarketDesk');
  if(marketDesk){grid.after(marketDesk);stabilizeMarketScroll(marketDesk);}
- // Put the authenticated Kalshi Position & Exit Tracker in the left command
- // column, beside the BTC Pro Scalper, matching the original terminal layout.
- const exitTracker=document.getElementById('exchangeExitTracker');
- if(exitTracker){
-  exitTracker.classList.remove('pro-panel');
-  exitTracker.classList.add('bt-command-exit-tracker');
-  exitTracker.hidden=false;
-  exitTracker.removeAttribute('hidden');
-  exitTracker.style.setProperty('display','block','important');
-  exitTracker.style.setProperty('visibility','visible','important');
-  exitTracker.style.width='100%';
-  exitTracker.style.margin='0';
-  exitTracker.style.position='relative';
-  middle.prepend(exitTracker);
- }
+ // Keep the detailed exchange exit-history card in its original lower-page location.
  const lower=document.getElementById('btLowerCommandRow');
  if(lower){const easy=document.getElementById('quickAssets')?.closest('.card');const desk=document.getElementById('signalDesk');if(easy&&easy.parentElement===lower)grid.querySelector('.bt-command-left')?.append(easy);if(desk&&desk.parentElement===lower)grid.querySelector('.bt-command-right')?.append(desk);lower.remove()}
  grid.classList.remove('bt-command-bottom-filled');
