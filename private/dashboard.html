@@ -460,7 +460,7 @@ pre{white-space:pre-wrap;word-break:break-word;color:#d5e4ff;font-size:12px}
 <p>Tracks positions from Kalshi's authenticated account and calculates P&amp;L from exchange fills. Exit protection uses the saved profit, stop-loss and trailing thresholds. A submitted sell is not counted as closed until Kalshi reports and reconciles its fills.</p>
 <h3>OPEN KALSHI POSITIONS</h3><div id="exchangePositionRows">Loading…</div>
 <h3>VERIFIED EXIT FILLS</h3><div id="exchangeExitHistory">No verified exits loaded.</div>
-</section><section class="card" id="kalshiConnectionCard"><h2>🔐 Kalshi Account Connection</h2><div class="notice">REAL-MONEY TRADING OFF · Check secure storage readiness and verify a new Kalshi API key before saving. Do not reuse exposed private keys. Saving credentials never enables real orders.</div><div class="card"><h2>Connection status</h2><p id="kalshiConnectionStatus" role="status">Not checked</p><button type="button" id="kalshiConnectionRefresh">CHECK CONNECTION STATUS</button><div class="toolbar"><label>Kalshi API key ID <input id="kalshiKeyId" autocomplete="off" spellcheck="false" style="max-width:280px" placeholder="API key ID"></label></div><label>Kalshi RSA private key (PEM; sent only to this site's server)<textarea id="kalshiPrivateKey" autocomplete="off" spellcheck="false" rows="5" style="display:block;width:100%;background:#0c1b2e;color:white;border:1px solid #4a6182;border-radius:8px" placeholder="-----BEGIN PRIVATE KEY-----"></textarea></label><div class="toolbar"><label><input type="checkbox" id="kalshiRotationConfirmed"> I revoked exposed keys and generated a new API key.</label><button type="button" id="kalshiSaveKey">SAVE ENCRYPTED KEY</button><button type="button" id="kalshiDeleteKey">DELETE SAVED KEY</button></div><p>Owner only. Requires server encryption configuration. Never paste credentials into chat. Saving and verifying credentials does not enable real orders.</p><p>Stored credentials do not mean Kalshi is connected. Auto buy and auto sell remain disabled.</p></div></section></div>
+</section><section class="card" id="kalshiConnectionCard"><h2>🔐 Kalshi Account Connection</h2><div class="notice">REAL-MONEY TRADING OFF · Check secure storage readiness and verify a new Kalshi API key before saving. Do not reuse exposed private keys. Saving credentials never enables real orders.</div><div class="card"><h2>Connection status</h2><p id="kalshiConnectionStatus" role="status">Not checked</p><button type="button" id="kalshiConnectionRefresh">CHECK CONNECTION STATUS</button><button type="button" id="kalshiAuthenticate">AUTHENTICATE KALSHI</button><div class="toolbar"><label>Kalshi API key ID <input id="kalshiKeyId" autocomplete="off" spellcheck="false" style="max-width:280px" placeholder="API key ID"></label></div><label>Kalshi RSA private key (PEM; sent only to this site's server)<textarea id="kalshiPrivateKey" autocomplete="off" spellcheck="false" rows="5" style="display:block;width:100%;background:#0c1b2e;color:white;border:1px solid #4a6182;border-radius:8px" placeholder="-----BEGIN PRIVATE KEY-----"></textarea></label><div class="toolbar"><label><input type="checkbox" id="kalshiRotationConfirmed"> I revoked exposed keys and generated a new API key.</label><button type="button" id="kalshiSaveKey">SAVE ENCRYPTED KEY</button><button type="button" id="kalshiDeleteKey">DELETE SAVED KEY</button></div><p>Owner only. Requires server encryption configuration. Never paste credentials into chat. Saving and verifying credentials does not enable real orders.</p><p>Stored credentials do not mean Kalshi is connected. Auto buy and auto sell remain disabled.</p></div></section></div>
 <script>
 (()=>{'use strict';
 const $=id=>document.getElementById(id);
@@ -1362,6 +1362,17 @@ setInterval(()=>{for(const td of document.querySelectorAll('#premiumRows tr[data
 <script>
 (()=>{const button=document.getElementById('kalshiConnectionRefresh'),status=document.getElementById('kalshiConnectionStatus');
 if(!button||!status)return;
+const authenticate=document.getElementById('kalshiAuthenticate');
+authenticate?.addEventListener('click',async()=>{
+ authenticate.disabled=true;status.textContent='Running fresh read-only Kalshi authentication…';
+ try{
+  const response=await fetch('/.netlify/functions/kalshi-credentials',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({action:'authenticate'})});
+  const data=await response.json();
+  if(!response.ok){status.textContent=(data.error||'Authentication failed')+' · Live orders remain OFF.';return;}
+  status.textContent='KALSHI AUTHENTICATED ✓ · Fresh read-only balance check passed · '+new Date(data.checkedAt).toLocaleTimeString()+' · Live orders OFF.';
+ }catch{status.textContent='Authentication request failed. Live orders remain OFF.';}
+ finally{authenticate.disabled=false;}
+});
 button.addEventListener('click',async()=>{
  button.disabled=true;status.textContent='Checking owner-only credential status…';
  try{const response=await fetch('/.netlify/functions/kalshi-credentials',{method:'GET',credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}});
