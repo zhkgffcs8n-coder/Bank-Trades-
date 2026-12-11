@@ -52,7 +52,9 @@ export function createLiveControl({getOwner=owner,getRuntime=runtime,getRelease=
  if(action==='start'&&body.confirmation!=='START_REAL_MONEY_WITH_LIMITS')return json({enabled:false,error:'EXPLICIT_LIVE_CONFIRMATION_REQUIRED'},409);
  if(action==='protect-start'&&body.confirmation!=='START_POSITION_PROTECTION')return json({enabled:false,error:'EXPLICIT_PROTECTION_CONFIRMATION_REQUIRED'},409);
  if(action==='scalper-event'){
-  if(process.env.KALSHI_LIVE_OWNER_ID!==user.id)fail(403,'Configured owner required');
+  // owner() above already verifies the authenticated account's owner role.
+  // Do not require a second, unrelated KALSHI_LIVE_OWNER_ID environment
+  // setting: the browser forwards signals from that same owner session.
   return json(await live.acceptScalperEvent(body.signal));
  }
  if(action==='tick')return json(await live.tick());
