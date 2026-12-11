@@ -81,7 +81,7 @@ export function createLiveControl({getOwner=owner,getRuntime=runtime,getRelease=
    return json(await emergencyStop({state,client,persist:session.persist}));
   }
   if((action==='start'||action==='protect-start')&&process.env.KALSHI_LIVE_OWNER_ID!==user.id)fail(409,'Scheduled worker owner is not configured for this account');
-  if(action==='reconcile'||action==='protect-start'||state.failure==='SETTLEMENT_MISMATCH'){
+  if(action==='reconcile'||state.failure==='SETTLEMENT_MISMATCH'){
    const client=await live.client();
    const snapshot=await client.snapshot();
    const commit=getCommit();
@@ -113,6 +113,14 @@ export function createLiveControl({getOwner=owner,getRuntime=runtime,getRelease=
    if(action==='protect-start'&&state.risk.open.length===0)fail(409,'NO_KAIBOT_MANAGED_OPEN_POSITIONS');
    await session.persist(state);
   }
+  if(action==='protect-start'){
+   const client=await live.client();
+   const snapshot=await client.snapshot();
+   const manualPositions=deriveManualPositions(snapshot);
+   if(!manualPositions.length)fail(409,'NO_OPEN_KALSHI_POSITIONS');
+   state.manualProtectionPositionsAt=Date.now();
+   state.manualProtectionOpenCount=manualPositions.length;
+  }
   if(action==='start'||action==='protect-start'){
    validateLimits(state.limits);
    state.limits=effectiveLiveLimits(state.limits);
@@ -120,7 +128,7 @@ export function createLiveControl({getOwner=owner,getRuntime=runtime,getRelease=
    state.manualArmVersion=1;state.protectionOnly=action==='protect-start';state.protectionStartedAt=action==='protect-start'?Date.now():null;
    state.enabled=true;state.stopped=false;state.failure=null;
    await session.persist(state);await live.repo.startFence(startFence);
-   return json({enabled:true,protectionOnly:state.protectionOnly,openPositions:state.risk?.open?.length||0,stopped:false,status:state.protectionOnly?'PROTECTION_ARMED_WAITING':'ARMED_WAITING',reason:'AWAITING_EXECUTION_CHECKS'});
+   return json({enabled:true,protectionOnly:state.protectionOnly,openPositions:action==='protect-start'?(state.manualProtectionOpenCount||0):(state.risk?.open?.length||0),stopped:false,status:state.protectionOnly?'PROTECTION_ARMED_WAITING':'ARMED_WAITING',reason:'AWAITING_EXECUTION_CHECKS'});
   }
   return json({reconciled:true,risk:state.risk,checkedAt:state.lastReconciledAt,...getRelease()});
  }finally{await session.release();}
