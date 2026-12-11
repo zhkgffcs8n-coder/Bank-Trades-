@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { evaluateManualPosition } from '../src/manual-position-manager.mjs';
+import { verifyManualProtectionPending } from '../src/manual-position-protection.mjs';
 
 const policy = {
   takeProfitReturnPct: 0.15,
@@ -97,4 +98,44 @@ test('waits when the exit-fee estimate is unavailable', () => {
   });
   assert.equal(result.action, 'WAIT FOR FRESH QUOTE');
   assert.equal(result.reason, 'MISSING_OR_INVALID_EXECUTABLE_BID');
+});
+
+const exitSnapshot = ({side='up',direction=true,action='executed'}={}) => {
+  const now=Date.now();
+  const order={order_id:'exit-1',client_order_id:'client-1',ticker:'KXBTC15M-TEST',status:action,fill_count_fp:'2.00'};
+  const fill={order_id:'exit-1',ticker:'KXBTC15M-TEST',count_fp:'2.00',yes_price_dollars:'0.60',no_price_dollars:'0.40',fee_cost:'0.01'};
+  if(direction){
+    fill.outcome_side=side==='up'?'no':'yes';
+    fill.book_side=side==='up'?'ask':'bid';
+  }else{
+    fill.action='sell';
+    fill.side=side==='up'?'yes':'no';
+  }
+  return {complete:true,at:now,orders:[order],fills:[fill]};
+};
+const pendingExit = side => ({ticker:'KXBTC15M-TEST',clientOrderId:'client-1',orderId:'exit-1',side,qty:2,entryCents:50});
+
+test('reconciles Kalshi UP closing fills represented by outcome/book direction',()=>{
+  const result=verifyManualProtectionPending(pendingExit('up'),exitSnapshot({side:'up'}));
+  assert.equal(result.status,'EXIT_ORDER_RECONCILED');
+  assert.equal(result.filled,2);
+  assert.equal(result.remaining,0);
+});
+
+test('reconciles Kalshi DOWN closing fills represented by outcome/book direction',()=>{
+  const result=verifyManualProtectionPending(pendingExit('down'),exitSnapshot({side:'down'}));
+  assert.equal(result.status,'EXIT_ORDER_RECONCILED');
+  assert.equal(result.filled,2);
+});
+
+test('continues to reconcile legacy sell fills',()=>{
+  const result=verifyManualProtectionPending(pendingExit('up'),exitSnapshot({side:'up',direction:false}));
+  assert.equal(result.status,'EXIT_ORDER_RECONCILED');
+});
+
+test('rejects a fill whose outcome/book direction does not close the position',()=>{
+  const snapshot=exitSnapshot({side:'up'});
+  snapshot.fills[0].outcome_side='yes';
+  const result=verifyManualProtectionPending(pendingExit('up'),snapshot);
+  assert.equal(result.status,'EXIT_FILL_DIRECTION_MISMATCH');
 });
