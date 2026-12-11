@@ -46,3 +46,33 @@ export function tradingViewEntryCheck(feed, ticker, side, target, now) {
   if (feed.direction !== side.toUpperCase()) return 'TradingView BTC 1s direction has not confirmed the entry';
   return null;
 }
+
+
+// Convert the existing server-generated BTC Pro Scalper position into the
+// exact event shape consumed by the live execution engine. This is a transport
+// adapter only: it does not create or alter strategy decisions.
+export function liveScalperEvent(position, now = Date.now()) {
+  if (!position || !/^KXBTC15M-[A-Z0-9-]{1,48}$/.test(position.ticker ?? '') ||
+      !['up', 'down'].includes(position.side) ||
+      !Number.isFinite(position.entry) || position.entry <= 0 || position.entry >= 100) return null;
+
+  if (position.exit) {
+    const actions = new Map([
+      ['TAKE PROFIT', 'TAKE PROFIT'],
+      ['SELL FAST', 'SELL FAST'],
+      ['TIME EXIT', 'TIME EXIT'],
+      ['EXIT · MOMENTUM REVERSED', 'EXIT']
+    ]);
+    const action = actions.get(position.exit);
+    const at = position.exitAt;
+    if (!action || !Number.isFinite(position.exitBid) || position.exitBid <= 0 ||
+        position.exitBid > 100 || !Number.isFinite(at) || at > now || now - at > 10_000) return null;
+    return { source: 'pro-scalper', ticker: position.ticker, side: position.side,
+      stage: 'exit', action, entry: position.entry, exitBid: position.exitBid, at };
+  }
+
+  const at = position.entryAt;
+  if (!Number.isFinite(at) || at > now || now - at > 10_000) return null;
+  return { source: 'pro-scalper', ticker: position.ticker, side: position.side,
+    stage: 'entry', action: 'BUY', entry: position.entry, at };
+}
