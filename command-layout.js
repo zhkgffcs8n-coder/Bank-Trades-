@@ -187,6 +187,15 @@ function arrange(){
  if(radar.previousElementSibling!==signals)radar.before(signals);
  const marketDesk=document.getElementById('btcMarketDesk');
  if(marketDesk){grid.after(marketDesk);stabilizeMarketScroll(marketDesk);}
+ // Keep the authenticated Kalshi position/exit tracker on the main terminal,
+ // directly below the live command desk instead of buried in the Auto Trade tab.
+ const exitTracker=document.getElementById('exchangeExitTracker');
+ if(exitTracker){
+  exitTracker.style.display='block';
+  exitTracker.style.width='100%';
+  exitTracker.style.margin='14px 0';
+  if(marketDesk)marketDesk.after(exitTracker);else grid.after(exitTracker);
+ }
  const lower=document.getElementById('btLowerCommandRow');
  if(lower){const easy=document.getElementById('quickAssets')?.closest('.card');const desk=document.getElementById('signalDesk');if(easy&&easy.parentElement===lower)grid.querySelector('.bt-command-left')?.append(easy);if(desk&&desk.parentElement===lower)grid.querySelector('.bt-command-right')?.append(desk);lower.remove()}
  grid.classList.remove('bt-command-bottom-filled');
