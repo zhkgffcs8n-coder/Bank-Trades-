@@ -103,14 +103,10 @@ test('waits when the exit-fee estimate is unavailable', () => {
 const exitSnapshot = ({side='up',direction=true,action='executed'}={}) => {
   const now=Date.now();
   const order={order_id:'exit-1',client_order_id:'client-1',ticker:'KXBTC15M-TEST',status:action,fill_count_fp:'2.00'};
-  const fill={order_id:'exit-1',ticker:'KXBTC15M-TEST',count_fp:'2.00',yes_price_dollars:'0.60',no_price_dollars:'0.40',fee_cost:'0.01'};
+  const fill={order_id:'exit-1',ticker:'KXBTC15M-TEST',count_fp:'2.00',yes_price_dollars:'0.60',no_price_dollars:'0.40',fee_cost:'0.01',action:'sell',side:side==='up'?'yes':'no'};
   if(direction){
     fill.outcome_side=side==='up'?'no':'yes';
     fill.book_side=side==='up'?'ask':'bid';
-    fill.side=fill.outcome_side;
-  }else{
-    fill.action='sell';
-    fill.side=side==='up'?'yes':'no';
   }
   return {complete:true,at:now,orders:[order],fills:[fill]};
 };
@@ -134,9 +130,9 @@ test('continues to reconcile legacy sell fills',()=>{
   assert.equal(result.status,'EXIT_ORDER_RECONCILED');
 });
 
-test('rejects a fill whose outcome/book direction does not close the position',()=>{
+test('rejects a fill whose Kalshi action/side does not close the position',()=>{
   const snapshot=exitSnapshot({side:'up'});
-  snapshot.fills[0].outcome_side='yes';
+  snapshot.fills[0].side='no';
   const result=verifyManualProtectionPending(pendingExit('up'),snapshot);
   assert.equal(result.status,'EXIT_FILL_DIRECTION_MISMATCH');
 });
