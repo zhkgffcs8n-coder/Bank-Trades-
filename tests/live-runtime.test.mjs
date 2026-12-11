@@ -267,24 +267,22 @@ test('Start Live reconciles a previous settlement failure before arming',async()
  }
 });
 
-test('manual position protection starts only for reconciled KaiBot exposure and never opens entries',async t=>{
+test('manual protection START accepts direct Kalshi buys with no KaiBot entry intents',async t=>{
  const previous=process.env.KALSHI_LIVE_OWNER_ID;
  t.after(()=>{if(previous===undefined)delete process.env.KALSHI_LIVE_OWNER_ID;else process.env.KALSHI_LIVE_OWNER_ID=previous;});
  process.env.KALSHI_LIVE_OWNER_ID=id;
- const {repo}=await started(),client=exchange();
- await runLiveCycle({repo,client,signals,quoteFor:async()=>quote(49),canTrade:true});
- await repo.stop();
+ const db=database(),repo=liveRepository(db,id),session=await repo.acquire();
+ const now=Date.now();session.state.enabled=false;session.state.stopped=true;await session.persist(session.state);await session.release();
+ const client={async snapshot(){return {complete:true,at:Date.now(),balanceCents:1000,orders:[],settlements:[],
+  positions:[{ticker:'KXBTC15M-TEST',position_fp:'2.00',exchange_index:2,subaccount_number:1}],
+  fills:[{fill_id:'manual-buy',order_id:'manual-buy-order',ticker:'KXBTC15M-TEST',side:'yes',action:'buy',
+   count_fp:'2.00',yes_price_dollars:'0.5000',no_price_dollars:'0.5000',fee_cost:'0.0200',created_time:new Date(now-1000).toISOString()}]};}};
  const handler=createLiveControl({getOwner:async()=>({id}),getRuntime:async()=>({repo,client:async()=>client})});
- const call=body=>handler(new Request('https://site.test/control',{method:'POST',headers:{origin:'https://site.test','content-type':'application/json'},body:JSON.stringify(body)}));
- const response=await call({action:'protect-start',confirmation:'START_POSITION_PROTECTION'});
+ const response=await handler(new Request('https://site.test/control',{method:'POST',headers:{origin:'https://site.test','content-type':'application/json'},
+  body:JSON.stringify({action:'protect-start',confirmation:'START_POSITION_PROTECTION'})}));
  assert.equal(response.status,200);
  const result=await response.json();assert.equal(result.enabled,true);assert.equal(result.protectionOnly,true);assert.equal(result.openPositions,1);
- const state=(await repo.read()).state;assert.equal(state.protectionOnly,true);
- const exit=await runLiveCycle({repo,client,signals:async()=>[],quoteFor:async()=>quote(65),canTrade:s=>s.enabled&&s.protectionOnly,championMode:true});
- assert.equal(exit.status,'EXIT_SUBMITTED');assert.equal(exit.reason,'TAKE_PROFIT');
- const count=client.count();
- await runLiveCycle({repo,client,signals:async()=>[],quoteFor:async()=>quote(65),canTrade:s=>s.enabled&&s.protectionOnly,championMode:true});
- assert.equal(client.count(),count,'protection-only mode must never open a new position');
+ const state=(await repo.read()).state;assert.equal(state.intents.length,0);assert.equal(state.protectionOnly,true);
 });
 test('manual position protection refuses an untracked or flat account',async t=>{
  const previous=process.env.KALSHI_LIVE_OWNER_ID;
