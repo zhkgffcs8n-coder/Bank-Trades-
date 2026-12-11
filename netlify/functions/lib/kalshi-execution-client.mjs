@@ -46,13 +46,16 @@ export function kalshiClient(credentials,{fetchImpl=fetch,environment='productio
   }throw Error('PAGINATION_LIMIT');
  }
  return {request,pages,
-  async positionSnapshot(){
+  async positionSnapshot({includeTickers=[]}={}){
    const startedAt=Date.now();
    // Position protection needs only positions, fills (basis/reconciliation),
    // and open orders (resting-order/pending-exit safety). Avoid unrelated
    // balance and settlement reads that increase 429 pressure.
    const positions=await pages('/trade-api/v2/portfolio/positions','market_positions');
-   const tickers=[...new Set(positions.filter(p=>Math.abs(Number(p.position_fp??p.position)||0)>1e-7).map(p=>p.ticker).filter(Boolean))];
+   const tickers=[...new Set([
+    ...positions.filter(p=>Math.abs(Number(p.position_fp??p.position)||0)>1e-7).map(p=>p.ticker).filter(Boolean),
+    ...(Array.isArray(includeTickers)?includeTickers:[]).filter(t=>typeof t==='string'&&t.length>0)
+   ])];
    const liveFills=[],historicalFills=[];
    // Kalshi moves older fills out of /portfolio/fills at a rolling cutoff.
    // Reconstruct each currently-open market from BOTH stores; ticker filters
