@@ -148,7 +148,7 @@ export function createLiveControl({getOwner=owner,getRuntime=runtime,getRelease=
   // it must not depend on the separate scheduled live-scalper owner setting.
   // A stale bot-settlement warning must not block the independent manual
   // position-only protector. Only an explicit reconcile action runs bot accounting.
-  if(action==='reconcile'||(action==='start'&&state.failure==='SETTLEMENT_MISMATCH')){
+  if(action==='reconcile'){
    const client=await live.client();
    const snapshot=await client.snapshot();
    const commit=getCommit();
