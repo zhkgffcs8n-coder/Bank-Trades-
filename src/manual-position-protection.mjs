@@ -95,6 +95,7 @@ export async function runManualPositionProtection({repo,client,quoteFor,now=Date
   state.manualProtectionPeaks??={};
   if(!positions.length){state.manualProtectionPeaks={};await persist(state);return {status:'NO_OPEN_KALSHI_POSITIONS',openPositions:0};}
   for(const p of positions){
+   if(snapshot.orders.some(order=>order.ticker===p.ticker&&order.status==='resting'))return {status:'WAITING_FOR_EXISTING_RESTING_ORDER',ticker:p.ticker};
    const quote=await quoteFor(p.ticker);
    const bid=quote?.[p.side+'Bid'];
    if(!quote||quote.ticker!==p.ticker||!fresh(quote.at,Date.now())||!Number.isFinite(quote.expiresAt)||quote.expiresAt<=Date.now()||
