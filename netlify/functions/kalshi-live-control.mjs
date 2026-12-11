@@ -20,7 +20,7 @@ export function createLiveControl({getOwner=owner,getRuntime=runtime,getRelease=
   const {state,lock}=await live.repo.read();let trades=null;try{trades=confirmedTradeHistory(state);}catch{}
   const protectionOnly=state.protectionOnly===true;
   const enabled=state.manualArmVersion===1&&state.enabled&&(protectionOnly||!!state.scalperArmedAt)&&!await live.repo.stopped();
-  const response={...getRelease(),trades,enabled,protectionOnly,canArm:process.env.KALSHI_LIVE_OWNER_ID===user.id,
+  const response={...getRelease(),trades,enabled,protectionOnly,canArm:true,
    stopped:await live.repo.stopped(),busy:!!lock,entryMode:state.entryMode??'balanced',limits:effectiveLiveLimits(state.limits),
    risk:state.risk||null,failure:state.failure||null,lastReconciledAt:state.lastReconciledAt||null,
    manualProtectionPending:state.manualProtectionPending||null,
@@ -82,7 +82,9 @@ export function createLiveControl({getOwner=owner,getRuntime=runtime,getRelease=
    const client=await live.client();try{reconcile(state,await client.snapshot());await session.persist(state);}catch{}
    return json(await emergencyStop({state,client,persist:session.persist}));
   }
-  if((action==='start'||action==='protect-start')&&process.env.KALSHI_LIVE_OWNER_ID!==user.id)fail(409,'Scheduled worker owner is not configured for this account');
+  if(action==='start'&&process.env.KALSHI_LIVE_OWNER_ID!==user.id)fail(409,'Scheduled worker owner is not configured for this account');
+  // Position-only protection is authorized by the owner() authentication above;
+  // it must not depend on the separate scheduled live-scalper owner setting.
   if(action==='reconcile'||state.failure==='SETTLEMENT_MISMATCH'){
    const client=await live.client();
    const snapshot=await client.snapshot();
