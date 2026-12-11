@@ -301,7 +301,7 @@ test('manual position protection refuses an untracked or flat account',async t=>
 test('direct Kalshi manual fills are reconstructed without any KaiBot entry intent',async()=>{
  const {deriveManualPositions}=await import('../src/manual-position-protection.mjs');
  const now=Date.now(),snapshot={complete:true,at:now,balanceCents:1000,orders:[],settlements:[],
-  positions:[{ticker:'KXBTC15M-TEST',position_fp:'2.00'}],
+  positions:[{ticker:'KXBTC15M-TEST',position_fp:'2.00',exchange_index:2,subaccount_number:1}],
   fills:[{fill_id:'manual-buy-1',order_id:'manual-order-1',ticker:'KXBTC15M-TEST',side:'yes',action:'buy',
    count_fp:'2.00',yes_price_dollars:'0.5000',no_price_dollars:'0.5000',fee_cost:'0.0200',created_time:new Date(now-1000).toISOString()}]};
  const positions=deriveManualPositions(snapshot,now);
@@ -327,7 +327,7 @@ test('manual Kalshi position protection submits a reduce-only exit from the acco
  };
  const result=await runManualPositionProtection({repo,client,quoteFor:async ticker=>({ticker,at:Date.now(),expiresAt:Date.now()+60000,upBid:60,upAsk:61,downBid:39,downAsk:40})});
  assert.equal(result.status,'MANUAL_EXIT_SUBMITTED');assert.equal(result.reason,'TAKE_PROFIT');
- assert.equal(created.reduce_only,true);assert.equal(created.side,'ask');assert.equal(created.count,'2.00');
+ assert.equal(created.reduce_only,true);assert.equal(created.side,'ask');assert.equal(created.count,'2.00');assert.equal(created.exchange_index,2);assert.equal(created.subaccount,1);
  const next=await runManualPositionProtection({repo,client,quoteFor:async ticker=>({ticker,at:Date.now(),expiresAt:Date.now()+60000,upBid:60,upAsk:61,downBid:39,downAsk:40})});
  assert.equal(next.status,'NO_OPEN_KALSHI_POSITIONS');
  assert.equal((await repo.read()).state.manualProtectionPending,null);
