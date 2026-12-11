@@ -130,8 +130,16 @@ test('continues to reconcile legacy sell fills',()=>{
   assert.equal(result.status,'EXIT_ORDER_RECONCILED');
 });
 
-test('rejects a fill whose Kalshi action/side does not close the position',()=>{
+test('uses Kalshi sold side as authoritative when outcome_side describes resulting exposure',()=>{
   const snapshot=exitSnapshot({side:'up'});
+  snapshot.fills[0].outcome_side='yes';
+  const result=verifyManualProtectionPending(pendingExit('up'),snapshot);
+  assert.equal(result.status,'EXIT_ORDER_RECONCILED');
+});
+
+test('rejects a fill whose sold side does not close the pending position',()=>{
+  const snapshot=exitSnapshot({side:'up'});
+  snapshot.fills[0].side='no';
   snapshot.fills[0].outcome_side='yes';
   const result=verifyManualProtectionPending(pendingExit('up'),snapshot);
   assert.equal(result.status,'EXIT_FILL_DIRECTION_MISMATCH');
