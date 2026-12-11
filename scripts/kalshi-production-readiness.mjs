@@ -6,7 +6,12 @@ export async function checkKalshiProductionReads(client,clock=Date.now){
    const result=await client.request('GET',path);
    return valid(result)?'VERIFIED':'INVALID_RESPONSE';
   }catch(error){
-   return /^KALSHI_HTTP_[0-9]{3}$/.test(error?.message)?error.message:'TRANSPORT_OR_SIGNING_ERROR';
+   if(/^KALSHI_HTTP_[0-9]{3}$/.test(error?.message)){
+    const detail=typeof error.authDetails==='string'?error.authDetails:
+     typeof error.exchangeCode==='string'?error.exchangeCode:null;
+    return detail?error.message+':'+detail:error.message;
+   }
+   return 'TRANSPORT_OR_SIGNING_ERROR';
   }
  };
  const [balance,orders]=await Promise.all([
