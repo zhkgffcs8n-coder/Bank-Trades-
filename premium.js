@@ -1134,20 +1134,3 @@ window.addEventListener('storage',event=>{if(event.key==='banktrades:manual-posi
 document.addEventListener('DOMContentLoaded',renderManualPositionPanel);
 setInterval(()=>{if(!document.hidden)renderManualPositionPanel()},1000);
 })();
-+(Math.abs(accountPnlCents)/100).toFixed(2):'WAITING FOR LIVE BID';
- totalValue.style.cssText='display:block;margin:6px 0;font-size:clamp(42px,8vw,62px);line-height:1.02;font-weight:1000;color:'+(accountValued?(accountPnlCents>=0?'#4ade80':'#fda4af'):'#fcd34d');
- const totalNote=document.createElement('small');
- totalNote.textContent=accountValued+' of '+accountOpen+' authenticated Kalshi position(s) valued at fresh matching bids'+(accountValued<accountOpen?' · remaining positions excluded until their quotes are fresh':'')+' · estimated before any unreported exit fees';
- totalNote.style.cssText='font-size:11px;color:#cbd5e1';
- total.append(totalLabel,totalValue,totalNote);list.prepend(total);
- const history=readManualExitHistory();
- if(history.length){const heading=document.createElement('strong');heading.textContent='RECENT RECORDED EXITS';heading.style.cssText='display:block;margin:12px 0 5px;font-size:12px';list.append(heading);
-  for(const item of history.slice(-5).reverse()){const row=document.createElement('small');row.style.cssText='display:block;padding:5px 0;border-top:1px solid #334155;font-size:11px';
-   row.textContent=item.asset+' '+String(item.side).toUpperCase()+' · '+item.ticker+' · exit '+Number(item.exitCents).toFixed(1)+'¢ · '+(Number(item.pnl)>=0?'+':'−')+'$'+Math.abs(Number(item.pnl)).toFixed(2)+' · '+new Date(item.closedAt).toLocaleTimeString()+' · USER-REPORTED, NOT EXCHANGE-VERIFIED';list.append(row);}
- }
-}
-window.addEventListener('banktrades:premium-contracts',renderManualPositionPanel);
-window.addEventListener('storage',event=>{if(event.key==='banktrades:manual-positions:v1'||event.key===manualExitHistoryKey)renderManualPositionPanel();});
-document.addEventListener('DOMContentLoaded',renderManualPositionPanel);
-setInterval(()=>{if(!document.hidden)renderManualPositionPanel()},1000);
-})();
