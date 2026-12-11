@@ -978,7 +978,7 @@ setInterval(refreshPaperPositions,12000);setInterval(()=>{update();refreshShared
    Read-only quotes and exit guidance only; this UI never submits exchange orders. */
 const manualExitHistoryKey='banktrades:manual-position-exits:v1';
 let manualPositionPanel=null;
-let liveAccountPositions=[],liveAccountPositionError=null,liveAccountProtectionLimits={profitPct:15,stopPct:8,trailPct:4,trailActivationPct:5};
+let liveAccountPositions=[],liveAccountPositionError=null,liveProtectionArmed=false,liveAccountProtectionLimits={profitPct:15,stopPct:8,trailPct:4,trailActivationPct:5};
 const liveAccountPeaks=new Map();
 function renderLiveAccountPositions(){
  const host=$('btKalshiAccountPositions');if(!host)return;
@@ -1002,7 +1002,7 @@ function renderLiveAccountPositions(){
   const payout='If '+p.side.toUpperCase()+' wins: payout $'+(p.potentialPayoutCents/100).toFixed(2)+' · estimated profit '+(p.potentialProfitCents>=0?'+':'−')+'$'+(Math.abs(p.potentialProfitCents)/100).toFixed(2);
   const detail=document.createElement('div');detail.style.cssText='font-size:12px;line-height:1.55;color:#dbeafe';
   detail.textContent='QTY '+p.qty+' · AVG ENTRY '+p.entryCents.toFixed(1)+'¢ · COST $'+(p.costCents/100).toFixed(2)+' · '+(fresh?'SELL VALUE NOW $'+(bid*p.qty/100).toFixed(2)+' · BID '+bid.toFixed(1)+'¢':'SELL VALUE NOW unavailable')+' · '+payout;
-  const note=document.createElement('small');note.textContent=reason?'AUTO-EXIT THRESHOLD: '+reason.replaceAll('_',' ')+' · automatic protection will submit the exit on its worker check.':fresh?'HOLD guidance · live quote age '+Math.max(0,((Date.now()-latestPositionQuoteAt)/1000).toFixed(1))+'s · estimated at executable bid, not a guaranteed fill.':'No matching fresh quote; no action recommendation.';
+  const note=document.createElement('small');note.textContent=reason?(liveProtectionArmed?'AUTO-EXIT THRESHOLD: '+reason.replaceAll('_',' ')+' · automatic protection will submit the exit on its worker check.':'SELL SIGNAL · PROTECTION IS OFF. Press START PROTECTION to enable automatic exits.') :fresh?'HOLD guidance · live quote age '+Math.max(0,((Date.now()-latestPositionQuoteAt)/1000).toFixed(1))+'s · estimated at executable bid, not a guaranteed fill.':'No matching fresh quote; no action recommendation.';
   note.style.cssText='display:block;margin-top:7px;font-size:10px;color:#cbd5e1';
   card.append(title,decision,pnlLine,detail,note);host.append(card);
   if(fresh){total+=pnl;valued++;}
@@ -1036,7 +1036,7 @@ function mountManualPositionPanel(){
   try{
    const r=await fetch('/.netlify/functions/kalshi-live-control?includePositions=1',{credentials:'same-origin',cache:'no-store'});
    const d=await r.json();if(!r.ok)throw Error(d.error||'Protection status unavailable');
-   const armed=d.enabled===true&&d.protectionOnly===true;
+   const armed=d.enabled===true&&d.protectionOnly===true;liveProtectionArmed=armed;
    start.disabled=!d.canArm||armed||d.busy||!d.manualPositions?.length;stop.disabled=!armed||d.busy;
    liveAccountPositions=Array.isArray(d.manualPositions)?d.manualPositions:[];
    liveAccountPositionError=d.manualPositionsError||null;liveAccountPositionCheckedAt=d.manualPositionsCheckedAt||Date.now();
