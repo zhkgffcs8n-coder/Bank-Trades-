@@ -58,7 +58,17 @@ export async function runLiveCycle({repo,client,signals,quoteFor,canTrade,champi
    // the champion replay; it only protects an already-open exchange position.
    const hardStop=championMode&&Number.isFinite(state.limits.stopPct)&&
     (bid-p.entryCents)/p.entryCents*100<=-state.limits.stopPct;
-   const reason=championMode?(championExit||(hardStop?'HARD_STOP_LOSS':null)):exitAction({...p,bidCents:quote[p.side+'Bid'],peakCents:state.peaks[p.ticker],profitPct:state.limits.profitPct,stopPct:state.limits.stopPct,trailPct:state.limits.trailPct,trailActivationPct:state.limits.trailActivationPct});
+   // Position Protector is an automatic exit layer on every PRO SCALPER
+   // position. It shares this reconciled position, quote, lock and submitIntent
+   // path, so it cannot create a second independent sell against the same lot.
+   // Champion entry/exit calls retain priority; protector profit/trailing
+   // triggers are the additional backstop and never alter entry decisions.
+   const protectorExit=championMode?exitAction({entryCents:p.entryCents,bidCents:bid,
+    peakCents:state.peaks[p.ticker],profitPct:state.limits.profitPct,
+    stopPct:state.limits.stopPct,trailPct:state.limits.trailPct,
+    trailActivationPct:state.limits.trailActivationPct}):null;
+   const reason=championMode?(championExit||(hardStop?'HARD_STOP_LOSS':null)||
+    (protectorExit?'POSITION_PROTECTOR_'+protectorExit:null)):exitAction({...p,bidCents:quote[p.side+'Bid'],peakCents:state.peaks[p.ticker],profitPct:state.limits.profitPct,stopPct:state.limits.stopPct,trailPct:state.limits.trailPct,trailActivationPct:state.limits.trailActivationPct});
    if(reason||!state.limits.unlimitedBudgets&&risk.dailyLossCents+risk.openCostCents>=Math.min(state.limits.lossCents,championMode?300:Infinity)||quote.expiresAt-Date.now()<30000){
     const intent=await submitIntent({state,client,persist,checkStopped:repo.stopped,snapshot:await client.snapshot(),signal:{ticker:p.ticker,at:Date.now()},quote,action:'sell',position:p});
     reconcile(state,await client.snapshot());await persist(state);return {status:'EXIT_SUBMITTED',reason:reason||'RISK_OR_EXPIRY',id:intent.id};
