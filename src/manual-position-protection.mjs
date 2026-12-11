@@ -91,13 +91,20 @@ export function verifyManualProtectionPending(pending,snapshot,now=Date.now()){
  // Current Kalshi fills: book_side=ask means this fill sold the held
  // outcome, while outcome_side describes the resulting exposure (opposite).
  // Legacy action/side fields remain a fallback for older API payloads.
+ const expectedExposure=oppositeSide(entryOutcome);
+ const expectedBookSide=expectedExposure==='yes'?'bid':'ask';
  const wrongDirection=fills.some(f=>{
+  // Kalshi's current schema: outcome_side is the exposure left by this
+  // fill; book_side is bid for YES exposure and ask for NO exposure.
+  // Selling an UP/YES holding therefore yields NO+ask; selling DOWN/NO
+  // yields YES+bid. Legacy action/side is used only when modern fields
+  // are absent.
   if(['yes','no'].includes(f.outcome_side)&&['bid','ask'].includes(f.book_side))
-   return f.book_side!=='ask'||f.outcome_side!==oppositeSide(entryOutcome);
+   return f.outcome_side!==expectedExposure||f.book_side!==expectedBookSide;
   if(f.action==='sell'&&['yes','no'].includes(f.side))
    return f.side!==entryOutcome;
   if(f.action==='sell'&&['yes','no'].includes(f.outcome_side))
-   return f.outcome_side!==oppositeSide(entryOutcome);
+   return f.outcome_side!==expectedExposure;
   return true;
  });
  if(wrongDirection)return {status:'EXIT_FILL_DIRECTION_MISMATCH'};
