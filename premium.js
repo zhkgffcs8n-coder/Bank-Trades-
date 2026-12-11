@@ -1097,12 +1097,14 @@ setInterval(()=>{if(!document.hidden)renderManualPositionPanel()},1000);
 +(Math.abs(pnlCents)/100).toFixed(2):'WAITING FOR LIVE BID';pnlValue.style.cssText='display:block;font-size:clamp(27px,5vw,39px);line-height:1.1;font-weight:1000;color:'+(quoteFresh&&Number.isFinite(pnlCents)?(pnlCents>=0?'#4ade80':'#fda4af'):'#fbbf24');
      pnl.append(pnlLabel,pnlValue);
      const detail=document.createElement('div');detail.textContent='ENTRY '+(Number.isFinite(entry)?entry.toFixed(1)+'¢':'—')+' · LIVE SELL BID '+(quoteFresh?bid.toFixed(1)+'¢':'STALE / UNVERIFIED')+' · QTY '+qty.toLocaleString()+' · '+(quoteFresh?'QUOTE '+Math.floor((Date.now()-p.quoteAt)/1000)+'s ago':'NO FRESH MATCHING BID');detail.style.cssText='margin-top:7px;font-size:12px;line-height:1.5;font-weight:800';
-     const marketRow=latestPositionQuotes.find(row=>row.market?.ticker===p.ticker);
-     const advicePosition={side,entry,qty,fees:0,ticker:p.ticker,peak:Number(p.peakCents)||entry};
-     const advice=quoteFresh?positionAdvice(advicePosition,marketRow?.market,p.quoteAt,engineSignals.find(sig=>sig.ticker===p.ticker)):null;
-     const decision=document.createElement('div');decision.style.cssText='margin-top:9px;padding:10px;border-radius:10px;font-size:clamp(16px,3vw,20px);font-weight:1000;background:'+(advice?.exit?'#450a0a':'#172554')+';color:'+(advice?.exit?'#fda4af':'#bfdbfe');
-     decision.textContent=quoteFresh?(advice?.action||('HOLD '+side.toUpperCase())):'WAIT · VERIFY LIVE BID';
-     const reason=document.createElement('small');reason.textContent=quoteFresh?(advice?.reason||'Monitoring the verified position.'):'No HOLD or SELL call until the matching Kalshi bid is fresh.';reason.style.cssText='display:block;margin-top:5px;font-size:11px;line-height:1.4;color:#cbd5e1';
+     const peak=Math.max(entry,Number(p.peakCents)||entry);
+     const roi=entry>0&&quoteFresh?(bid-entry)/entry*100:NaN;
+     const stopPct=Number(d.limits?.stopPct),profitPct=Number(d.limits?.profitPct);
+     const trailPct=Number(d.limits?.trailPct??4),trailActivationPct=Number(d.limits?.trailActivationPct??5);
+     const exitReason=!quoteFresh?null:roi<=-stopPct?'STOP_LOSS':roi>=profitPct?'TAKE_PROFIT':peak>=entry*(1+trailActivationPct/100)&&bid<=peak*(1-trailPct/100)?'TRAILING_EXIT':null;
+     const decision=document.createElement('div');decision.style.cssText='margin-top:9px;padding:10px;border-radius:10px;font-size:clamp(16px,3vw,20px);font-weight:1000;background:'+(exitReason?'#450a0a':'#172554')+';color:'+(exitReason?'#fda4af':'#bfdbfe');
+     decision.textContent=quoteFresh?(exitReason?'SELL '+side.toUpperCase()+' · '+exitReason.replaceAll('_',' '):'HOLD '+side.toUpperCase()):'WAIT · VERIFY LIVE BID';
+     const reason=document.createElement('small');reason.textContent=quoteFresh?(exitReason?'Exit threshold met · server must verify the fresh executable quote and account state before submitting a sell.':'No configured exit threshold reached · monitoring position.'):'No HOLD or SELL call until the matching Kalshi bid is fresh.';reason.style.cssText='display:block;margin-top:5px;font-size:11px;line-height:1.4;color:#cbd5e1';
      card.append(title,pnl,detail,decision,reason);accountList.append(card);
      if(quoteFresh&&Number.isFinite(pnlCents)){accountPnlCents+=pnlCents;valuedAccountPositions++;totalContracts+=qty;}
     }
