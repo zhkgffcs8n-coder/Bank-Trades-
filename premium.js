@@ -1014,10 +1014,10 @@ function mountManualPositionPanel(){
    const d=await r.json();if(!r.ok)throw Error(d.error||'Protection status unavailable');
    const armed=d.enabled===true,protectionOnly=d.protectionOnly===true,fullLive=armed&&!protectionOnly;
    const recoverable=d.staleLockRecoveryEligible===true;
-   liveStart.disabled=!d.canArm||fullLive||(!recoverable&&d.busy);
+   liveStart.disabled=!d.canArm||armed||(!recoverable&&d.busy);
    start.disabled=!d.canArm||protectionOnly||fullLive||(!recoverable&&d.busy);
    stop.disabled=!armed||d.busy;
-   liveStart.textContent=fullLive?'🟢 LIVE AUTO TRADING ARMED':'⚡ START LIVE AUTO TRADING';
+   liveStart.textContent=fullLive?'🟢 LIVE AUTO TRADING ARMED':protectionOnly?'STOP PROTECTION BEFORE LIVE START':'⚡ START LIVE AUTO TRADING';
    start.textContent=protectionOnly?'🟢 PROTECTION ARMED':'▶ START PROTECTION';
    accountList.replaceChildren();
    if(d.manualPositionsError){
