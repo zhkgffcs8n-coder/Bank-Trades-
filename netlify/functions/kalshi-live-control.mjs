@@ -90,7 +90,6 @@ export function createLiveControl({getOwner=owner,getRuntime=runtime,getRelease=
    const client=await live.client();try{reconcile(state,await client.snapshot());await session.persist(state);}catch{}
    return json(await emergencyStop({state,client,persist:session.persist}));
   }
-  if(action==='start'&&process.env.KALSHI_LIVE_OWNER_ID!==user.id)fail(409,'Scheduled worker owner is not configured for this account');
   // Position-only protection is authorized by the owner() authentication above;
   // it must not depend on the separate scheduled live-scalper owner setting.
   // A stale bot-settlement warning must not block the independent manual
@@ -131,11 +130,10 @@ export function createLiveControl({getOwner=owner,getRuntime=runtime,getRelease=
    // Validate and persist runner ownership before touching the enabled state.
    validateLimits(state.limits);
    const nextLimits=effectiveLiveLimits(state.limits);
-   if(action==='protect-start'){
-    // Owner identity is registered only by this owner-authenticated endpoint.
-    // The scheduled runner revalidates the owner's role before every tick.
-    await live.db.setJSON('runner-owner',{userId:user.id,configuredAt:Date.now(),source:'owner-authenticated-protection-arm'});
-   }
+   // Register this already-authenticated owner for the scheduled worker.
+   // The runner revalidates the owner's role before every tick; no separate
+   // deployment environment-variable handoff is required to start this account.
+   await live.db.setJSON('runner-owner',{userId:user.id,configuredAt:Date.now(),source:action==='start'?'owner-authenticated-live-arm':'owner-authenticated-protection-arm'});
    // Flip the stop fence before persisting enabled=true. A concurrent STOP
    // rejects the arm while the stored state is still disabled.
    await live.repo.startFence(startFence);
