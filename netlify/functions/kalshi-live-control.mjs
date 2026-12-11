@@ -28,6 +28,7 @@ export function createLiveControl({getOwner=owner,getRuntime=runtime,getRelease=
   const safeBase=!!lock&&lockAgeMs>=300000&&stopped&&!state.enabled&&!state.manualProtectionPending&&heartbeatStale;
   const lockRecoveryBlocker=!lock?null:lockAgeMs<300000?'LOCK_NOT_OLD_ENOUGH':state.enabled?'STATE_STILL_ENABLED':state.manualProtectionPending?'MANUAL_EXIT_PENDING':!stopped?'LIVE_STOP_FENCE_NOT_SET':!heartbeatStale?'WORKER_HEARTBEAT_STILL_FRESH':(!state.protectionOnly&&unresolvedIntents.length)?'UNRESOLVED_BOT_ORDERS':null;
   const response={...getRelease(),trades,enabled,protectionOnly,canArm:true,
+   officialScalperExecution:await live.db.get('official-scalper-execution/'+user.id,{type:'json'}),
    stopped,busy:!!lock,lockAgeMs,busyReason:lock?'EXECUTION_WORKER_BUSY':null,lockRecoveryBlocker,
    staleLockRecoveryEligible:safeBase&&!state.protectionOnly&&unresolvedIntents.length===0,
    protectionLockRecoveryEligible:safeBase,
