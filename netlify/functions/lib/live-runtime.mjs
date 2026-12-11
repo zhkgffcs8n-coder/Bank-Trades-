@@ -38,7 +38,7 @@ export async function runtime(userId){
   const session=await repo.acquire();
   try{
    const state=session.state;
-   if(!state.enabled||!state.scalperArmedAt||at<state.scalperArmedAt||await repo.stopped())return {status:'LIVE_OFF_OR_EVENT_BEFORE_ARM'};
+   if(!state.enabled||state.protectionOnly===true||!state.scalperArmedAt||at<state.scalperArmedAt||await repo.stopped())return {status:'LIVE_OFF_OR_EVENT_BEFORE_ARM'};
    if(cross&&state.crossCoinArmed!==true)return {status:'START_REQUIRED_FOR_CROSS_COIN'};
    state.scalperEvents??={};
    const slot=cross?'cross-'+stage:stage;
@@ -50,7 +50,7 @@ export async function runtime(userId){
   return live.tick();
  },async tick(){
   const record=await repo.read();
-  const armed=record.state.manualArmVersion===1&&record.state.enabled&&!!record.state.scalperArmedAt&&!await repo.stopped();
+  const armed=record.state.manualArmVersion===1&&record.state.enabled&&(record.state.protectionOnly===true||!!record.state.scalperArmedAt)&&!await repo.stopped();
   const report=async result=>{
    await db.setJSON('heartbeat/'+user.id,{at:Date.now(),result,commit:liveBuildCommit()});
    return result;
@@ -62,9 +62,10 @@ export async function runtime(userId){
    return report({status:'ARMED_WAITING',reason:/^[A-Z0-9_]+$/.test(error.message)?error.message:'KALSHI_CLIENT_UNAVAILABLE'});
   }
   let intakeStatus='NO_SIGNAL';
-  const result=await runLiveCycle({repo,client:exchange,canTrade:state=>state.manualArmVersion===1&&state.enabled&&!!state.scalperArmedAt,
+  const result=await runLiveCycle({repo,client:exchange,canTrade:state=>state.manualArmVersion===1&&state.enabled&&(state.protectionOnly===true||!!state.scalperArmedAt),
    championMode:true,waitForDependencies:true,signalStatus:()=>intakeStatus,
    signals:async state=>{
+    if(state.protectionOnly===true){intakeStatus='POSITION_PROTECTION_ONLY';return [];}
     const at=Date.now(),events=Object.values(state.scalperEvents??{}).filter(event=>at>=event.at&&at-event.at<=10000);
     intakeStatus=events.length?'OFFICIAL_SCALPER_EVENT':'WAITING_FOR_FRESH_OFFICIAL_SCALPER_EVENT';
     return events.filter(event=>!event.action.startsWith('BUY ')||!events.some(exit=>
