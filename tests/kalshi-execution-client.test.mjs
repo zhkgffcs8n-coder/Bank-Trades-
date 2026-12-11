@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {generateKeyPairSync} from 'node:crypto';
 import {kalshiClient} from '../netlify/functions/lib/kalshi-execution-client.mjs';
 
-const credentials={keyId:'test-key',privateKeyPem:`-----BEGIN PRIVATE KEY-----
-MC4CAQAwBQYDK2VwBCIEIFu5z9u9lG9u0Q0V3f4d9t5s4q2s1v8x7y6z5a4b3c2d
------END PRIVATE KEY-----`};
+const {privateKey}=generateKeyPairSync('ed25519');
+const credentials={keyId:'test-key',privateKeyPem:privateKey.export({type:'pkcs8',format:'pem'})};
 
 test('manual exit snapshot includes archived orders for a closed market ticker',async()=>{
  const ticker='KXBTC15M-TEST';
