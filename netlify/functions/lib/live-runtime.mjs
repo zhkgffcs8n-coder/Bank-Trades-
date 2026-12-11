@@ -76,7 +76,7 @@ export async function runtime(userId){
    }});
    return report(result);
   }
-  const result=await runLiveCycle({repo,client:exchange,canTrade:state=>state.manualArmVersion===1&&state.enabled&&(state.protectionOnly===true||!!state.scalperArmedAt),
+  let result=await runLiveCycle({repo,client:exchange,canTrade:state=>state.manualArmVersion===1&&state.enabled&&(state.protectionOnly===true||!!state.scalperArmedAt),
    championMode:true,waitForDependencies:true,signalStatus:()=>intakeStatus,
    signals:async state=>{
     if(state.protectionOnly===true){intakeStatus='POSITION_PROTECTION_ONLY';return [];}
@@ -89,6 +89,15 @@ export async function runtime(userId){
     const at=Date.now(),data=await exchange.request('GET','/trade-api/v2/markets/'+encodeURIComponent(ticker)),m=data.market;
     return parseLiveQuote(m,ticker,at,Date.now());
    }});
+  // An entry cycle returns as soon as the exchange accepts the order.
+  // Run one immediate second pass after the first cycle has released its lock:
+  // if Kalshi already confirms the fill, the linked Position Protector checks
+  // it in this same signal round; otherwise reconciliation safely waits.
+  if(result.status==='ENTRY_SUBMITTED'){
+   const followUp=await live.tick();
+   result={...result,positionProtectionCheck:followUp.status,
+    positionProtectionReason:followUp.reason||null};
+  }
   // Immediately synchronize the visible tracker from Kalshi's confirmed
   // account snapshot after an entry/exit. The tracker never infers fills from
   // the Pro Scalper signal itself.
