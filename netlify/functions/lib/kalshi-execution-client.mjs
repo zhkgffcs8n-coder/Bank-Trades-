@@ -21,11 +21,12 @@ export function kalshiClient(credentials,{fetchImpl=fetch,environment='productio
    if(response.ok)return response.json();
    if(method!=='GET'||response.status!==429||attempt>=2){
     const error=Error('KALSHI_HTTP_'+response.status);
-    if(environment==='demo'&&method==='POST'){
-     const data=await response.json().catch(()=>null);
-     const code=data?.error?.code;
-     if(typeof code==='string'&&/^[a-z][a-z_]{2,45}$/.test(code))error.exchangeCode=code;
-    }
+    const data=await response.clone().json().catch(()=>null);
+    const code=data?.error?.code,details=data?.error?.details;
+    // Log only allowlisted machine-readable auth diagnostics, never response
+    // bodies, account information, or credential material.
+    if(typeof code==='string'&&/^[a-z][a-z_]{2,45}$/.test(code))error.exchangeCode=code;
+    if(typeof details==='string'&&/^[A-Z0-9_]{2,64}$/.test(details))error.authDetails=details;
     throw error;
    }
    const retryAfter=response.headers?.get('retry-after');
