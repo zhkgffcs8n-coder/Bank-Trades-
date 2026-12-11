@@ -987,7 +987,7 @@ function readManualExitHistory(){
 function mountManualPositionPanel(){
  // The reference terminal puts the live account-position protector in the
  // left command column, directly beside the Pro Scalper column on the right.
- const preferredHost=document.querySelector('.bt-command-grid.bt-command-stacked .bt-command-left');
+ const preferredHost=document.querySelector('.bt-command-grid.bt-command-stacked .bt-command-middle');
  if(manualPositionPanel?.isConnected){
   if(preferredHost&&manualPositionPanel.parentElement!==preferredHost)preferredHost.prepend(manualPositionPanel);
   return manualPositionPanel;
