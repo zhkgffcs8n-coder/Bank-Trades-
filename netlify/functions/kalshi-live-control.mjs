@@ -57,7 +57,7 @@ export function createLiveControl({getOwner=owner,getRuntime=runtime,getRelease=
  if(action==='tick')return json(await live.tick());
  if(action==='stop'||action==='emergency-stop'||action==='protect-stop')await live.repo.stop();
  const startFence=action==='start'||action==='protect-start'?await live.repo.fence():null;
- const attempts=action==='start'||action==='reconcile'?13:1;
+ const attempts=action==='start'||action==='reconcile'||action==='protect-start'?20:1;
  let session;
  for(let attempt=1;attempt<=attempts;attempt++){
   try{session=await live.repo.acquire();break;}catch(e){
