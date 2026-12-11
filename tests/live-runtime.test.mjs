@@ -374,3 +374,38 @@ test('a failed concurrent-start fence never persists an enabled protector',async
  assert.equal(await repo.stopped(),true);
  repo.startFence=original;
 });
+
+
+test('stale idle lock recovery requires stopped state, old heartbeat and no pending orders',async()=>{
+ const now=Date.now(),db=database(),repo=liveRepository(db,id);
+ const seed=await repo.acquire();await seed.persist(seed.state);await seed.release();
+ const current=await db.getWithMetadata('owner/'+id);
+ await db.setJSON('owner/'+id,{state:current.data.state,lock:{token:'stale',at:now-360000}},{onlyIfMatch:current.etag});
+ const recovered=await repo.recoverStaleLock({maxAgeMs:300000,now});
+ assert.deepEqual(recovered,{recovered:true,reason:'STALE_IDLE_LOCK_RECOVERED'});
+ const next=await repo.acquire();await next.release();
+});
+
+test('stale lock recovery refuses active fences, fresh heartbeats and pending exits',async()=>{
+ const now=Date.now();
+ for(const mode of ['active-fence','fresh-heartbeat','pending-exit']){
+  const db=database(),repo=liveRepository(db,id),seed=await repo.acquire();
+  seed.state.enabled=false;seed.state.protectionOnly=false;
+  if(mode==='pending-exit')seed.state.manualProtectionPending={ticker:'BTC-ROUND',status:'SUBMITTED'};
+  await seed.persist(seed.state);await seed.release();
+  const current=await db.getWithMetadata('owner/'+id);
+  await db.setJSON('owner/'+id,{state:current.data.state,lock:{token:'stale',at:now-360000}},{onlyIfMatch:current.etag});
+  if(mode==='active-fence')await repo.startFence(null);
+  if(mode==='fresh-heartbeat')await db.setJSON('heartbeat/'+id,{at:now,result:{status:'RUNNING'}});
+  const result=await repo.recoverStaleLock({maxAgeMs:300000,now});
+  assert.equal(result.recovered,false,mode);
+ }
+});
+
+test('fresh execution lock is never recovered',async()=>{
+ const db=database(),repo=liveRepository(db,id),seed=await repo.acquire();await seed.release();
+ const current=await db.getWithMetadata('owner/'+id);
+ await db.setJSON('owner/'+id,{state:current.data.state,lock:{token:'fresh',at:Date.now()}},{onlyIfMatch:current.etag});
+ const result=await repo.recoverStaleLock({maxAgeMs:300000});
+ assert.deepEqual(result,{recovered:false,reason:'LOCK_NOT_STALE'});
+});
