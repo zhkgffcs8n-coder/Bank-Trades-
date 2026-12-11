@@ -6,9 +6,9 @@ const tickerOf=x=>x?.ticker||x?.market_ticker;
 const quantityOf=x=>num(x?.position_fp??x?.position);
 const fillQuantity=f=>num(f?.count_fp??f?.count);
 const tradedSide=f=>{
- if(['yes','no'].includes(f?.side))return f.side;
  if(['yes','no'].includes(f?.outcome_side)&&['buy','sell'].includes(f?.action))
   return f.action==='buy'?f.outcome_side:(f.outcome_side==='yes'?'no':'yes');
+ if(['yes','no'].includes(f?.side))return f.side;
  return null;
 };
 const fillPrice=f=>{const side=tradedSide(f);return num(side==='yes'?f.yes_price_dollars:side==='no'?f.no_price_dollars:NaN);};
