@@ -1487,15 +1487,15 @@ function render(d){
  for(const p of positions){
   const pnl=Number.isFinite(p.estimatedPnlCents)?money(p.estimatedPnlCents):'WAITING FOR FRESH BID';
   const roi=Number.isFinite(p.bidCents)&&p.entryCents>0?(p.bidCents-p.entryCents)/p.entryCents*100:null;
-  const l=d.limits||{},peak=p.entryCents;
-  const reason=roi===null?null:roi<=-Number(l.stopPct)?'STOP LOSS':roi>=Number(l.profitPct)?'TAKE PROFIT':null;
+  const l=d.limits||{},peak=Number.isFinite(p.peakCents)?p.peakCents:p.entryCents;
+  const reason=roi===null?null:roi<=-Number(l.stopPct)?'STOP LOSS':roi>=Number(l.profitPct)?'TAKE PROFIT':peak>=p.entryCents*(1+Number(l.trailActivationPct)/100)&&p.bidCents<=peak*(1-Number(l.trailPct)/100)?'TRAILING EXIT':null;
   const signal=reason?'SELL · '+reason:'HOLD '+(p.side==='up'?'UP':'DOWN');
   const color=reason?'#f87171':p.side==='up'?'#4ade80':'#60a5fa';
   const card=document.createElement('div');card.style.cssText='margin:12px 0;padding:14px;border:1px solid #475569;border-radius:12px;background:#0b1728';
   const h=document.createElement('div');h.textContent=p.ticker+' · '+String(p.side).toUpperCase()+' · '+p.qty+' CONTRACTS';h.style.cssText='font-size:15px;font-weight:900';
   const sig=document.createElement('div');sig.textContent=signal;sig.style.cssText='font-size:clamp(24px,6vw,34px);font-weight:1000;color:'+color+';margin:8px 0';
   const val=document.createElement('div');val.textContent=pnl;val.style.cssText='font-size:clamp(32px,8vw,46px);font-weight:1000;color:'+(Number(p.estimatedPnlCents)>=0?'#4ade80':'#f87171')+';line-height:1.15';
-  const detail=document.createElement('div');detail.textContent='ENTRY '+pct(p.entryCents)+' · LIVE EXIT BID '+pct(p.bidCents)+(roi===null?'':' · ROI '+roi.toFixed(1)+'%');detail.style.cssText='font-size:13px;color:#cbd5e1;margin-top:8px';
+  const detail=document.createElement('div');detail.textContent='ENTRY '+pct(p.entryCents)+' · LIVE EXIT BID '+pct(p.bidCents)+' · TRACKED PEAK '+pct(peak)+(roi===null?'':' · ROI '+roi.toFixed(1)+'%');detail.style.cssText='font-size:13px;color:#cbd5e1;margin-top:8px';
   const note=document.createElement('div');note.textContent=reason?'Exit threshold reached; exchange fill confirmation is still required.':'Hold signal follows the current position direction; it is not a guarantee.';note.style.cssText='font-size:11px;color:#94a3b8;margin-top:6px';
   card.append(h,sig,val,detail,note);rows.append(card);
  }
