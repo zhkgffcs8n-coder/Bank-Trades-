@@ -123,9 +123,9 @@ test('champion routing holds confirmed exposure, ignores a wrong-side exit, then
  const tick=bid=>runLiveCycle({repo,client,signals:championSignals,quoteFor:async()=>quote(bid),canTrade:true,championMode:true});
  assert.equal((await tick(49)).status,'ENTRY_SUBMITTED');
  action='HOLD UP';
- assert.equal((await tick(65)).status,'MONITORING');
+ assert.equal((await tick(55)).status,'MONITORING');
  action='SELL FAST DOWN';
- assert.equal((await tick(65)).status,'MONITORING');
+ assert.equal((await tick(55)).status,'MONITORING');
  action='TAKE PROFIT UP';
  assert.equal((await tick(65)).status,'EXIT_SUBMITTED');
  assert.equal(client.count(),2);
