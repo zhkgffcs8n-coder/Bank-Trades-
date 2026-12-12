@@ -1012,6 +1012,13 @@ function mountManualPositionPanel(){
   try{
    const r=await fetch('/.netlify/functions/kalshi-live-control?includePositions=1',{credentials:'same-origin',cache:'no-store'});
    const d=await r.json();if(!r.ok)throw Error(d.error||'Protection status unavailable');
+   // The lower HYPE card is a browser-only manual tracker, not the Kalshi ledger.
+   // When the authenticated account endpoint successfully confirms zero open
+   // positions, remove only its stale HYPE display record; retain exit history.
+   if(!d.manualPositionsError&&Array.isArray(d.manualPositions)&&d.manualPositions.length===0){
+    const local=readManualPositionsForPanel();
+    if(Object.prototype.hasOwnProperty.call(local,'HYPE')){delete local.HYPE;localStorage.setItem('banktrades:manual-positions:v1',JSON.stringify(local));}
+   }
    const armed=d.enabled===true,protectionOnly=d.protectionOnly===true,fullLive=armed&&!protectionOnly;
    const liveRecoverable=d.staleLockRecoveryEligible===true;
    const protectionRecoverable=d.protectionLockRecoveryEligible===true;

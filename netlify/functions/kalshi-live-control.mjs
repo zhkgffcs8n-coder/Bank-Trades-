@@ -26,7 +26,7 @@ export function createLiveControl({getOwner=owner,getRuntime=runtime,getRelease=
   const heartbeatStale=!Number.isFinite(heartbeat?.at)||Date.now()-heartbeat.at>=300000;
   const unresolvedIntents=(state.intents||[]).filter(i=>!['RECONCILED','ABORTED'].includes(i.status));
   const safeBase=!!lock&&lockAgeMs>=300000&&stopped&&!state.enabled&&!state.manualProtectionPending&&heartbeatStale;
-  const lockRecoveryBlocker=!lock?null:lockAgeMs<300000?'LOCK_NOT_OLD_ENOUGH':state.enabled?'STATE_STILL_ENABLED':state.manualProtectionPending?'MANUAL_EXIT_PENDING':!stopped?'LIVE_STOP_FENCE_NOT_SET':!heartbeatStale?'WORKER_HEARTBEAT_STILL_FRESH':(!state.protectionOnly&&unresolvedIntents.length)?'UNRESOLVED_BOT_ORDERS':null;
+  const lockRecoveryBlocker=!lock?null:lockAgeMs<300000?'LOCK_NOT_OLD_ENOUGH':state.manualProtectionPending?'MANUAL_EXIT_PENDING':!stopped?'LIVE_STOP_FENCE_NOT_SET':!heartbeatStale?'WORKER_HEARTBEAT_STILL_FRESH':(state.enabled||(!state.protectionOnly&&unresolvedIntents.length))?'EXCHANGE_RECONCILIATION_REQUIRED':null;
   const response={...getRelease(),trades,enabled,protectionOnly,canArm:true,
    officialScalperExecution:await live.db.get('official-scalper-execution/'+user.id,{type:'json'}),
    stopped,busy:!!lock,lockAgeMs,busyReason:lock?'EXECUTION_WORKER_BUSY':null,lockRecoveryBlocker,
@@ -98,7 +98,7 @@ export function createLiveControl({getOwner=owner,getRuntime=runtime,getRelease=
  // requires all prior bot intents reconciled; exit-only protection may recover
  // around unrelated historical intents, but never an active worker, pending
  // manual exit, fresh heartbeat, enabled state, or live stop-fence.
- if(action==='start'||action==='protect-start'){
+ if(action==='start'||action==='protect-start'||action==='stop'||action==='emergency-stop'||action==='protect-stop'){
   let manualExitVerification=null;
   const current=(await live.repo.read()).state;
   if(current.manualProtectionPending){
@@ -112,9 +112,21 @@ export function createLiveControl({getOwner=owner,getRuntime=runtime,getRelease=
     return json({enabled:false,error:'MANUAL_EXIT_PENDING',reason:/^[A-Z0-9_:.-]+$/.test(error.message||'')?error.message:'KALSHI_EXIT_RECONCILIATION_UNAVAILABLE'},409);
    }
   }
-  const recovery=await live.repo.recoverStaleLock({maxAgeMs:300000,protectionOnly:action==='protect-start',manualExitVerification});
-  if(recovery.reason==='EXECUTION_STATE_NOT_SAFE_TO_RECOVER'||recovery.reason==='LIVE_FENCE_NOT_STOPPED'||recovery.reason==='WORKER_HEARTBEAT_STILL_FRESH'||recovery.reason==='STATE_CHANGED_DURING_RECOVERY'||recovery.reason==='MANUAL_EXIT_PENDING')
-   return json({enabled:false,error:recovery.reason,reason:recovery.reason},409);
+  const beforeRecovery=await live.repo.read();
+  let exchangeSnapshot=null;
+  const staleLock=beforeRecovery.lock&&Number.isFinite(beforeRecovery.lock.at)&&Date.now()-beforeRecovery.lock.at>=300000;
+  const unresolvedBefore=(beforeRecovery.state.intents||[]).some(i=>!['RECONCILED','ABORTED'].includes(i.status));
+  if(staleLock&&(beforeRecovery.state.enabled===true||(!beforeRecovery.state.protectionOnly&&unresolvedBefore))){
+   try{
+    const readClient=await live.client(false);
+    exchangeSnapshot=await readClient.snapshot();
+   }catch(error){
+    return json({enabled:false,error:'STALE_LOCK_EXCHANGE_VERIFICATION_FAILED',reason:/^[A-Z0-9_:.-]+$/.test(error.message||'')?error.message:'KALSHI_SNAPSHOT_UNAVAILABLE'},409);
+   }
+  }
+  const recovery=await live.repo.recoverStaleLock({maxAgeMs:300000,protectionOnly:action==='protect-start',manualExitVerification,exchangeSnapshot});
+  if(!recovery.recovered&&!['NO_LOCK','LOCK_NOT_STALE'].includes(recovery.reason))
+   return json({enabled:false,error:recovery.reason,reason:recovery.reason,stopRequested:action==='stop'||action==='emergency-stop'||action==='protect-stop',cancelled:false},409);
  }
  const startFence=action==='start'||action==='protect-start'?await live.repo.fence():null;
  const attempts=action==='start'||action==='protect-start'||action==='reconcile'?61:1;

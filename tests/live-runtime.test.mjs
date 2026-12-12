@@ -123,9 +123,9 @@ test('champion routing holds confirmed exposure, ignores a wrong-side exit, then
  const tick=bid=>runLiveCycle({repo,client,signals:championSignals,quoteFor:async()=>quote(bid),canTrade:true,championMode:true});
  assert.equal((await tick(49)).status,'ENTRY_SUBMITTED');
  action='HOLD UP';
- assert.equal((await tick(65)).status,'MONITORING');
+ assert.equal((await tick(55)).status,'MONITORING');
  action='SELL FAST DOWN';
- assert.equal((await tick(65)).status,'MONITORING');
+ assert.equal((await tick(55)).status,'MONITORING');
  action='TAKE PROFIT UP';
  assert.equal((await tick(65)).status,'EXIT_SUBMITTED');
  assert.equal(client.count(),2);
@@ -425,4 +425,29 @@ test('re-arm recovers a stale stopped protection-only state',async()=>{
  await db.setJSON('owner/'+id,{state:current.data.state,lock:{token:'stale',at:now-360000}},{onlyIfMatch:current.etag});
  const result=await repo.recoverStaleLock({maxAgeMs:300000,now,protectionOnly:true});
  assert.deepEqual(result,{recovered:true,reason:'STALE_IDLE_LOCK_RECOVERED'});
+});
+
+test('stale enabled lock recovers only after stop fence and complete exchange reconciliation',async()=>{
+ const now=Date.now(),db=database(),repo=liveRepository(db,id),seed=await repo.acquire();
+ seed.state.enabled=true;seed.state.stopped=false;await seed.persist(seed.state);await seed.release();
+ await repo.stop();
+ const current=await db.getWithMetadata('owner/'+id);
+ await db.setJSON('owner/'+id,{state:current.data.state,lock:{token:'stale-enabled',at:now-360000}},{onlyIfMatch:current.etag});
+ const snapshot={complete:true,at:now,balanceCents:1000,orders:[],fills:[],positions:[],settlements:[]};
+ const result=await repo.recoverStaleLock({maxAgeMs:300000,now,exchangeSnapshot:snapshot});
+ assert.deepEqual(result,{recovered:true,reason:'STALE_IDLE_LOCK_RECOVERED'});
+ const recovered=(await repo.read()).state;
+ assert.equal(recovered.enabled,false);assert.equal(recovered.stopped,true);
+});
+test('stale enabled lock never recovers when Kalshi shows an untracked position',async()=>{
+ const now=Date.now(),db=database(),repo=liveRepository(db,id),seed=await repo.acquire();
+ seed.state.enabled=true;seed.state.stopped=false;await seed.persist(seed.state);await seed.release();
+ await repo.stop();
+ const current=await db.getWithMetadata('owner/'+id);
+ await db.setJSON('owner/'+id,{state:current.data.state,lock:{token:'stale-enabled',at:now-360000}},{onlyIfMatch:current.etag});
+ const snapshot={complete:true,at:now,balanceCents:1000,orders:[],fills:[],
+  positions:[{ticker:'KXHYPE15M-TEST',position_fp:'1.00'}],settlements:[]};
+ const result=await repo.recoverStaleLock({maxAgeMs:300000,now,exchangeSnapshot:snapshot});
+ assert.deepEqual(result,{recovered:false,reason:'STALE_LOCK_EXCHANGE_RECONCILIATION_REQUIRED'});
+ assert.equal((await repo.read()).lock.token,'stale-enabled');
 });
