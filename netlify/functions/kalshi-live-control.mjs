@@ -98,7 +98,7 @@ export function createLiveControl({getOwner=owner,getRuntime=runtime,getRelease=
  // requires all prior bot intents reconciled; exit-only protection may recover
  // around unrelated historical intents, but never an active worker, pending
  // manual exit, fresh heartbeat, enabled state, or live stop-fence.
- if(action==='start'||action==='protect-start'){
+ if(action==='start'||action==='protect-start'||action==='stop'||action==='emergency-stop'||action==='protect-stop'){
   let manualExitVerification=null;
   const current=(await live.repo.read()).state;
   if(current.manualProtectionPending){
@@ -125,8 +125,8 @@ export function createLiveControl({getOwner=owner,getRuntime=runtime,getRelease=
    }
   }
   const recovery=await live.repo.recoverStaleLock({maxAgeMs:300000,protectionOnly:action==='protect-start',manualExitVerification,exchangeSnapshot});
-  if(recovery.reason==='EXECUTION_STATE_NOT_SAFE_TO_RECOVER'||recovery.reason==='LIVE_FENCE_NOT_STOPPED'||recovery.reason==='WORKER_HEARTBEAT_STILL_FRESH'||recovery.reason==='STATE_CHANGED_DURING_RECOVERY'||recovery.reason==='MANUAL_EXIT_PENDING')
-   return json({enabled:false,error:recovery.reason,reason:recovery.reason},409);
+  if(!recovery.recovered&&!['NO_LOCK','LOCK_NOT_STALE'].includes(recovery.reason))
+   return json({enabled:false,error:recovery.reason,reason:recovery.reason,stopRequested:action==='stop'||action==='emergency-stop'||action==='protect-stop',cancelled:false},409);
  }
  const startFence=action==='start'||action==='protect-start'?await live.repo.fence():null;
  const attempts=action==='start'||action==='protect-start'||action==='reconcile'?61:1;
