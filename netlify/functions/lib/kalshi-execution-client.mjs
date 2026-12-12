@@ -21,7 +21,7 @@ export function kalshiClient(credentials,{fetchImpl=fetch,environment='productio
    if(response.ok)return response.json();
    if(method!=='GET'||response.status!==429||attempt>=2){
     const error=Error('KALSHI_HTTP_'+response.status);
-    const data=await response.clone().json().catch(()=>null);
+    const data=typeof response.clone==='function'?await response.clone().json().catch(()=>null):null;
     const code=data?.error?.code,details=data?.error?.details;
     // Log only allowlisted machine-readable auth diagnostics, never response
     // bodies, account information, or credential material.
