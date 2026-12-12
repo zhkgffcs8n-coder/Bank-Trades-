@@ -12,6 +12,8 @@
 </head>
 <body class="bt-command-v9">
 <main class="venue-desk poly-workspace">
+  <div id="coinbaseDirect" hidden aria-hidden="true"></div>
+  <script src="/coinbase-direct.js" defer></script>
   <header class="poly-header">
     <div>
       <a class="brand" href="/dashboard">BANK <span>TRADES</span> PRO</a>
@@ -26,6 +28,11 @@
   <section class="card poly-callboard" aria-labelledby="poly-callboard-title">
     <h1 id="poly-callboard-title">Polymarket Pro Scalper</h1>
     <nav id="poly-coins" aria-label="Live Pro Scalper calls by coin"></nav>
+  </section>
+  <section class="card poly-cross-coin" aria-labelledby="poly-cross-title">
+    <h2 id="poly-cross-title">POLYMARKET CROSS COIN CALLER</h2>
+    <p id="poly-cross-status" role="status">Waiting for fresh Polymarket quotes.</p>
+    <div id="poly-cross-calls" class="poly-cross-grid"></div>
   </section>
   <section class="card venue-card poly-scalper-panel" aria-labelledby="poly-title">
     <h2 id="poly-title">BTC Up or Down</h2>
