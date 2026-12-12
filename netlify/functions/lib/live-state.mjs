@@ -1,5 +1,5 @@
 import {randomUUID} from 'node:crypto';
-import {initialState} from '../../../src/live-execution.mjs';
+import {initialState,reconcile} from '../../../src/live-execution.mjs';
 export function liveRepository(db,userId,{recoverDemoLock}={}){
  if(!/^[a-zA-Z0-9_-]{8,128}$/.test(userId))throw Error('INVALID_OWNER_ID');
  const key='owner/'+userId;
@@ -27,8 +27,9 @@ export function liveRepository(db,userId,{recoverDemoLock}={}){
   async stopped(){return (await db.get(stopKey,{type:'json'}))?.stopped!==false;},
   async startFence(expected){const current=await db.getWithMetadata(stopKey,{type:'json'});if((current?.etag||null)!==expected)throw Error('STOP_CHANGED_DURING_START');const r=await db.setJSON(stopKey,{stopped:false,token:randomUUID(),at:Date.now()},current?{onlyIfMatch:current.etag}:{onlyIfNew:true});if(!r.modified)throw Error('STOP_CHANGED_DURING_START');},
   async fence(){return (await db.getWithMetadata(stopKey,{type:'json'}))?.etag||null;},
-  async recoverStaleLock({maxAgeMs=300000,now=Date.now(),protectionOnly=false,manualExitVerification=null}={}){
-   const current=await read(),lock=current?.data?.lock,state=current?.data?.state||initialState();
+  async recoverStaleLock({maxAgeMs=300000,now=Date.now(),protectionOnly=false,manualExitVerification=null,exchangeSnapshot=null}={}){
+   const current=await read(),lock=current?.data?.lock;
+   let state=structuredClone(current?.data?.state||initialState());
    if(!lock)return {recovered:false,reason:'NO_LOCK'};
    if(!Number.isFinite(lock.at)||now-lock.at<maxAgeMs)return {recovered:false,reason:'LOCK_NOT_STALE'};
    if(state.manualProtectionPending){
@@ -43,13 +44,27 @@ export function liveRepository(db,userId,{recoverDemoLock}={}){
     state.manualProtectionHistory=state.manualProtectionHistory.slice(-100);
     state.manualProtectionPending=null;
    }
-   if(state.enabled===true||(state.protectionOnly===true&&!protectionOnly)||
-      (!protectionOnly&&(state.intents||[]).some(i=>!['RECONCILED','ABORTED'].includes(i.status))))
+   if(state.protectionOnly===true&&!protectionOnly)
     return {recovered:false,reason:'EXECUTION_STATE_NOT_SAFE_TO_RECOVER'};
    if(!await this.stopped())return {recovered:false,reason:'LIVE_FENCE_NOT_STOPPED'};
    const heartbeat=await db.get('heartbeat/'+userId,{type:'json'});
    if(Number.isFinite(heartbeat?.at)&&now-heartbeat.at<maxAgeMs)
     return {recovered:false,reason:'WORKER_HEARTBEAT_STILL_FRESH'};
+   const unresolved=(state.intents||[]).some(i=>!['RECONCILED','ABORTED'].includes(i.status));
+   // A crashed worker may leave enabled=true forever. Recover only after a fresh,
+   // complete exchange snapshot proves every bot order/fill/position is reconciled.
+   if(state.enabled===true||(!protectionOnly&&unresolved)){
+    if(!exchangeSnapshot?.complete||!Number.isFinite(exchangeSnapshot.at)||now-exchangeSnapshot.at<0||now-exchangeSnapshot.at>10000)
+     return {recovered:false,reason:'STALE_LOCK_EXCHANGE_VERIFICATION_REQUIRED'};
+    try{reconcile(state,structuredClone(exchangeSnapshot),now);}catch{
+     return {recovered:false,reason:'STALE_LOCK_EXCHANGE_RECONCILIATION_REQUIRED'};
+    }
+    if((state.intents||[]).some(i=>!['RECONCILED','ABORTED'].includes(i.status)))
+     return {recovered:false,reason:'STALE_LOCK_EXCHANGE_RECONCILIATION_REQUIRED'};
+   }
+   // Clear the abandoned arm only after the stop fence, stale heartbeat, and
+   // exchange ledger all agree. Never erase positions or order history.
+   state.enabled=false;state.stopped=true;
    const result=await db.setJSON(key,{state,lock:null},{onlyIfMatch:current.etag});
    return result.modified?{recovered:true,reason:'STALE_IDLE_LOCK_RECOVERED'}:{recovered:false,reason:'STATE_CHANGED_DURING_RECOVERY'};
   }};
