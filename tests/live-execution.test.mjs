@@ -212,7 +212,7 @@ test('deployment release evidence must be complete, fresh and build-specific',as
 test('KaiBot absolute risk ceilings cannot be raised by legacy owner settings',async()=>{
  assert.deepEqual(HARD_RISK_CAPS,{orderCents:100,dailyCents:500,lossCents:300,maxPositions:1,exposureCents:500});
  const order=setup();Object.assign(order.state.limits,{orderCents:10000,dailyCents:10000,lossCents:10000,maxPositions:8});
- order.quote.upAsk=95;order.quote.upBid=94;
+ order.quote.upAsk=80;order.quote.upBid=78;
  await assert.rejects(submitIntent(order),/SPENDING_LIMIT/);
  assert.equal(order.stats().calls,0);
  const daily=setup();Object.assign(daily.state.limits,{orderCents:10000,dailyCents:10000,lossCents:10000,maxPositions:8});
