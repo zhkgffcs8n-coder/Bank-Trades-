@@ -83,7 +83,7 @@ export default async req=>{try{
    state.lastReconciledAt=Date.now();
    const limits=capped(state.limits||CAPS);validateLimits(limits);state.limits=limits;
    await repo.startFence(startFence);
-   state.manualArmVersion=1;state.scalperArmedAt=Date.now();state.scalperEvents={};
+   state.manualArmVersion=1;state.scalperArmedAt=Date.now();state.scalperEvents={};state.crossCoinArmed=true;
    state.enabled=true;state.stopped=false;state.failure=null;
    await session.persist(state);
    await db.setJSON('runner-owner',{userId:user.id,configuredAt:Date.now(),platform:'NETLIFY'});
