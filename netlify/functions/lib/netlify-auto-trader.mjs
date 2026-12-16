@@ -50,11 +50,13 @@ export async function createNetlifyTrader(userId) {
         // re-anchor the execution freshness clock here while retaining the
         // original Pro Scalper timestamp for audit and duplicate protection.
         const events=Object.values(s.scalperEvents||{}).filter(e=>
-          Number.isFinite(e.receivedAt)&&now>=e.receivedAt&&now-e.receivedAt<=20000&&
+          Number.isFinite(e.receivedAt)&&now>=e.receivedAt&&now-e.receivedAt<=30000&&
           Number.isFinite(e.at)&&e.at<=e.receivedAt&&e.receivedAt-e.at<=10000);
+        // Keep the original Pro Scalper timestamp intact until a fresh market
+        // quote and account snapshot are ready. The execution clock is stamped
+        // at the actual submission attempt in runLiveCycle.
         return events.filter(e=>e.stage==='entry'&&['BUY UP','BUY DOWN'].includes(e.action)||
-          e.stage==='exit'&&['HOLD','TAKE PROFIT','SELL FAST','TIME EXIT','EXIT'].some(a=>e.action.startsWith(a)))
-          .map(e=>({...e,proScalperAt:e.at,at:now}));
+          e.stage==='exit'&&['HOLD','TAKE PROFIT','SELL FAST','TIME EXIT','EXIT'].some(a=>e.action.startsWith(a)));
       },
       quoteFor:async ticker=>{
         const at=Date.now(),response=await exchange.request('GET','/trade-api/v2/markets/'+encodeURIComponent(ticker));
