@@ -61,7 +61,15 @@ export default async req=>{try{
  if(action==='stop'||action==='emergency-stop')await repo.stop();
  if(action==='start'){
   const before=await repo.read(),lock=before.lock;
-  const stale=lock&&Number.isFinite(lock.at)&&Date.now()-lock.at>=300000;
+  const now=Date.now(),lockAgeMs=lock&&Number.isFinite(lock.at)?Math.max(0,now-lock.at):null;
+  const ownerHeartbeat=await db.get('heartbeat/'+user.id,{type:'json'});
+  const schedulerStatus=await db.get('scheduler-heartbeat',{type:'json'});
+  const ownerHeartbeatAgeMs=Number.isFinite(ownerHeartbeat?.at)?Math.max(0,now-ownerHeartbeat.at):null;
+  const schedulerHeartbeatAgeMs=Number.isFinite(schedulerStatus?.at)?Math.max(0,now-schedulerStatus.at):null;
+  const stale=lockAgeMs!==null&&lockAgeMs>=300000;
+  if(lock&&!stale)return json({enabled:false,error:'EXECUTION_BUSY',reason:'LOCK_NOT_STALE',
+   detail:'A Netlify execution still owns the trading lock. The lock is '+Math.ceil(lockAgeMs/1000)+' seconds old; owner heartbeat age: '+(ownerHeartbeatAgeMs===null?'unknown':Math.ceil(ownerHeartbeatAgeMs/1000)+'s')+'; scheduler heartbeat age: '+(schedulerHeartbeatAgeMs===null?'unknown':Math.ceil(schedulerHeartbeatAgeMs/1000)+'s')+'. Stop new entries and retry after the active invocation finishes. The lock was not cleared.',
+   lockAgeMs,ownerHeartbeatAgeMs,schedulerHeartbeatAgeMs},409);
   if(stale){
    // Force Start is an explicit re-arm: set the stop fence first, then require
    // stale heartbeat and complete exchange reconciliation before releasing a lease.
@@ -74,7 +82,15 @@ export default async req=>{try{
    }
    const recovery=await repo.recoverStaleLock({maxAgeMs:300000,exchangeSnapshot});
    if(!recovery.recovered&&!['NO_LOCK','LOCK_NOT_STALE'].includes(recovery.reason))
-    return json({enabled:false,error:recovery.reason,reason:recovery.reason},409);
+    return json({enabled:false,error:recovery.reason,reason:recovery.reason,
+     detail:recovery.reason==='WORKER_HEARTBEAT_STILL_FRESH'
+      ?'The Netlify worker heartbeat is still recent. The lock cannot be taken over safely yet. Wait for the invocation to finish, then retry; do not clear the lock manually.'
+      :recovery.reason==='STALE_LOCK_EXCHANGE_RECONCILIATION_REQUIRED'
+      ?'Kalshi account orders, fills, positions or settlements do not reconcile with the saved trade ledger. Preserve all records and resolve the exact mismatch before re-arming.'
+      :recovery.reason==='STALE_LOCK_EXCHANGE_VERIFICATION_REQUIRED'
+      ?'A fresh complete Kalshi production snapshot is required before this abandoned lock can be released.'
+      :'Stale-lock recovery was refused by the safety checks. The lock and trade records were preserved.',
+     lockAgeMs,ownerHeartbeatAgeMs,schedulerHeartbeatAgeMs},409);
   }
  }
  const startFence=action==='start'?await repo.fence():null;
