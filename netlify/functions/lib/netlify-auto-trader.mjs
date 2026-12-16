@@ -5,7 +5,7 @@ import {kalshiClient} from './kalshi-execution-client.mjs';
 import {liveRepository} from './live-state.mjs';
 import {parseLiveQuote} from './live-runtime.mjs';
 import {runLiveCycle} from '../../../src/live-cycle.mjs';
-import {validateLimits} from '../../../src/live-execution.mjs';
+import {validateLimits,liveSignalSource} from '../../../src/live-execution.mjs';
 
 export const NETLIFY_TRADER_STORE = 'bank-trades-netlify-auto-trader-v1';
 export const traderStore = () => getStore({name:NETLIFY_TRADER_STORE,consistency:'strong'});
@@ -67,7 +67,8 @@ export async function createNetlifyTrader(userId) {
   async function accept(signal) {
     const now=Date.now();
     const {ticker,side,stage,action,entry,exitBid,at}=signal||{};
-    const source=signal?.source==='cross-coin'?'cross-coin':'pro-scalper';
+    let source;
+    try{source=liveSignalSource(signal, (await repo.read()).state);}catch(error){return {status:error.message};}
     const cross=source==='cross-coin';
     if(typeof ticker!=='string'||!/^KX(?:BTC|ETH|SOL|XRP|DOGE|BNB|HYPE|ZEC)15M-[A-Z0-9-]{1,48}$/.test(ticker)||
       !['up','down'].includes(side)||!Number.isFinite(at)||at>now||now-at>10000||
