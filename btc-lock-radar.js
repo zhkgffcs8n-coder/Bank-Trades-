@@ -1151,15 +1151,10 @@ async function refreshSharedBtcCall(){
 async function publishSharedBtcCall(proposal){
   if(sharedBtcWritePending)return;
   sharedBtcWritePending=true;
-  const requestedAt=performance.now();
   try{
     const response=await fetch(sharedBtcCallUrl,{method:'POST',cache:'no-store',
       headers:{'Content-Type':'application/json'},body:JSON.stringify(proposal),signal:AbortSignal.timeout(2500)});
-    if(response.ok){
-      const payload=await response.json();
-      if(hasMonotonicClock&&Number.isFinite(payload.serverTime))btcServerClockOffset=payload.serverTime-(requestedAt+performance.now())/2;
-      applySharedBtcCall(payload.position);
-    }
+    if(response.ok)applySharedBtcCall((await response.json()).position);
   }catch{}finally{sharedBtcWritePending=false;}
 }
 function scalp(market,left,side,strong,quotes,feed,evidence){
