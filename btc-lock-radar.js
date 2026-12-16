@@ -995,15 +995,18 @@ function forwardOfficialScalperSignal(position,stage,action,bid){
   lastKaibotSignalAt.set(key,now);
   const signal={source:'pro-scalper',ticker:position.ticker,side:position.side,stage,action,entry:position.entry,
     ...(stage==='exit'?{exitBid:bid}:{}),at};
+  let attempts=0;
   const send=async()=>{
+    attempts++;
     try{
       const response=await fetch('/.netlify/functions/netlify-auto-trader-control',{method:'POST',credentials:'same-origin',
         headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'scalper-event',signal})});
       const result=await response.json();
-      if(result.error==='EXECUTION_BUSY'&&Date.now()-signal.at<8500){setTimeout(send,250);return;}
+      const retryable=result.error==='EXECUTION_BUSY'||result.status==='ARMED_WAITING'&&result.reason==='KALSHI_HTTP_429';
+      if(retryable&&attempts<4&&Date.now()-signal.at<8500){setTimeout(send,result.reason==='KALSHI_HTTP_429'?500:250);return;}
       window.dispatchEvent(new CustomEvent('banktrades:kaibot-delivery',{detail:{ticker:signal.ticker,stage,
         outcome:result.reason||result.error||result.status,signalAt:signal.at}}));
-    }catch{if(Date.now()-signal.at<8500)setTimeout(send,500);}
+    }catch{if(attempts<4&&Date.now()-signal.at<8500)setTimeout(send,500);}
   };
   void send();
 }
