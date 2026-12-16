@@ -1065,8 +1065,8 @@ function mountManualPositionPanel(){
   }
  }
  async function protectionAction(action){
-  if(liveStart.disabled&&isLive||start.disabled&&isStart||stop.disabled&&action==='protect-stop'&&!stopLive)return;
   const isStart=action==='protect-start',isLive=action==='force-start',stopLive=action==='protect-stop'&&liveTraderEnabled;
+  if(liveStart.disabled&&isLive||start.disabled&&isStart||stop.disabled&&action==='protect-stop'&&!stopLive)return;
   if(isLive&&!window.confirm('START LIVE AUTO TRADING? This authorizes the armed Pro Scalper to submit real Kalshi BUY entries and matching SELL exits. Trial limits remain enforced: $1 per order, $5 daily spend, $3 daily loss, one open position, $5 max exposure. Orders require fresh quotes, owner authentication and all risk checks.'))return;
   if(isStart&&!window.confirm('START EXIT-ONLY PROTECTION? It will manage existing verified Kalshi positions but will NOT open new positions.'))return;
   if(stopLive&&!window.confirm('STOP NETLIFY LIVE AUTO TRADING? New entries stop. Existing positions are not automatically liquidated; verify exits separately.'))return;
