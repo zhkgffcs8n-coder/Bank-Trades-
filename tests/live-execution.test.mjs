@@ -93,14 +93,19 @@ test('emergency stop reconciles a partial fill from the post-cancel snapshot',as
  assert.equal(state.intents[0].status,'RECONCILED');
 });
 
-test('snapshot freshness starts before the first account request',async()=>{
- const started=Date.now();let first;
+test('snapshot freshness is stamped after the complete account read',async()=>{
+ const started=Date.now();let lastReadFinished=0;
  const client=kalshiClient(credentials,{fetchImpl:async url=>{
-  first??=Date.now();await new Promise(r=>setTimeout(r,2));
+  await new Promise(r=>setTimeout(r,2));
+  lastReadFinished=Date.now();
   const field=url.includes('/orders')?'orders':url.includes('/fills')?'fills':url.includes('/positions')?'market_positions':'settlements';
   return {ok:true,json:async()=>url.includes('/balance')?{balance:100}:{[field]:[]}};
  }});
- const snap=await client.snapshot();assert.ok(snap.at>=started&&snap.at<=first);assert.ok(Date.now()>snap.at);
+ const snap=await client.snapshot();
+ assert.ok(snap.at>=started);
+ assert.ok(snap.at>=lastReadFinished);
+ assert.ok(Date.now()-snap.at<1000);
+ assert.equal(snap.complete,true);
 });
 test('account evidence aging during persistence prevents submission',async()=>{
  const x=setup();x.snapshot.at=Date.now()-9000;x.clock=()=>Date.now()+2000;
