@@ -104,7 +104,7 @@ export async function submitIntent({state,client,persist,checkStopped,snapshot,s
  if(action==='buy'&&quote.expiresAt-now<(signal.source==='cross-coin'?60000:75000))throw Error('LATE_ENTRY');
  const ask=quote[side+'Ask'],bid=quote[side+'Bid'];
  if(action==='buy'&&(!Number.isFinite(ask)||!Number.isFinite(bid)||bid<0||ask>100||ask<bid||ask-bid>5))throw Error('INVALID_SPREAD');
- if(action==='buy'&&(reserve>orderCap||reserve+(state.spent[day]||0)>dailyLimit||reserve>snapshot.balanceCents))throw Error('SPENDING_LIMIT');
+ if(action==='buy'&&(reserve>orderCap||(!expanded&&reserve+(state.spent[day]||0)>dailyLimit)||reserve>snapshot.balanceCents))throw Error('SPENDING_LIMIT');
  // Conservative budget includes a 10-cent per-contract fee reserve and is never released on retries.
  const intent={id:order.client_order_id,ticker:quote.ticker,side,action,qty,priceCents:price,reserve,day,source:signal.source,status:'PREPARED',at:now};
  state.intents.push(intent);state.spent[day]=(state.spent[day]||0)+reserve;await persist(state);
