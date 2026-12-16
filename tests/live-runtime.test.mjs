@@ -439,6 +439,24 @@ test('stale enabled lock recovers only after stop fence and complete exchange re
  const recovered=(await repo.read()).state;
  assert.equal(recovered.enabled,false);assert.equal(recovered.stopped,true);
 });
+test('stale enabled lock recovers after owner manual exit is verified by Kalshi fills',async()=>{
+ const {db,repo}=await started(),client=exchange();
+ await runLiveCycle({repo,client,signals,quoteFor:async()=>quote(49),canTrade:true});
+ await runLiveCycle({repo,client,signals,quoteFor:async()=>quote(49),canTrade:true});
+ const before=(await repo.read()).state;
+ assert.equal(before.intents.filter(i=>i.action==='buy'&&i.status==='RECONCILED').length,1);
+ await client.create({ticker:'BTC-ROUND',client_order_id:'owner-manual-exit',side:'ask',count:'1.00',price:'0.6000',reduce_only:true});
+ await repo.stop();
+ const now=Date.now(),current=await db.getWithMetadata('owner/'+id);
+ await db.setJSON('owner/'+id,{state:current.data.state,lock:{token:'stale-manual-exit',at:now-360000}},{onlyIfMatch:current.etag});
+ const snapshot=await client.snapshot();
+ const result=await repo.recoverStaleLock({maxAgeMs:300000,now,exchangeSnapshot:snapshot});
+ assert.deepEqual(result,{recovered:true,reason:'STALE_IDLE_LOCK_RECOVERED'});
+ const recovered=(await repo.read()).state;
+ assert.equal(recovered.enabled,false);
+ assert.equal(recovered.intents.some(i=>i.manualExit===true&&i.status==='RECONCILED'),true);
+ assert.equal(accountRisk(recovered,snapshot,now).open.length,0);
+});
 test('stale enabled lock never recovers when Kalshi shows an untracked position',async()=>{
  const now=Date.now(),db=database(),repo=liveRepository(db,id),seed=await repo.acquire();
  seed.state.enabled=true;seed.state.stopped=false;await seed.persist(seed.state);await seed.release();
