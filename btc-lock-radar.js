@@ -983,7 +983,7 @@ function forwardOfficialScalperSignal(position,stage,action,bid){
   if(typeof fetch!=='function')return;
   if(!position||!Number.isFinite(position.entry)||
      (stage==='exit'&&(!Number.isFinite(bid)||bid<=0||bid>100)))return;
-  const now=Date.now();
+  const now=scalpNow(position.ticker.startsWith('KXBTC15M-')?'BTC':null);
   // Preserve the timestamp created by the Pro Scalper decision itself.
   // Execution can then measure signal-to-order latency instead of treating
   // the later dashboard paint/network send time as the signal time.
@@ -1150,10 +1150,15 @@ async function refreshSharedBtcCall(){
 async function publishSharedBtcCall(proposal){
   if(sharedBtcWritePending)return;
   sharedBtcWritePending=true;
+  const requestedAt=performance.now();
   try{
     const response=await fetch(sharedBtcCallUrl,{method:'POST',cache:'no-store',
       headers:{'Content-Type':'application/json'},body:JSON.stringify(proposal),signal:AbortSignal.timeout(2500)});
-    if(response.ok)applySharedBtcCall((await response.json()).position);
+    if(response.ok){
+      const payload=await response.json();
+      if(Number.isFinite(payload.serverTime))btcServerClockOffset=payload.serverTime-(requestedAt+performance.now())/2;
+      applySharedBtcCall(payload.position);
+    }
   }catch{}finally{sharedBtcWritePending=false;}
 }
 function scalp(market,left,side,strong,quotes,feed,evidence){
