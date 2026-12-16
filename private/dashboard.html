@@ -256,7 +256,7 @@ pre{white-space:pre-wrap;word-break:break-word;color:#d5e4ff;font-size:12px}
       stage,action:stage==='entry'?'BUY':'SELL FAST',entry:position.ask,exitBid,at:Date.now()};
     const send=async()=>{
       try{
-        const response=await fetch('/.netlify/functions/kalshi-live-control',{method:'POST',credentials:'same-origin',
+        const response=await fetch('/.netlify/functions/netlify-auto-trader-control',{method:'POST',credentials:'same-origin',
           headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'scalper-event',signal})});
         const result=await response.json();
         if(result.error==='EXECUTION_BUSY'&&Date.now()-signal.at<8500){setTimeout(send,250);return;}
@@ -1397,7 +1397,7 @@ for(const [id,method] of [['kalshiSaveKey','POST'],['kalshiDeleteKey','DELETE']]
 <script>
 (()=>{'use strict';
 const $=id=>document.getElementById(id),start=$('primalLiveStart'),status=$('liveReleaseStatus');let busy=false,limitsLoaded=false;
-async function call(action,extra={}){const r=await fetch('/.netlify/functions/kalshi-live-control',{method:action?'POST':'GET',credentials:'same-origin',cache:'no-store',headers:action?{'Content-Type':'application/json'}:{},body:action?JSON.stringify({action,...extra}):undefined});const d=await r.json();if(!r.ok)throw Error(d.error||(d.failures||[]).join(', ')||'HTTP '+r.status);return d;}
+async function call(action,extra={}){const r=await fetch('/.netlify/functions/netlify-auto-trader-control',{method:action?'POST':'GET',credentials:'same-origin',cache:'no-store',headers:action?{'Content-Type':'application/json'}:{},body:action?JSON.stringify({action,...extra}):undefined});const d=await r.json();if(!r.ok)throw Error(d.error||(d.failures||[]).join(', ')||'HTTP '+r.status);return d;}
 async function refresh(){try{const d=await call();if(!limitsLoaded&&d.limits){for(const [id,key,scale] of [['liveOrderLimit','orderCents',100],['liveDailyLimit','dailyCents',100],['liveLossLimit','lossCents',100],['liveProfitPct','profitPct',1],['liveStopPct','stopPct',1],['liveTrailPct','trailPct',1],['liveTrailActivationPct','trailActivationPct',1]])if(Number.isFinite(d.limits[key]))$(id).value=d.limits[key]/scale;$('liveEntryMode').value=d.entryMode||'balanced';$('liveUnlimitedBudgets').checked=d.limits.unlimitedBudgets===true;updateBudgetInputs();limitsLoaded=true;}const result=d.heartbeat?.result;
 const liveState=d.enabled?(result?.status==='ARMED_WAITING'||!result||result.status==='STOPPED'?'waiting':'armed'):d.canArm?'ready':'unavailable';
 start.dataset.liveState=liveState;status.dataset.liveState=liveState;
