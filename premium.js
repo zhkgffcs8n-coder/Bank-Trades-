@@ -1006,6 +1006,8 @@ function mountManualPositionPanel(){
   const start=document.createElement('button');start.type='button';start.id='btPositionProtectionStart';start.textContent='▶ START PROTECTION';start.style.cssText='flex:1;min-width:140px;padding:10px;border:2px solid #4ade80;border-radius:12px;background:#14532d;color:#dcfce7;font-weight:1000;font-size:13px';
   const stop=document.createElement('button');stop.type='button';stop.id='btPositionProtectionStop';stop.textContent='■ STOP PROTECTION';stop.style.cssText='flex:1;min-width:140px;padding:10px;border:2px solid #fb7185;border-radius:12px;background:#4c0519;color:#ffe4e6;font-weight:1000;font-size:13px';
   controls.append(liveStart,start,stop);
+  const manualExitHistory=document.createElement('div');manualExitHistory.id='btVerifiedManualExitHistory';manualExitHistory.style.cssText='margin:8px 0;padding:9px;border:1px solid #475569;border-radius:9px;background:#0b1220;color:#cbd5e1;font-size:11px;line-height:1.45';
+  manualExitHistory.textContent='MANUAL EXIT TRACKING · Waiting for verified Kalshi sell fills.';
   const amountRow=document.createElement('div');amountRow.style.cssText='display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0;padding:9px;border:1px solid #475569;border-radius:10px;background:#0f172a';
   const amountLabel=document.createElement('label');amountLabel.textContent='TRADE AMOUNT (USD)';amountLabel.htmlFor='btLiveTradeAmount';amountLabel.style.cssText='font-size:11px;font-weight:1000;color:#bfdbfe';
   const amountInput=document.createElement('input');amountInput.id='btLiveTradeAmount';amountInput.type='number';amountInput.min='1';amountInput.max='100';amountInput.step='0.25';amountInput.value='1';amountInput.inputMode='decimal';amountInput.style.cssText='width:88px;padding:8px;border:1px solid #64748b;border-radius:8px;background:#020617;color:white;font-weight:900';
@@ -1045,7 +1047,7 @@ function mountManualPositionPanel(){
   const botPositions=document.createElement('div');botPositions.id='btNetlifyTradePositions';
   const accountList=document.createElement('div');accountList.id='btKalshiAccountPositions';
   const list=document.createElement('div');list.id='btManualPositionRows';
-  panel.append(heading,subtitle,status,controls,actionStatus,amountRow,accountHeading,botPositions,accountList,list);
+  panel.append(heading,subtitle,status,controls,actionStatus,manualExitHistory,amountRow,accountHeading,botPositions,accountList,list);
   host.prepend(panel);manualPositionPanel=panel;
 
   repaintNetlifyBotTradeView=()=>{
@@ -1096,6 +1098,11 @@ function mountManualPositionPanel(){
         if(response.ok)d=data;else d.manualPositionsError=data.error||'Position-only protection status unavailable';
       }catch(error){d.manualPositionsError=error.message||'Position-only protection status unavailable';}
       netlifyBotTradeView=live.tradeView||null;repaintNetlifyBotTradeView();
+      const exits=Array.isArray(live.manualExitHistory)?live.manualExitHistory:[];
+      manualExitHistory.replaceChildren();
+      const exitHeading=document.createElement('strong');exitHeading.textContent='MANUAL EXIT HISTORY · VERIFIED KALSHI FILLS';manualExitHistory.append(exitHeading);
+      if(!exits.length){const empty=document.createElement('div');empty.textContent='No manually exited bot position has been verified yet. Force Start will match Kalshi sell fills to the bot entry and record the exit when evidence is complete.';manualExitHistory.append(empty);}
+      else for(const exit of exits){const row=document.createElement('div');row.style.cssText='margin-top:6px;padding-top:6px;border-top:1px solid #334155;color:#86efac';row.textContent='✓ MANUALLY EXITED · '+exit.ticker+' · '+String(exit.side||'').toUpperCase()+' · '+exit.quantity+' contracts · entry order '+(exit.entryOrderId||'—')+' · sell order '+(exit.exitOrderId||'—')+' · '+(exit.status||'VERIFIED');manualExitHistory.append(row);}
       const fullLive=live.enabled===true,protectionOnly=d.enabled===true&&d.protectionOnly===true;
       liveTraderEnabled=fullLive;
       if(document.activeElement!==amountInput&&Number.isFinite(live.limits?.requestedOrderCents??live.limits?.orderCents))amountInput.value=((live.limits.requestedOrderCents??live.limits.orderCents)/100).toFixed(2);

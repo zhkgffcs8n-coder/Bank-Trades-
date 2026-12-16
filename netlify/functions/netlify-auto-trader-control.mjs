@@ -5,6 +5,16 @@ import {accountRisk,confirmedTradeHistory} from '../../src/live-accounting.mjs';
 import {parseLiveQuote} from './lib/live-runtime.mjs';
 
 const CAPS={orderCents:500,dailyCents:500,lossCents:300,maxPositions:1};
+function verifiedManualExitHistory(state){
+ const intents=Array.isArray(state?.intents)?state.intents:[];
+ return intents.filter(i=>i.manualExit===true&&i.status==='RECONCILED').slice(-25).reverse().map(exit=>{
+  const entry=intents.find(i=>i.ticker===exit.ticker&&i.action==='buy'&&i.status==='RECONCILED');
+  return {ticker:exit.ticker,side:exit.side,quantity:Number(exit.filled??exit.qty)||0,
+   entryOrderId:entry?.orderId||null,exitOrderId:exit.orderId||null,at:exit.at||null,
+   status:'MANUALLY_EXITED · VERIFIED FROM KALSHI SELL FILL'};
+ });
+}
+
 function capped(limits){return {...limits,unlimitedBudgets:false,...Object.fromEntries(Object.entries(CAPS).map(([k,v])=>[k,Math.min(limits[k]??v,v)]))};}
 export default async req=>{try{
  const user=await owner(),trader=await createNetlifyTrader(user.id),{repo,db}=trader;
@@ -43,7 +53,7 @@ export default async req=>{try{
     proScalperAction:events[0]?.action||null,proScalperTicker:events[0]?.ticker||null,
     heartbeatStatus:heartbeat?.status||null};
   }catch(error){tradeView={status:'UNAVAILABLE',reason:/^[A-Z0-9_:.-]{2,80}$/.test(error.message||'')?error.message:'ACCOUNT_SNAPSHOT_UNAVAILABLE',positions:[],history:[]};}
-  return json({platform:'NETLIFY',enabled:state.enabled===true&&state.manualArmVersion===1&&!await repo.stopped(),
+  return json({platform:'NETLIFY',manualExitHistory:verifiedManualExitHistory(state),enabled:state.enabled===true&&state.manualArmVersion===1&&!await repo.stopped(),
    stopped:await repo.stopped(),busy:!!lock,limits:capped(state.limits||CAPS),risk:state.risk||null,
    lastReconciledAt:state.lastReconciledAt||null,heartbeat:heartbeat?{...heartbeat,result:heartbeat}:null,schedulerHeartbeat,engine:'NETLIFY_NATIVE_V1',
    canArm:true,failures:[],entryMode:state.entryMode||'balanced',manualStartAvailable:true,liveOrdersRequireAuthenticatedKalshi:true,tradeView});
