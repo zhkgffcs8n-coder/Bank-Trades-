@@ -76,14 +76,13 @@ export async function createNetlifyTrader(userId) {
       // A browser retry of the exact same fresh event must re-run the cycle
       // after a transient Kalshi 429; returning DUPLICATE here would strand
       // the already-persisted signal without another execution attempt.
-      if(previous?.at===at&&previous?.ticker===ticker&&previous?.action===normalized){
-        await session.release();
-        return tick();
+      const exactRetry=previous?.at===at&&previous?.ticker===ticker&&previous?.action===normalized;
+      if(!exactRetry){
+        if(previous?.at>=at||previous?.ticker===ticker&&previous?.action===normalized&&at-previous.at<900)
+          return {status:'DUPLICATE_OR_OLDER_SIGNAL'};
+        state.scalperEvents[key]={ticker,side,stage,action:normalized,entryReference:entry,exitBid,at,receivedAt:now,source:'pro-scalper'};
+        await session.persist(state);
       }
-      if(previous?.at>=at||previous?.ticker===ticker&&previous?.action===normalized&&at-previous.at<900)
-        return {status:'DUPLICATE_OR_OLDER_SIGNAL'};
-      state.scalperEvents[key]={ticker,side,stage,action:normalized,entryReference:entry,exitBid,at,receivedAt:now,source:'pro-scalper'};
-      await session.persist(state);
     } finally { await session.release(); }
     return tick();
   }
