@@ -8,10 +8,10 @@ function capped(limits){return {...limits,unlimitedBudgets:false,...Object.fromE
 export default async req=>{try{
  const user=await owner(),trader=await createNetlifyTrader(user.id),{repo,db}=trader;
  if(req.method==='GET'){
-  const {state,lock}=await repo.read(),heartbeat=await db.get('heartbeat/'+user.id,{type:'json'});
+  const {state,lock}=await repo.read(),heartbeat=await db.get('heartbeat/'+user.id,{type:'json'}),schedulerHeartbeat=await db.get('scheduler-heartbeat',{type:'json'});
   return json({platform:'NETLIFY',enabled:state.enabled===true&&state.manualArmVersion===1&&!await repo.stopped(),
    stopped:await repo.stopped(),busy:!!lock,limits:capped(state.limits||CAPS),risk:state.risk||null,
-   lastReconciledAt:state.lastReconciledAt||null,heartbeat:heartbeat?{...heartbeat,result:heartbeat}:null,engine:'NETLIFY_NATIVE_V1',
+   lastReconciledAt:state.lastReconciledAt||null,heartbeat:heartbeat?{...heartbeat,result:heartbeat}:null,schedulerHeartbeat,engine:'NETLIFY_NATIVE_V1',
    canArm:true,failures:[],entryMode:state.entryMode||'balanced',manualStartAvailable:true,liveOrdersRequireAuthenticatedKalshi:true});
  }
  if(req.method!=='POST')fail(405,'Method not allowed');
