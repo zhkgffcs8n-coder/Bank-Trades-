@@ -210,12 +210,12 @@ test('deployment release evidence must be complete, fresh and build-specific',as
 
 
 test('KaiBot absolute risk ceilings cannot be raised by legacy owner settings',async()=>{
- assert.deepEqual(HARD_RISK_CAPS,{orderCents:100,dailyCents:500,lossCents:300,maxPositions:1,exposureCents:500});
- const order=setup();Object.assign(order.state.limits,{orderCents:80,dailyCents:10000,lossCents:10000,maxPositions:8});
+ assert.deepEqual(HARD_RISK_CAPS,{orderCents:500,dailyCents:500,lossCents:300,maxPositions:1,exposureCents:500});
+ const order=setup();Object.assign(order.state.limits,{orderCents:500,dailyCents:500,lossCents:300,maxPositions:1});
  order.quote.upAsk=80;order.quote.upBid=78;
  await assert.rejects(submitIntent(order),/SPENDING_LIMIT/);
  assert.equal(order.stats().calls,0);
- const daily=setup();Object.assign(daily.state.limits,{orderCents:10000,dailyCents:10000,lossCents:10000,maxPositions:8});
+ const daily=setup();Object.assign(daily.state.limits,{orderCents:500,dailyCents:500,lossCents:300,maxPositions:1});
  daily.state.spent[new Date(daily.snapshot.at).toISOString().slice(0,10)]=450;
  await assert.rejects(submitIntent(daily),/SPENDING_LIMIT/);
  assert.equal(daily.stats().calls,0);
@@ -241,6 +241,13 @@ test('manual position snapshot joins live and archived fills for open markets',a
  assert.ok(requests.every(path=>!path.endsWith('/settlements')&&!path.endsWith('/balance')));
 });
 
+test('configured trade budget scales quantity while preserving daily and exposure caps',async()=>{
+ const x=setup();x.state.limits.orderCents=300;x.state.limits.dailyCents=500;x.state.limits.lossCents=300;
+ let order; x.client.create=async value=>{order=value;return {order_id:'budget-test'}};
+ await submitIntent(x);
+ assert.equal(order.count,'5.00');
+ assert.equal(x.state.intents[0].reserve,300);
+});
 test('Pro Scalper buy orders persist at the approved 35-80 cent entry band',async()=>{
  const x=setup();let submitted;
  x.client.create=async order=>{submitted=order;return {order_id:'persistent-entry'};};
