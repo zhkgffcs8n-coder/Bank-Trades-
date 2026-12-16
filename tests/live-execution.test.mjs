@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {qualifiesLiveEntry,initialState,makeOrder,reconcile,exitAction,submitIntent,emergencyStop,releaseFailures,validateLimits,HARD_RISK_CAPS} from '../src/live-execution.mjs';
+import {qualifiesLiveEntry,initialState,makeOrder,reconcile,exitAction,submitIntent,emergencyStop,releaseFailures,validateLimits,HARD_RISK_CAPS,liveSignalSource} from '../src/live-execution.mjs';
 import {releaseStatus} from '../netlify/functions/lib/kalshi-release-gate.mjs';
 import {kalshiClient,signedHeaders} from '../netlify/functions/lib/kalshi-execution-client.mjs';
 import {checkDemoConnection} from '../netlify/functions/kalshi-demo-check.mjs';
@@ -255,4 +255,12 @@ test('sell orders remain immediate-or-cancel while buy entries persist',()=>{
  const sell=makeOrder({ticker:'BTC-ROUND',side:'up',action:'sell',qty:1,priceCents:80});
  assert.equal(buy.time_in_force,'good_till_canceled');
  assert.equal(sell.time_in_force,'immediate_or_cancel');
+});
+
+
+test('Cross-Coin source is preserved and requires its own manual arm',()=>{
+ const signal={source:'cross-coin',action:'BUY UP'};
+ assert.throws(()=>liveSignalSource(signal,{crossCoinArmed:false}),/CROSS_COIN_NOT_ARMED/);
+ assert.equal(liveSignalSource(signal,{crossCoinArmed:true}),'cross-coin');
+ assert.equal(liveSignalSource({action:'BUY UP'},{crossCoinArmed:false}),'pro-scalper');
 });
