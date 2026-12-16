@@ -31,10 +31,12 @@ export function kalshiClient(credentials,{fetchImpl=fetch,environment='productio
     throw error;
    }
    const retryAfter=response.headers?.get('retry-after');
-   const delay=retryAfter==null?500*2**attempt:/^\d+$/.test(retryAfter)?Number(retryAfter)*1000:Date.parse(retryAfter)-Date.now();
-   if(!Number.isFinite(delay)||delay>2000)throw Error('KALSHI_HTTP_429');
+   const fallbackDelay=[1000,2000,4000][attempt];
+   const delay=retryAfter==null?fallbackDelay:/^\\d+$/.test(retryAfter)?Number(retryAfter)*1000:Date.parse(retryAfter)-Date.now();
+   // Respect normal Retry-After windows, but bound the wait during exchange outages.
+   if(!Number.isFinite(delay)||delay<0||delay>15000)throw Error('KALSHI_HTTP_429');
    await response.body?.cancel();
-   await new Promise(resolve=>setTimeout(resolve,Math.max(100,delay)));
+   await new Promise(resolve=>setTimeout(resolve,Math.max(250,delay)));
   }
  }
  async function pages(path,field,filters={}){
