@@ -20,27 +20,28 @@ export default async req=>{try{
  const body=await req.json();
  if(body.action==='scalper-event')return json(await trader.accept(body.signal));
  if(body.action==='tick')return json(await trader.tick());
- if(!['start','stop','emergency-stop','configure','reconcile'].includes(body.action))fail(400,'Invalid action');
- if(body.action==='start'&&body.confirmation!=='START_REAL_MONEY_WITH_LIMITS')
+ const action=body.action==='force-start'?'start':body.action;
+ if(!['start','stop','emergency-stop','configure','reconcile'].includes(action))fail(400,'Invalid action');
+ if(action==='start'&&!['START_REAL_MONEY_WITH_LIMITS','FORCE_START_REAL_MONEY_WITH_LIMITS'].includes(body.confirmation))
   return json({enabled:false,error:'EXPLICIT_LIVE_CONFIRMATION_REQUIRED'},409);
- if(body.action==='stop'||body.action==='emergency-stop')await repo.stop();
- const startFence=body.action==='start'?await repo.fence():null;
+ if(action==='stop'||action==='emergency-stop')await repo.stop();
+ const startFence=action==='start'?await repo.fence():null;
  const session=await repo.acquire();
  try{
   const state=session.state;
-  if(body.action==='configure'){
+  if(action==='configure'){
    if(state.enabled||!await repo.stopped())fail(409,'Stop before changing limits');
    const requested=body.limits||{};const limits=capped({...state.limits,...requested});
    validateLimits(limits);state.limits=limits;
    if(body.entryMode!==undefined){if(!['easy','balanced','extreme'].includes(body.entryMode))fail(400,'Invalid entry mode');state.entryMode=body.entryMode;}
    await session.persist(state);return json({ok:true,limits:state.limits,entryMode:state.entryMode||'balanced'});
   }
-  if(body.action==='reconcile'){
+  if(action==='reconcile'){
    const exchange=await trader.client(false),snapshot=await exchange.snapshot();
    reconcile(state,snapshot);state.risk=accountRisk(state,snapshot);state.lastReconciledAt=Date.now();
    await session.persist(state);return json({reconciled:true,risk:state.risk,checkedAt:state.lastReconciledAt});
   }
-  if(body.action==='start'){
+  if(action==='start'){
    // Require a fresh, complete authenticated production snapshot before arming.
    const exchange=await trader.client(false),snapshot=await exchange.snapshot();
    reconcile(state,snapshot);
