@@ -6,6 +6,16 @@ import {accountRisk,confirmedTradeHistory} from '../../src/live-accounting.mjs';
 import {deriveManualPositions,verifyManualProtectionPending} from '../../src/manual-position-protection.mjs';
 import {parseLiveQuote} from './lib/live-runtime.mjs';
 const liveTrialCaps={orderCents:100,dailyCents:500,lossCents:300,maxPositions:1};
+function verifiedManualExitHistory(state){
+ const intents=Array.isArray(state?.intents)?state.intents:[];
+ return intents.filter(i=>i.manualExit===true&&i.status==='RECONCILED').slice(-25).reverse().map(exit=>{
+  const entry=intents.find(i=>i.ticker===exit.ticker&&i.action==='buy'&&i.status==='RECONCILED');
+  return {ticker:exit.ticker,side:exit.side,quantity:Number(exit.filled??exit.qty)||0,
+   entryOrderId:entry?.orderId||null,exitOrderId:exit.orderId||null,at:exit.at||null,
+   status:'MANUALLY_EXITED · VERIFIED FROM KALSHI SELL FILL'};
+ });
+}
+
 function effectiveLiveLimits(limits){
  if(limits.unlimitedBudgets===true)return limits;
  return {...limits,...Object.fromEntries(Object.entries(liveTrialCaps).map(([key,cap])=>[key,Math.min(limits[key],cap)]))};
@@ -27,7 +37,7 @@ export function createLiveControl({getOwner=owner,getRuntime=runtime,getRelease=
   const unresolvedIntents=(state.intents||[]).filter(i=>!['RECONCILED','ABORTED'].includes(i.status));
   const safeBase=!!lock&&lockAgeMs>=300000&&stopped&&!state.enabled&&!state.manualProtectionPending&&heartbeatStale;
   const lockRecoveryBlocker=!lock?null:lockAgeMs<300000?'LOCK_NOT_OLD_ENOUGH':state.manualProtectionPending?'MANUAL_EXIT_PENDING':!stopped?'LIVE_STOP_FENCE_NOT_SET':!heartbeatStale?'WORKER_HEARTBEAT_STILL_FRESH':(state.enabled||(!state.protectionOnly&&unresolvedIntents.length))?'EXCHANGE_RECONCILIATION_REQUIRED':null;
-  const response={...getRelease(),trades,enabled,protectionOnly,canArm:true,
+  const response={...getRelease(),trades,enabled,protectionOnly,canArm:true,manualExitHistory:verifiedManualExitHistory(state),
    officialScalperExecution:await live.db.get('official-scalper-execution/'+user.id,{type:'json'}),
    stopped,busy:!!lock,lockAgeMs,busyReason:lock?'EXECUTION_WORKER_BUSY':null,lockRecoveryBlocker,
    staleLockRecoveryEligible:safeBase&&!state.protectionOnly&&unresolvedIntents.length===0,
