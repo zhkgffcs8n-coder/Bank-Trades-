@@ -88,7 +88,7 @@ export async function submitIntent({state,client,persist,checkStopped,snapshot,s
  const orderCap=expanded?state.limits.orderCents:Math.min(state.limits.orderCents,HARD_RISK_CAPS.orderCents);
  const qty=action==='sell'?position?.qty:expanded?Math.floor(Math.min(orderCap,snapshot.balanceCents)/(price+10)):1;
  if(action==='buy'&&expanded&&!(qty>=1))throw Error('SPENDING_LIMIT');
- const order=makeOrder({ticker:quote.ticker,side,action,qty,priceCents:price});
+ const order=makeOrder({ticker:quote.ticker,side,action,qty,priceCents:price,exchangeIndex:Number.isSafeInteger(quote.exchangeIndex)?quote.exchangeIndex:0});
  if(action==='buy'&&state.intents.some(i=>i.ticker===quote.ticker&&i.action==='buy'))throw Error('ROUND_ALREADY_ENTERED');
  const open=snapshot.positions.filter(p=>Number(p.position_fp??p.position)!==0);
  if(action==='sell'){
