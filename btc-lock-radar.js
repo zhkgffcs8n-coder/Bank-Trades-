@@ -987,7 +987,7 @@ function forwardOfficialScalperSignal(position,stage,action,bid){
   const signal={source:'pro-scalper',ticker:position.ticker,side:position.side,stage,action,entry:position.entry,exitBid:bid,at};
   const send=async()=>{
     try{
-      const response=await fetch('/.netlify/functions/kalshi-live-control',{method:'POST',credentials:'same-origin',
+      const response=await fetch('/.netlify/functions/netlify-auto-trader-control',{method:'POST',credentials:'same-origin',
         headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'scalper-event',signal})});
       const result=await response.json();
       if(result.error==='EXECUTION_BUSY'&&Date.now()-signal.at<8500){setTimeout(send,250);return;}
