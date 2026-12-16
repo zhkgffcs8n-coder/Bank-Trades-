@@ -381,7 +381,7 @@ async function run(){
     publishError=false;
    }catch(error){
     publishError=true;counters.heartbeatFailures++;
-    const statusMatch=/NETLIFY_HEARTBEAT_HTTP_([1-5]\\d{2})/.exec(error?.message||'');
+    const statusMatch=/NETLIFY_HEARTBEAT_HTTP_([1-5]\d{2})/.exec(error?.message||'');
     console.error(JSON.stringify({event:'PREDATOR_HEARTBEAT_WRITE_FAILED',errorType:error?.name??'Error',
      httpStatus:statusMatch?Number(statusMatch[1]):null}));
    }else{
