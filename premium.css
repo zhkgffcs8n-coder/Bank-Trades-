@@ -749,6 +749,38 @@ body.bt-arcade-muted #btcProScalper [data-action].bt-hold-glow::after{animation:
 }
 
 
+/* Restore the reference dashboard composition: history | protector + live signals | Pro Scalper. */
+.bt-command-stacked .bt-command-middle{
+ display:grid!important;
+ grid-template-columns:minmax(0,1fr)!important;
+ grid-template-areas:"protector" "signals"!important;
+ align-content:start;gap:8px!important;min-width:0;
+}
+.bt-command-stacked .bt-command-middle>#btManualPositionManager{
+ grid-area:protector!important;order:0!important;
+}
+.bt-command-stacked .bt-command-middle>#liveTerminal{
+ grid-area:signals!important;order:1!important;
+}
+.bt-command-stacked .bt-command-right>#btcProScalper{grid-area:scalper!important}
+@media (max-width:800px){
+ .bt-command-professional{
+  grid-template-areas:"picker" "history" "protector" "signals" "scalper" "radar" "contract" "spot"!important;
+ }
+ .bt-command-professional #btManualPositionManager{
+  grid-area:protector!important;width:100%!important;max-height:none!important;overflow:visible!important;
+ }
+ .bt-command-professional .bt-command-middle>#liveTerminal{grid-area:signals!important}
+}
+@media (min-width:650px) and (max-width:800px), (min-width:650px) and (max-width:950px) and (pointer:coarse){
+ .bt-command-professional{
+  grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) minmax(0,1.05fr)!important;
+  grid-template-areas:"picker picker picker" "history protector scalper" "history signals scalper" "contract radar spot"!important;
+ }
+ .bt-command-professional #btManualPositionManager{grid-area:protector!important}
+ .bt-command-professional .bt-command-middle>#liveTerminal{grid-area:signals!important}
+}
+
 /* Reference layout: position protector occupies the middle tools column, directly left of Pro Scalper. */
 .bt-command-stacked .bt-command-middle>#btManualPositionManager{
  display:block!important;visibility:visible!important;width:100%!important;min-width:0;
