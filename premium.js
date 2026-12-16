@@ -1022,6 +1022,7 @@ function mountManualPositionPanel(){
     if(Object.prototype.hasOwnProperty.call(local,'HYPE')){delete local.HYPE;localStorage.setItem('banktrades:manual-positions:v1',JSON.stringify(local));}
    }
    const fullLive=live.enabled===true,protectionOnly=d.enabled===true&&d.protectionOnly===true;
+   liveTraderEnabled=fullLive;
    liveStart.disabled=fullLive;
    start.disabled=protectionOnly||fullLive;
    stop.disabled=!fullLive&&!protectionOnly&&!d.busy;
@@ -1063,22 +1064,25 @@ function mountManualPositionPanel(){
   }
  }
  async function protectionAction(action){
-  if(liveStart.disabled&&action==='start'||start.disabled&&action==='protect-start'||stop.disabled&&action==='protect-stop')return;
-  const isStart=action==='protect-start',isLive=action==='start';
+  if(liveStart.disabled&&isLive||start.disabled&&isStart||stop.disabled&&action==='protect-stop'&&!stopLive)return;
+  const isStart=action==='protect-start',isLive=action==='force-start',stopLive=action==='protect-stop'&&liveTraderEnabled;
   if(isLive&&!window.confirm('START LIVE AUTO TRADING? This authorizes the armed Pro Scalper to submit real Kalshi BUY entries and matching SELL exits. Trial limits remain enforced: $1 per order, $5 daily spend, $3 daily loss, one open position, $5 max exposure. Orders require fresh quotes, owner authentication and all risk checks.'))return;
   if(isStart&&!window.confirm('START EXIT-ONLY PROTECTION? It will manage existing verified Kalshi positions but will NOT open new positions.'))return;
-  if(!isStart&&!isLive&&!window.confirm('STOP LIVE EXECUTION? New entries stop. Any open Kalshi position is not automatically liquidated by pressing STOP.'))return;
-  liveStart.disabled=true;start.disabled=true;stop.disabled=true;actionStatus.textContent=isLive?'Checking safeguards and arming live auto trading…':isStart?'Verifying Kalshi positions and starting exit-only protection…':'Stopping live execution…';
+  if(stopLive&&!window.confirm('STOP NETLIFY LIVE AUTO TRADING? New entries stop. Existing positions are not automatically liquidated; verify exits separately.'))return;
+  if(!isStart&&!isLive&&!stopLive&&!window.confirm('STOP EXIT PROTECTION? New protection actions stop; existing positions are not automatically liquidated.'))return;
+  liveStart.disabled=true;start.disabled=true;stop.disabled=true;actionStatus.textContent=isLive?'FORCE START REQUEST SENT · Netlify is validating your connected Kalshi account…':isStart?'Verifying Kalshi positions and starting exit-only protection…':'Stopping live execution…';
   try{
-   const confirmation=isLive?'START_REAL_MONEY_WITH_LIMITS':isStart?'START_POSITION_PROTECTION':undefined;
-   const r=await fetch('/.netlify/functions/kalshi-live-control',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,confirmation})});
+   const endpoint=isLive||stopLive?'/.netlify/functions/netlify-auto-trader-control':'/.netlify/functions/kalshi-live-control';
+   const serverAction=isLive?'force-start':stopLive?'stop':action;
+   const confirmation=isLive?'FORCE_START_REAL_MONEY_WITH_LIMITS':isStart?'START_POSITION_PROTECTION':undefined;
+   const r=await fetch(endpoint,{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:serverAction,confirmation})});
    const d=await r.json();if(!r.ok)throw Error((d.error||'HTTP '+r.status)+(d.reason?' · '+d.reason:''));
-   actionStatus.textContent=isLive?'🟢 LIVE AUTO TRADING ARMED · Pro Scalper BUY/SELL events will be checked against Kalshi live quotes and risk limits.':isStart?'🟢 EXIT-ONLY PROTECTION STARTED · '+(d.openPositions||0)+' verified open position(s).':'Live execution stopped. Open positions were not liquidated.';
+   actionStatus.textContent=isLive?(d.enabled===true?'🟢 LIVE · NETLIFY AUTO TRADING ARMED · '+(d.status||'WAITING FOR PRO SCALPER SIGNAL').replaceAll('_',' '):'START NOT CONFIRMED · Netlify did not arm the trader'):isStart?'🟢 EXIT-ONLY PROTECTION STARTED · '+(d.openPositions||0)+' verified open position(s).':'Live execution stopped. Open positions were not liquidated.';
    actionStatus.style.color=isStart||isLive?'#4ade80':'#fbbf24';
    await refreshProtectionButtons();
   }catch(e){actionStatus.textContent='NOT STARTED: '+e.message;actionStatus.style.color='#fda4af';await refreshProtectionButtons();}
  }
- liveStart.addEventListener('click',()=>protectionAction('start'));
+ liveStart.addEventListener('click',()=>protectionAction('force-start'));
  start.addEventListener('click',()=>protectionAction('protect-start'));
  stop.addEventListener('click',()=>protectionAction('protect-stop'));
  refreshProtectionButtons();setInterval(refreshProtectionButtons,15000);
