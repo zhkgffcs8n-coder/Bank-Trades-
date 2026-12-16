@@ -16,8 +16,19 @@ export async function runLiveCycle({repo,client,signals,quoteFor,canTrade,champi
    try{reconcile(state,await client.snapshot());await persist(state);}catch{}
    return {status:'STOPPED',...await emergencyStop({state,client,persist})};
   }
-  let snap;
-  try{snap=await client.snapshot();}catch(error){
+  // Resolve the already-issued Pro Scalper decision and fetch its executable
+  // quote while the authenticated account snapshot is loading. Both are
+  // read-only; submission still waits for the complete snapshot and all risk
+  // and reconciliation checks below.
+  const decisions=championMode?await signals(state):null;
+  const entryCandidate=decisions?.find(signal=>
+   ['BUY UP','BUY DOWN'].includes(signal.action)&&
+   !state.intents.some(i=>i.ticker===signal.ticker&&i.action==='buy'));
+  const entryQuotePromise=entryCandidate
+   ?safeQuote(quoteFor,entryCandidate.ticker,waitForDependencies)
+   :Promise.resolve(null);
+  let snap,preloadedEntryQuote=null;
+  try{[snap,preloadedEntryQuote]=await Promise.all([client.snapshot(),entryQuotePromise]);}catch(error){
    if(!waitForDependencies||!(temporaryQuoteError(error)||/^KALSHI_HTTP_(401|403)$/.test(error.message)||error instanceof TypeError))throw error;
    return {status:'ARMED_WAITING',reason:/^KALSHI_HTTP_/.test(error.message)?error.message:'KALSHI_SNAPSHOT_UNAVAILABLE'};
   }
@@ -35,7 +46,6 @@ export async function runLiveCycle({repo,client,signals,quoteFor,canTrade,champi
    throw error;
   }
   const risk=accountRisk(state,snap);state.lastReconciledAt=Date.now();state.risk=risk;await persist(state);
-  const decisions=championMode?await signals(state):null;
   for(const p of risk.open){
    const quote=await safeQuote(quoteFor,p.ticker,waitForDependencies);
    // Missing executable exit liquidity is a degraded monitoring state, not an
@@ -81,7 +91,7 @@ export async function runLiveCycle({repo,client,signals,quoteFor,canTrade,champi
   if(!waitingReason||['SHADOW_PARITY_MATCH','OFFICIAL_SCALPER_EVENT'].includes(waitingReason))waitingReason='NO_NEW_PRO_SCALPER_ENTRY';
   for(const signal of decisions??await signals()){
    if(!['BUY UP','BUY DOWN'].includes(signal.action)||state.intents.some(i=>i.ticker===signal.ticker&&i.action==='buy'))continue;
-   const quote=await safeQuote(quoteFor,signal.ticker,waitForDependencies);if(!quote){waitingReason='ENTRY_QUOTE_UNAVAILABLE';continue;}
+   const quote=signal===entryCandidate?preloadedEntryQuote:await safeQuote(quoteFor,signal.ticker,waitForDependencies);if(!quote){waitingReason='ENTRY_QUOTE_UNAVAILABLE';continue;}
    // All official Pro Scalper BUY calls use the same execution checks and approved
    // 35-80c price band; no second source-specific entry veto is applied here.
    // Pro Scalper is the sole entry authority. Its accepted BUY call triggers an
