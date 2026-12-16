@@ -1010,30 +1010,37 @@ function mountManualPositionPanel(){
  controls.append(liveStart,start,stop);panel.append(heading,subtitle,status,controls,actionStatus,accountHeading,accountList,list);host.prepend(panel);manualPositionPanel=panel;
  async function refreshProtectionButtons(){
   try{
-   const r=await fetch('/.netlify/functions/kalshi-live-control?includePositions=1',{credentials:'same-origin',cache:'no-store'});
-   const d=await r.json();if(!r.ok)throw Error(d.error||'Protection status unavailable');
-   // The lower HYPE card is a browser-only manual tracker, not the Kalshi ledger.
-   // When the authenticated account endpoint successfully confirms zero open
-   // positions, remove only its stale HYPE display record; retain exit history.
+   const [legacyResponse,liveResponse]=await Promise.all([
+    fetch('/.netlify/functions/kalshi-live-control?includePositions=1',{credentials:'same-origin',cache:'no-store'}),
+    fetch('/.netlify/functions/netlify-auto-trader-control',{credentials:'same-origin',cache:'no-store'})
+   ]);
+   const [d,live]=await Promise.all([legacyResponse.json(),liveResponse.json()]);
+   if(!legacyResponse.ok)throw Error(d.error||'Kalshi position status unavailable');
+   if(!liveResponse.ok)throw Error(live.error||'Netlify live-trader status unavailable');
    if(!d.manualPositionsError&&Array.isArray(d.manualPositions)&&d.manualPositions.length===0){
     const local=readManualPositionsForPanel();
     if(Object.prototype.hasOwnProperty.call(local,'HYPE')){delete local.HYPE;localStorage.setItem('banktrades:manual-positions:v1',JSON.stringify(local));}
    }
-   const armed=d.enabled===true,protectionOnly=d.protectionOnly===true,fullLive=armed&&!protectionOnly;
-   const liveRecoverable=d.staleLockRecoveryEligible===true;
-   const protectionRecoverable=d.protectionLockRecoveryEligible===true;
-   liveStart.disabled=!d.canArm||armed;
-   start.disabled=!d.canArm||protectionOnly||fullLive;
-   // STOP must remain clickable during a wedged worker so it can close the
-   // live fence immediately; the API reports if cancellation is still pending.
-   stop.disabled=!armed&&!d.busy;
-   liveStart.textContent=fullLive?'🟢 LIVE AUTO TRADING ARMED':protectionOnly?'STOP PROTECTION BEFORE LIVE START':'⚡ START LIVE AUTO TRADING';
+   const fullLive=live.enabled===true,protectionOnly=d.enabled===true&&d.protectionOnly===true;
+   liveStart.disabled=fullLive;
+   start.disabled=protectionOnly||fullLive;
+   stop.disabled=!fullLive&&!protectionOnly&&!d.busy;
+   liveStart.textContent=fullLive?'🟢 LIVE · AUTO TRADING ARMED':'⚡ FORCE START LIVE AUTO TRADING';
+   liveStart.dataset.live=String(fullLive);
+   liveStart.setAttribute('aria-label',fullLive?'Live auto trading is armed':'Force start live auto trading');
+   liveStart.style.animation=fullLive?'bt-live-pulse 1.1s ease-in-out infinite':'none';
    start.textContent=protectionOnly?'🟢 PROTECTION ARMED':'▶ START PROTECTION';
+   actionStatus.textContent=fullLive
+    ?'🟢 LIVE · NETLIFY AUTO TRADER ARMED · '+(live.heartbeat?.status||'WAITING FOR SIGNAL').replaceAll('_',' ')+(live.heartbeat?.reason?' · '+live.heartbeat.reason.replaceAll('_',' '):'')
+    :protectionOnly?'🟢 EXIT-ONLY PROTECTION ARMED · no new entries · '+(d.heartbeat?.result?.status||'WAITING FOR NEXT CHECK').replaceAll('_',' ')
+    :live.schedulerHeartbeat?.status==='FAILED'?'NETLIFY SCHEDULER ERROR · '+String(live.schedulerHeartbeat.reason||'UNKNOWN').replaceAll('_',' ')
+    :'Both modes are OFF. Yellow force-starts Pro Scalper live trading; green starts exit-only protection.';
+   actionStatus.style.color=fullLive||protectionOnly?'#4ade80':'#cbd5e1';
    accountList.replaceChildren();
    if(d.manualPositionsError){
     const err=document.createElement('small');err.textContent='Kalshi position read unavailable: '+d.manualPositionsError;err.style.color='#fbbf24';accountList.append(err);
    }else if(!Array.isArray(d.manualPositions)||!d.manualPositions.length){
-    const empty=document.createElement('small');empty.textContent='No open Kalshi positions detected. Your account will be checked again automatically.';empty.style.cssText='display:block;padding:9px;border:1px solid #334155;border-radius:9px;color:#cbd5e1';accountList.append(empty);
+    const empty=document.createElement('small');empty.textContent='No open Kalshi positions detected. Live auto trading can still be armed; the account will be checked again automatically.';empty.style.cssText='display:block;padding:9px;border:1px solid #334155;border-radius:9px;color:#cbd5e1';accountList.append(empty);
    }else{
     let accountPnlCents=0,valuedAccountPositions=0,totalContracts=0;
     for(const p of d.manualPositions){
@@ -1042,28 +1049,17 @@ function mountManualPositionPanel(){
      const pnlCents=Number(p.estimatedPnlCents);
      const card=document.createElement('div');card.style.cssText='margin:9px 0;padding:13px;border:2px solid '+(quoteFresh&&Number.isFinite(pnlCents)?(pnlCents>=0?'#22c55e':'#fb7185'):'#64748b')+';border-radius:13px;background:#0b1220';
      const title=document.createElement('strong');title.textContent=p.ticker+' · '+side.toUpperCase();title.style.cssText='display:block;font-size:14px;font-weight:1000';
-     const pnl=document.createElement('div');pnl.style.cssText='margin:9px 0;padding:10px;border-radius:10px;background:'+(quoteFresh&&Number.isFinite(pnlCents)?(pnlCents>=0?'#052e16':'#450a0a'):'#172033');
-     const pnlLabel=document.createElement('small');pnlLabel.textContent='LIVE OPEN P&L · ESTIMATED AT SELL BID';pnlLabel.style.cssText='display:block;font-size:10px;font-weight:1000;letter-spacing:.07em;color:#d1fae5';
-     const pnlValue=document.createElement('strong');pnlValue.textContent=quoteFresh&&Number.isFinite(pnlCents)?((pnlCents>=0?'+':'−')+'$'+(Math.abs(pnlCents)/100).toFixed(2)):'WAITING FOR LIVE BID';pnlValue.style.cssText='display:block;font-size:clamp(27px,5vw,39px);line-height:1.1;font-weight:1000;color:'+(quoteFresh&&Number.isFinite(pnlCents)?(pnlCents>=0?'#4ade80':'#fda4af'):'#fbbf24');
-     pnl.append(pnlLabel,pnlValue);
-     const detail=document.createElement('div');detail.textContent='ENTRY '+(Number.isFinite(entry)?entry.toFixed(1)+'¢':'—')+' · LIVE SELL BID '+(quoteFresh?bid.toFixed(1)+'¢':'STALE / UNVERIFIED')+' · QTY '+qty.toLocaleString()+' · '+(quoteFresh?'QUOTE '+Math.floor((Date.now()-p.quoteAt)/1000)+'s ago':'NO FRESH MATCHING BID');detail.style.cssText='margin-top:7px;font-size:12px;line-height:1.5;font-weight:800';
-     card.append(title,pnl,detail);accountList.append(card);
-     totalContracts+=qty;
-     if(quoteFresh&&Number.isFinite(pnlCents)){accountPnlCents+=pnlCents;valuedAccountPositions++;}
+     const pnl=document.createElement('div');pnl.style.cssText='margin:9px 0;padding:10px;border-radius:10px;background:#111827';
+     const value=document.createElement('strong');value.textContent=quoteFresh&&Number.isFinite(pnlCents)?(pnlCents>=0?'+':'−')+'$'+(Math.abs(pnlCents)/100).toFixed(2):'WAITING FOR FRESH BID';value.style.cssText='font-size:26px;color:'+(pnlCents>=0?'#4ade80':'#fda4af');
+     const detail=document.createElement('small');detail.textContent='ENTRY '+(Number.isFinite(entry)?entry.toFixed(1)+'¢':'—')+' · LIVE BID '+(quoteFresh?bid.toFixed(1)+'¢':'—')+' · '+qty+' contracts';
+     pnl.append(value,document.createElement('br'),detail);card.append(title,pnl);accountList.append(card);
+     if(quoteFresh&&Number.isFinite(pnlCents)){accountPnlCents+=pnlCents;valuedAccountPositions++;}totalContracts+=qty;
     }
-    const total=document.createElement('div');total.style.cssText='margin:0 0 12px;padding:13px;border:2px solid '+(valuedAccountPositions?(accountPnlCents>=0?'#22c55e':'#fb7185'):'#64748b')+';border-radius:14px;background:'+(valuedAccountPositions?(accountPnlCents>=0?'#052e16':'#450a0a'):'#172033');
-    const totalLabel=document.createElement('div');totalLabel.textContent='TOTAL OPEN POSITION P&L';totalLabel.style.cssText='font-size:12px;font-weight:1000;letter-spacing:.08em;color:#d1fae5';
-    const totalValue=document.createElement('strong');totalValue.textContent=valuedAccountPositions?((accountPnlCents>=0?'+':'−')+'$'+(Math.abs(accountPnlCents)/100).toFixed(2)):'WAITING FOR LIVE BID';totalValue.style.cssText='display:block;margin:5px 0;font-size:clamp(40px,7vw,58px);line-height:1.05;font-weight:1000;color:'+(valuedAccountPositions?(accountPnlCents>=0?'#4ade80':'#fda4af'):'#fbbf24');
-    const totalNote=document.createElement('small');totalNote.textContent=valuedAccountPositions?valuedAccountPositions+' verified Kalshi position(s) · '+totalContracts.toLocaleString()+' contracts · estimated before any unreported exit fees':'No fresh matching bid for open account positions';totalNote.style.cssText='font-size:11px;color:#cbd5e1';
-    total.append(totalLabel,totalValue,totalNote);accountList.append(total);
+    const total=document.createElement('p');total.textContent='TOTAL OPEN P&L '+(valuedAccountPositions?((accountPnlCents>=0?'+':'−')+'$'+(Math.abs(accountPnlCents)/100).toFixed(2)):'WAITING FOR LIVE BIDS')+' · '+totalContracts+' contracts';accountList.append(total);
    }
-   start.style.opacity=start.disabled?'.55':'1';stop.style.opacity=stop.disabled?'.55':'1';
-   const exitCheck=d.manualExitReconciliation?.status;
-   const exitDetail=exitCheck?' · pending exit: '+exitCheck.replaceAll('_',' '):'';
-   actionStatus.textContent=fullLive?'🟢 LIVE AUTO TRADING ARMED · BUY entries and scalper exits enabled · '+(d.heartbeat?.result?.status||'WAITING FOR NEXT CHECK').replaceAll('_',' '):protectionOnly?'🟢 EXIT-ONLY PROTECTION ARMED · no new entries · '+(d.heartbeat?.result?.status||'WAITING FOR NEXT CHECK').replaceAll('_',' '):d.busy?'⚠ EXECUTION WORKER BUSY · lock age '+Math.floor((d.lockAgeMs||0)/1000)+'s · blocker: '+(d.lockRecoveryBlocker||'UNKNOWN')+exitDetail+'. START requests safe recovery; the server will refuse if an order may still be running.':'Both modes are OFF. Yellow starts Pro Scalper live entry/exit; green starts exit-only protection.';
-   actionStatus.style.color=armed?'#4ade80':'#cbd5e1';
   }catch(e){
-   start.disabled=true;stop.disabled=true;actionStatus.textContent=e.message;
+   liveStart.disabled=false;stop.disabled=true;actionStatus.textContent='STATUS UNAVAILABLE · '+e.message+' · START will still be validated by Netlify when pressed.';
+   start.disabled=true;
   }
  }
  async function protectionAction(action){
