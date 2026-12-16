@@ -1006,12 +1006,29 @@ function mountManualPositionPanel(){
   const start=document.createElement('button');start.type='button';start.id='btPositionProtectionStart';start.textContent='▶ START PROTECTION';start.style.cssText='flex:1;min-width:140px;padding:10px;border:2px solid #4ade80;border-radius:12px;background:#14532d;color:#dcfce7;font-weight:1000;font-size:13px';
   const stop=document.createElement('button');stop.type='button';stop.id='btPositionProtectionStop';stop.textContent='■ STOP PROTECTION';stop.style.cssText='flex:1;min-width:140px;padding:10px;border:2px solid #fb7185;border-radius:12px;background:#4c0519;color:#ffe4e6;font-weight:1000;font-size:13px';
   controls.append(liveStart,start,stop);
+  const amountRow=document.createElement('div');amountRow.style.cssText='display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0;padding:9px;border:1px solid #475569;border-radius:10px;background:#0f172a';
+  const amountLabel=document.createElement('label');amountLabel.textContent='TRADE AMOUNT (USD)';amountLabel.htmlFor='btLiveTradeAmount';amountLabel.style.cssText='font-size:11px;font-weight:1000;color:#bfdbfe';
+  const amountInput=document.createElement('input');amountInput.id='btLiveTradeAmount';amountInput.type='number';amountInput.min='1';amountInput.max='5';amountInput.step='0.25';amountInput.value='1';amountInput.inputMode='decimal';amountInput.style.cssText='width:88px;padding:8px;border:1px solid #64748b;border-radius:8px;background:#020617;color:white;font-weight:900';
+  const amountSave=document.createElement('button');amountSave.type='button';amountSave.id='btSaveLiveTradeAmount';amountSave.textContent='SAVE AMOUNT';amountSave.style.cssText='padding:8px 11px;border:1px solid #60a5fa;border-radius:8px;background:#1e3a8a;color:white;font-weight:900;font-size:11px';
+  const amountNote=document.createElement('small');amountNote.textContent='Per entry · maximum $5 · daily spend cap $5 · daily loss cap $3';amountNote.style.cssText='flex:1 1 100%;font-size:10px;color:#cbd5e1';
+  amountRow.append(amountLabel,amountInput,amountSave,amountNote);
   const actionStatus=document.createElement('small');actionStatus.id='btPositionProtectionActionStatus';actionStatus.style.cssText='display:block;margin:5px 0 10px;font-size:11px;color:#cbd5e1';
+  amountSave.addEventListener('click',async()=>{
+    const dollars=Number(amountInput.value);
+    if(!Number.isFinite(dollars)||dollars<1||dollars>5){actionStatus.textContent='Trade amount must be between $1.00 and $5.00.';actionStatus.style.color='#fda4af';return;}
+    amountSave.disabled=true;actionStatus.textContent='Saving trade amount…';
+    try{
+      const response=await fetch('/.netlify/functions/netlify-auto-trader-control',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'configure',limits:{orderCents:Math.round(dollars*100)}})});
+      const data=await response.json();if(!response.ok)throw Error(data.error||'Trade amount could not be saved');
+      amountInput.value=(data.limits.orderCents/100).toFixed(2);actionStatus.textContent='Trade amount saved: $'+(data.limits.orderCents/100).toFixed(2)+' per entry.';actionStatus.style.color='#4ade80';
+    }catch(error){actionStatus.textContent='AMOUNT NOT SAVED: '+error.message;actionStatus.style.color='#fda4af';}
+    finally{amountSave.disabled=false;await refreshProtectionButtons();}
+  });
   const accountHeading=document.createElement('strong');accountHeading.textContent='KALSHI ACCOUNT POSITIONS';accountHeading.style.cssText='display:block;margin:12px 0 6px;font-size:12px;color:#a7f3d0';
   const botPositions=document.createElement('div');botPositions.id='btNetlifyTradePositions';
   const accountList=document.createElement('div');accountList.id='btKalshiAccountPositions';
   const list=document.createElement('div');list.id='btManualPositionRows';
-  panel.append(heading,subtitle,status,controls,actionStatus,accountHeading,botPositions,accountList,list);
+  panel.append(heading,subtitle,status,controls,amountRow,actionStatus,accountHeading,botPositions,accountList,list);
   host.prepend(panel);manualPositionPanel=panel;
 
   repaintNetlifyBotTradeView=()=>{
@@ -1064,6 +1081,9 @@ function mountManualPositionPanel(){
       netlifyBotTradeView=live.tradeView||null;repaintNetlifyBotTradeView();
       const fullLive=live.enabled===true,protectionOnly=d.enabled===true&&d.protectionOnly===true;
       liveTraderEnabled=fullLive;
+      if(document.activeElement!==amountInput&&Number.isFinite(live.limits?.orderCents))amountInput.value=(live.limits.orderCents/100).toFixed(2);
+      amountInput.disabled=fullLive||protectionOnly;
+      amountSave.disabled=fullLive||protectionOnly;
       liveStart.disabled=fullLive;start.disabled=protectionOnly||fullLive;stop.disabled=!fullLive&&!protectionOnly&&!d.busy;
       liveStart.textContent=fullLive?'🟢 LIVE · AUTO TRADING ARMED':'⚡ FORCE START LIVE AUTO TRADING';
       liveStart.dataset.live=String(fullLive);

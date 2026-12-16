@@ -1,5 +1,5 @@
 import {randomUUID} from 'node:crypto';
-import {initialState,reconcile} from '../../../src/live-execution.mjs';
+import {initialState,reconcile,reconcileManualExit} from '../../../src/live-execution.mjs';
 export function liveRepository(db,userId,{recoverDemoLock}={}){
  if(!/^[a-zA-Z0-9_-]{8,128}$/.test(userId))throw Error('INVALID_OWNER_ID');
  const key='owner/'+userId;
@@ -56,8 +56,17 @@ export function liveRepository(db,userId,{recoverDemoLock}={}){
    if(state.enabled===true||(!protectionOnly&&unresolved)){
     if(!exchangeSnapshot?.complete||!Number.isFinite(exchangeSnapshot.at)||now-exchangeSnapshot.at<0||now-exchangeSnapshot.at>10000)
      return {recovered:false,reason:'STALE_LOCK_EXCHANGE_VERIFICATION_REQUIRED'};
-    try{reconcile(state,structuredClone(exchangeSnapshot),now);}catch{
-     return {recovered:false,reason:'STALE_LOCK_EXCHANGE_RECONCILIATION_REQUIRED'};
+    const verifiedSnapshot=structuredClone(exchangeSnapshot);
+    try{reconcile(state,verifiedSnapshot,now);}catch(error){
+     // If the owner manually closed a bot-filled position while the worker was
+     // down, reconcile only from the exact terminal Kalshi sell order and fills.
+     // No local/browser claim can clear exposure or release this stale lease.
+     const mismatch=error.settlementMismatch||error.positionMismatch;
+     const repaired=mismatch&&reconcileManualExit(state,verifiedSnapshot,mismatch,now);
+     if(!repaired)return {recovered:false,reason:'STALE_LOCK_EXCHANGE_RECONCILIATION_REQUIRED'};
+     try{reconcile(state,verifiedSnapshot,now);}catch{
+      return {recovered:false,reason:'STALE_LOCK_EXCHANGE_RECONCILIATION_REQUIRED'};
+     }
     }
     if((state.intents||[]).some(i=>!['RECONCILED','ABORTED'].includes(i.status)))
      return {recovered:false,reason:'STALE_LOCK_EXCHANGE_RECONCILIATION_REQUIRED'};

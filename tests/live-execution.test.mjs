@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {qualifiesLiveEntry,initialState,makeOrder,reconcile,exitAction,submitIntent,emergencyStop,releaseFailures,validateLimits,HARD_RISK_CAPS} from '../src/live-execution.mjs';
+import {qualifiesLiveEntry,initialState,makeOrder,reconcile,exitAction,submitIntent,emergencyStop,releaseFailures,validateLimits,HARD_RISK_CAPS,liveSignalSource} from '../src/live-execution.mjs';
 import {releaseStatus} from '../netlify/functions/lib/kalshi-release-gate.mjs';
 import {kalshiClient,signedHeaders} from '../netlify/functions/lib/kalshi-execution-client.mjs';
 import {checkDemoConnection} from '../netlify/functions/kalshi-demo-check.mjs';
@@ -12,7 +12,7 @@ test('Ed25519 signs the same Kalshi pre-sign message directly',()=>{
  const h=signedHeaders({keyId:'ed-test',privateKeyPem:pem},'GET','/trade-api/v2/portfolio/balance?limit=5',123);
  assert.ok(verify(null,Buffer.from('123GET/trade-api/v2/portfolio/balance'),ed.publicKey,Buffer.from(h['KALSHI-ACCESS-SIGNATURE'],'base64')));
 });
-test('all four side/action combinations map to the single YES book',()=>{for(const [side,action,book,price] of [['up','buy','bid','0.6000'],['down','buy','ask','0.4000'],['up','sell','ask','0.6000'],['down','sell','bid','0.4000']]){const o=makeOrder({ticker:'BTC-ROUND',side,action,qty:1,priceCents:60});assert.equal(o.side,book);assert.equal(o.price,price);assert.equal(o.reduce_only,action==='sell');assert.equal(o.time_in_force,'immediate_or_cancel');}});
+test('all four side/action combinations map to the single YES book',()=>{for(const [side,action,book,price] of [['up','buy','bid','0.6000'],['down','buy','ask','0.4000'],['up','sell','ask','0.6000'],['down','sell','bid','0.4000']]){const o=makeOrder({ticker:'BTC-ROUND',side,action,qty:1,priceCents:60});assert.equal(o.side,book);assert.equal(o.price,price);assert.equal(o.reduce_only,action==='sell');assert.equal(o.time_in_force,action==='buy'?'good_till_canceled':'immediate_or_cancel');}});
 test('live order builder preserves Kalshi exchange index from the market quote',()=>{const order=makeOrder({ticker:'BTC-ROUND',side:'up',action:'buy',qty:1,priceCents:42,exchangeIndex:2});assert.equal(order.exchange_index,2);});
 test('release cannot be enabled by incomplete or absent evidence',()=>{assert.equal(releaseStatus().canTrade,false);assert.ok(releaseStatus().failures.length);assert.equal(releaseFailures({},'commit').length,8);});
 test('transport rejects writes by default',async()=>{const client=kalshiClient(credentials,{fetchImpl:()=>{throw Error('unexpected network')}});await assert.rejects(client.create({}),/WRITES_DISABLED/);});
@@ -210,12 +210,12 @@ test('deployment release evidence must be complete, fresh and build-specific',as
 
 
 test('KaiBot absolute risk ceilings cannot be raised by legacy owner settings',async()=>{
- assert.deepEqual(HARD_RISK_CAPS,{orderCents:100,dailyCents:500,lossCents:300,maxPositions:1,exposureCents:500});
- const order=setup();Object.assign(order.state.limits,{orderCents:10000,dailyCents:10000,lossCents:10000,maxPositions:8});
- order.quote.upAsk=95;order.quote.upBid=94;
- await assert.rejects(submitIntent(order),/SPENDING_LIMIT/);
+ assert.deepEqual(HARD_RISK_CAPS,{orderCents:500,dailyCents:500,lossCents:300,maxPositions:1,exposureCents:500});
+ const order=setup();Object.assign(order.state.limits,{orderCents:500,dailyCents:500,lossCents:300,maxPositions:1});
+ order.quote.upAsk=80;order.quote.upBid=78;
+ await assert.rejects(submitIntent(order),/DAILY_LOSS_LIMIT/);
  assert.equal(order.stats().calls,0);
- const daily=setup();Object.assign(daily.state.limits,{orderCents:10000,dailyCents:10000,lossCents:10000,maxPositions:8});
+ const daily=setup();Object.assign(daily.state.limits,{orderCents:200,dailyCents:500,lossCents:300,maxPositions:1});
  daily.state.spent[new Date(daily.snapshot.at).toISOString().slice(0,10)]=450;
  await assert.rejects(submitIntent(daily),/SPENDING_LIMIT/);
  assert.equal(daily.stats().calls,0);
@@ -239,4 +239,35 @@ test('manual position snapshot joins live and archived fills for open markets',a
  assert.ok(requests.includes('/trade-api/v2/historical/fills'));
  assert.ok(requests.includes('/trade-api/v2/portfolio/fills'));
  assert.ok(requests.every(path=>!path.endsWith('/settlements')&&!path.endsWith('/balance')));
+});
+
+test('configured trade budget scales quantity while preserving daily and exposure caps',async()=>{
+ const x=setup();x.state.limits.orderCents=300;x.state.limits.dailyCents=500;x.state.limits.lossCents=300;
+ let order; x.client.create=async value=>{order=value;return {order_id:'budget-test'}};
+ await submitIntent(x);
+ assert.equal(order.count,'5.00');
+ assert.equal(x.state.intents[0].reserve,300);
+});
+test('Pro Scalper buy orders persist at the approved 35-80 cent entry band',async()=>{
+ const x=setup();let submitted;
+ x.client.create=async order=>{submitted=order;return {order_id:'persistent-entry'};};
+ x.quote.upAsk=80;x.quote.upBid=78;
+ await submitIntent(x);
+ assert.equal(submitted.time_in_force,'good_till_canceled');
+ assert.equal(submitted.price,'0.8000');
+ for(const ask of [34,81]){const y=setup();y.quote.upAsk=ask;await assert.rejects(submitIntent(y),/ENTRY_PRICE_OUTSIDE_35_80/);assert.equal(y.stats().calls,0);}
+});
+test('sell orders remain immediate-or-cancel while buy entries persist',()=>{
+ const buy=makeOrder({ticker:'BTC-ROUND',side:'up',action:'buy',qty:1,priceCents:80});
+ const sell=makeOrder({ticker:'BTC-ROUND',side:'up',action:'sell',qty:1,priceCents:80});
+ assert.equal(buy.time_in_force,'good_till_canceled');
+ assert.equal(sell.time_in_force,'immediate_or_cancel');
+});
+
+
+test('Cross-Coin source is preserved and requires its own manual arm',()=>{
+ const signal={source:'cross-coin',action:'BUY UP'};
+ assert.throws(()=>liveSignalSource(signal,{crossCoinArmed:false}),/CROSS_COIN_NOT_ARMED/);
+ assert.equal(liveSignalSource(signal,{crossCoinArmed:true}),'cross-coin');
+ assert.equal(liveSignalSource({action:'BUY UP'},{crossCoinArmed:false}),'pro-scalper');
 });

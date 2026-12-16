@@ -1,10 +1,10 @@
 import {owner,json,errorResponse,fail} from './lib/access.mjs';
 import {createNetlifyTrader} from './lib/netlify-auto-trader.mjs';
-import {reconcile,validateLimits,emergencyStop} from '../../src/live-execution.mjs';
+import {reconcile,reconcileManualExit,validateLimits,emergencyStop} from '../../src/live-execution.mjs';
 import {accountRisk,confirmedTradeHistory} from '../../src/live-accounting.mjs';
 import {parseLiveQuote} from './lib/live-runtime.mjs';
 
-const CAPS={orderCents:100,dailyCents:500,lossCents:300,maxPositions:1};
+const CAPS={orderCents:500,dailyCents:500,lossCents:300,maxPositions:1};
 function capped(limits){return {...limits,unlimitedBudgets:false,...Object.fromEntries(Object.entries(CAPS).map(([k,v])=>[k,Math.min(limits[k]??v,v)]))};}
 export default async req=>{try{
  const user=await owner(),trader=await createNetlifyTrader(user.id),{repo,db}=trader;
@@ -78,12 +78,16 @@ export default async req=>{try{
   if(action==='start'){
    // Require a fresh, complete authenticated production snapshot before arming.
    const exchange=await trader.client(false),snapshot=await exchange.snapshot();
-   reconcile(state,snapshot);
+   try{reconcile(state,snapshot);}catch(error){
+    const mismatch=error.settlementMismatch||error.positionMismatch;
+    const repaired=mismatch&&await repo.stopped()&&reconcileManualExit(state,snapshot,mismatch);
+    if(!repaired)throw error;
+   }
    state.risk=accountRisk(state,snapshot);
    state.lastReconciledAt=Date.now();
    const limits=capped(state.limits||CAPS);validateLimits(limits);state.limits=limits;
    await repo.startFence(startFence);
-   state.manualArmVersion=1;state.scalperArmedAt=Date.now();state.scalperEvents={};
+   state.manualArmVersion=1;state.scalperArmedAt=Date.now();state.scalperEvents={};state.crossCoinArmed=true;
    state.enabled=true;state.stopped=false;state.failure=null;
    await session.persist(state);
    await db.setJSON('runner-owner',{userId:user.id,configuredAt:Date.now(),platform:'NETLIFY'});
@@ -97,4 +101,8 @@ export default async req=>{try{
   await trader.heartbeat({status:'STOPPED',cancelled:result.cancelled===true});
   return json({ok:true,...result});
  }finally{await session.release();}
-}catch(e){return errorResponse(e)}};
+}catch(e){
+ if(e.positionMismatch){const {ticker,botQuantity,exchangeQuantity}=e.positionMismatch;return json({enabled:false,error:`POSITION_MISMATCH_${ticker}`,detail:`KaiBot records ${botQuantity} contracts; Kalshi reports ${exchangeQuantity}. Reconciliation is required before Force Start.`},409);}
+ if(e.settlementMismatch)return json({enabled:false,error:'SETTLEMENT_MISMATCH',detail:'Kalshi settlement evidence does not match the recorded position. Force Start remains blocked.'},409);
+ if(/^[A-Z][A-Z0-9_:.-]+$/.test(e.message||''))return json({enabled:false,error:e.message},503);
+ return errorResponse(e)}};

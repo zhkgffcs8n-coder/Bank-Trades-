@@ -16,8 +16,19 @@ export async function runLiveCycle({repo,client,signals,quoteFor,canTrade,champi
    try{reconcile(state,await client.snapshot());await persist(state);}catch{}
    return {status:'STOPPED',...await emergencyStop({state,client,persist})};
   }
-  let snap;
-  try{snap=await client.snapshot();}catch(error){
+  // Resolve the already-issued Pro Scalper decision and fetch its executable
+  // quote while the authenticated account snapshot is loading. Both are
+  // read-only; submission still waits for the complete snapshot and all risk
+  // and reconciliation checks below.
+  const decisions=championMode?await signals(state):null;
+  const entryCandidate=decisions?.find(signal=>
+   ['BUY UP','BUY DOWN'].includes(signal.action)&&
+   !state.intents.some(i=>i.ticker===signal.ticker&&i.action==='buy'));
+  const entryQuotePromise=entryCandidate
+   ?safeQuote(quoteFor,entryCandidate.ticker,waitForDependencies)
+   :Promise.resolve(null);
+  let snap,preloadedEntryQuote=null;
+  try{[snap,preloadedEntryQuote]=await Promise.all([client.snapshot(),entryQuotePromise]);}catch(error){
    if(!waitForDependencies||!(temporaryQuoteError(error)||/^KALSHI_HTTP_(401|403)$/.test(error.message)||error instanceof TypeError))throw error;
    return {status:'ARMED_WAITING',reason:/^KALSHI_HTTP_/.test(error.message)?error.message:'KALSHI_SNAPSHOT_UNAVAILABLE'};
   }
@@ -35,7 +46,6 @@ export async function runLiveCycle({repo,client,signals,quoteFor,canTrade,champi
    throw error;
   }
   const risk=accountRisk(state,snap);state.lastReconciledAt=Date.now();state.risk=risk;await persist(state);
-  const decisions=championMode?await signals(state):null;
   for(const p of risk.open){
    const quote=await safeQuote(quoteFor,p.ticker,waitForDependencies);
    // Missing executable exit liquidity is a degraded monitoring state, not an
@@ -81,12 +91,9 @@ export async function runLiveCycle({repo,client,signals,quoteFor,canTrade,champi
   if(!waitingReason||['SHADOW_PARITY_MATCH','OFFICIAL_SCALPER_EVENT'].includes(waitingReason))waitingReason='NO_NEW_PRO_SCALPER_ENTRY';
   for(const signal of decisions??await signals()){
    if(!['BUY UP','BUY DOWN'].includes(signal.action)||state.intents.some(i=>i.ticker===signal.ticker&&i.action==='buy'))continue;
-   const quote=await safeQuote(quoteFor,signal.ticker,waitForDependencies);if(!quote){waitingReason='ENTRY_QUOTE_UNAVAILABLE';continue;}
-   if(signal.source==='cross-coin'){
-    const remaining=quote.expiresAt-Date.now(),side=signal.action==='BUY UP'?'up':'down';
-    const ask=quote[side+'Ask'],bid=quote[side+'Bid'];
-    if(remaining<60000||remaining>360000||ask<40||ask>80||ask-bid>4){waitingReason='CROSS_COIN_QUOTE_OUTSIDE_LIMITS';continue;}
-   }
+   const quote=signal===entryCandidate?preloadedEntryQuote:await safeQuote(quoteFor,signal.ticker,waitForDependencies);if(!quote){waitingReason='ENTRY_QUOTE_UNAVAILABLE';continue;}
+   // All official Pro Scalper BUY calls use the same execution checks and approved
+   // 35-80c price band; no second source-specific entry veto is applied here.
    // Pro Scalper is the sole entry authority. Its accepted BUY call triggers an
    // attempt at the current executable Kalshi ask; entryReference is retained
    // for audit/display only and must not veto the official signal.
@@ -94,7 +101,7 @@ export async function runLiveCycle({repo,client,signals,quoteFor,canTrade,champi
    try{
     // Reuse the reconciled account read when it is still fresh after quote retrieval.
     const snapshotAge=Date.now()-snap.at;
-    const entrySnapshot=snap.complete===true&&snapshotAge>=0&&snapshotAge<=1500?snap:await client.snapshot();
+    const entrySnapshot=snap.complete===true&&snapshotAge>=0&&snapshotAge<=10000?snap:await client.snapshot();
     // A Pro Scalper call remains eligible for a short delivery/reconciliation
     // delay. Stamp execution freshness only after the current quote and complete
     // account snapshot are ready; retain the original signal time for audit.
@@ -105,7 +112,10 @@ export async function runLiveCycle({repo,client,signals,quoteFor,canTrade,champi
      'LATE_ENTRY','INVALID_SPREAD','STALE_OR_WRONG_MARKET','STALE_BEFORE_SUBMISSION'].includes(error.message))throw error;
     return {status:'ARMED_WAITING',reason:error.message,ticker:signal.ticker,risk};
    }
-   reconcile(state,await client.snapshot());await persist(state);return {status:'ENTRY_SUBMITTED',id:intent.id};
+   // The POST response and persisted intent are the submission evidence.
+   // Reconcile the exchange fill on the next cycle instead of immediately
+   // issuing another five-endpoint snapshot that can trigger Kalshi HTTP 429.
+   await persist(state);return {status:'ENTRY_SUBMITTED',id:intent.id};
   }
   return waitForDependencies?{status:'ARMED_WAITING',reason:waitingReason,risk}:{status:'MONITORING',risk};
  }catch(e){state.enabled=false;state.stopped=true;state.failure=e.message;await repo.stop();await persist(state);throw e;}
