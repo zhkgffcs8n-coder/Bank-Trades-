@@ -23,7 +23,7 @@ export function validateLimits(l){
 }
 export function makeOrder({ticker,side,action,qty,priceCents,id=randomUUID(),exchangeIndex=0,subaccount=0}){
  if(!/^[A-Z0-9-]{4,100}$/.test(ticker)||!['up','down'].includes(side)||!['buy','sell'].includes(action)||!Number.isFinite(qty)||qty<.01||Math.abs(qty*100-Math.round(qty*100))>1e-7||!Number.isSafeInteger(priceCents)||priceCents<1||priceCents>99||!Number.isSafeInteger(exchangeIndex)||exchangeIndex<0||!Number.isSafeInteger(subaccount)||subaccount<0||subaccount>63)throw Error('INVALID_ORDER');
- return {ticker,client_order_id:id,exchange_index:exchangeIndex,side:(side==='up')===(action==='buy')?'bid':'ask',count:qty.toFixed(2),price:((side==='up'?priceCents:100-priceCents)/100).toFixed(4),time_in_force:'immediate_or_cancel',self_trade_prevention_type:'taker_at_cross',post_only:false,cancel_order_on_pause:true,reduce_only:action==='sell',subaccount};
+ return {ticker,client_order_id:id,exchange_index:exchangeIndex,side:(side==='up')===(action==='buy')?'bid':'ask',count:qty.toFixed(2),price:((side==='up'?priceCents:100-priceCents)/100).toFixed(4),time_in_force:action==='buy'?'good_till_canceled':'immediate_or_cancel',self_trade_prevention_type:'taker_at_cross',post_only:false,cancel_order_on_pause:true,reduce_only:action==='sell',subaccount};
 }
 const fresh=(at,now)=>Number.isFinite(at)&&now-at>=0&&now-at<=10000;
 export function reconcile(state,snapshot,now=Date.now()){
@@ -84,6 +84,7 @@ export async function submitIntent({state,client,persist,checkStopped,snapshot,s
  if(!fresh(quote?.at,now)||quote.ticker!==signal?.ticker||!fresh(signal?.at,now)||(!Number.isFinite(quote.expiresAt)||quote.expiresAt<=now))throw Error('STALE_OR_WRONG_MARKET');
  const side=action==='sell'?position?.side:signal.action==='BUY UP'?'up':signal.action==='BUY DOWN'?'down':null;
  const price=action==='buy'?quote[side+'Ask']:quote[side+'Bid'];
+ if(action==='buy'&&(!Number.isSafeInteger(price)||price<35||price>80))throw Error('ENTRY_PRICE_OUTSIDE_35_80');
  const expanded=state.limits.unlimitedBudgets===true;
  const orderCap=expanded?state.limits.orderCents:Math.min(state.limits.orderCents,HARD_RISK_CAPS.orderCents);
  const qty=action==='sell'?position?.qty:expanded?Math.floor(Math.min(orderCap,snapshot.balanceCents)/(price+10)):1;
