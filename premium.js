@@ -1008,19 +1008,19 @@ function mountManualPositionPanel(){
   controls.append(liveStart,start,stop);
   const amountRow=document.createElement('div');amountRow.style.cssText='display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0;padding:9px;border:1px solid #475569;border-radius:10px;background:#0f172a';
   const amountLabel=document.createElement('label');amountLabel.textContent='TRADE AMOUNT (USD)';amountLabel.htmlFor='btLiveTradeAmount';amountLabel.style.cssText='font-size:11px;font-weight:1000;color:#bfdbfe';
-  const amountInput=document.createElement('input');amountInput.id='btLiveTradeAmount';amountInput.type='number';amountInput.min='1';amountInput.max='5';amountInput.step='0.25';amountInput.value='1';amountInput.inputMode='decimal';amountInput.style.cssText='width:88px;padding:8px;border:1px solid #64748b;border-radius:8px;background:#020617;color:white;font-weight:900';
+  const amountInput=document.createElement('input');amountInput.id='btLiveTradeAmount';amountInput.type='number';amountInput.min='1';amountInput.max='100';amountInput.step='0.25';amountInput.value='1';amountInput.inputMode='decimal';amountInput.style.cssText='width:88px;padding:8px;border:1px solid #64748b;border-radius:8px;background:#020617;color:white;font-weight:900';
   const amountSave=document.createElement('button');amountSave.type='button';amountSave.id='btSaveLiveTradeAmount';amountSave.textContent='SAVE AMOUNT';amountSave.style.cssText='padding:8px 11px;border:1px solid #60a5fa;border-radius:8px;background:#1e3a8a;color:white;font-weight:900;font-size:11px';
-  const amountNote=document.createElement('small');amountNote.textContent='Per entry · maximum $5 · daily spend cap $5 · daily loss cap $3';amountNote.style.cssText='flex:1 1 100%;font-size:10px;color:#cbd5e1';
+  const amountNote=document.createElement('small');amountNote.textContent='Choose $1–$100 per entry. Active execution remains capped by $5 daily spend, $3 daily loss and $5 total exposure.';amountNote.style.cssText='flex:1 1 100%;font-size:10px;color:#cbd5e1';
   amountRow.append(amountLabel,amountInput,amountSave,amountNote);
   const actionStatus=document.createElement('small');actionStatus.id='btPositionProtectionActionStatus';actionStatus.style.cssText='display:block;margin:5px 0 10px;font-size:11px;color:#cbd5e1';
   amountSave.addEventListener('click',async()=>{
     const dollars=Number(amountInput.value);
-    if(!Number.isFinite(dollars)||dollars<1||dollars>5){actionStatus.textContent='Trade amount must be between $1.00 and $5.00.';actionStatus.style.color='#fda4af';return;}
+    if(!Number.isFinite(dollars)||dollars<1||dollars>100){actionStatus.textContent='Trade amount must be between $1.00 and $100.00.';actionStatus.style.color='#fda4af';return;}
     amountSave.disabled=true;actionStatus.textContent='Saving trade amount…';
     try{
       const response=await fetch('/.netlify/functions/netlify-auto-trader-control',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'configure',limits:{orderCents:Math.round(dollars*100)}})});
       const data=await response.json();if(!response.ok)throw Error(data.error||'Trade amount could not be saved');
-      amountInput.value=(data.limits.orderCents/100).toFixed(2);actionStatus.textContent='Trade amount saved: $'+(data.limits.orderCents/100).toFixed(2)+' per entry.';actionStatus.style.color='#4ade80';
+      amountInput.value=(data.limits.requestedOrderCents/100).toFixed(2);actionStatus.textContent='Saved preference: $'+(data.limits.requestedOrderCents/100).toFixed(2)+' per entry. Effective order cap remains $'+(data.limits.orderCents/100).toFixed(2)+' under current risk limits.';actionStatus.style.color='#4ade80';
     }catch(error){actionStatus.textContent='AMOUNT NOT SAVED: '+error.message;actionStatus.style.color='#fda4af';}
     finally{amountSave.disabled=false;await refreshProtectionButtons();}
   });
@@ -1081,7 +1081,7 @@ function mountManualPositionPanel(){
       netlifyBotTradeView=live.tradeView||null;repaintNetlifyBotTradeView();
       const fullLive=live.enabled===true,protectionOnly=d.enabled===true&&d.protectionOnly===true;
       liveTraderEnabled=fullLive;
-      if(document.activeElement!==amountInput&&Number.isFinite(live.limits?.orderCents))amountInput.value=(live.limits.orderCents/100).toFixed(2);
+      if(document.activeElement!==amountInput&&Number.isFinite(live.limits?.requestedOrderCents??live.limits?.orderCents))amountInput.value=((live.limits.requestedOrderCents??live.limits.orderCents)/100).toFixed(2);
       amountInput.disabled=fullLive||protectionOnly;
       amountSave.disabled=fullLive||protectionOnly;
       liveStart.disabled=fullLive;start.disabled=protectionOnly||fullLive;stop.disabled=!fullLive&&!protectionOnly&&!d.busy;
@@ -1123,7 +1123,7 @@ function mountManualPositionPanel(){
   async function protectionAction(action){
     const isStart=action==='protect-start',isLive=action==='force-start',stopLive=action==='protect-stop'&&liveTraderEnabled;
     if((liveStart.disabled&&isLive)||(start.disabled&&isStart)||(stop.disabled&&action==='protect-stop'&&!stopLive))return;
-    if(isLive&&!window.confirm('START LIVE AUTO TRADING? Pro Scalper may submit real Kalshi orders. Limits remain $1/order, $5 daily spend, $3 daily loss, one open position, $5 max exposure.'))return;
+    if(isLive&&!window.confirm('START LIVE AUTO TRADING? Pro Scalper may submit real Kalshi orders. Your saved per-entry preference can be up to $100, but actual execution remains limited by the $5 daily spend, $3 daily loss, one-open-position and $5 maximum-exposure safeguards.'))return;
     if(isStart&&!window.confirm('START EXIT-ONLY PROTECTION? It manages existing verified positions but does not open new positions.'))return;
     if(stopLive&&!window.confirm('STOP NETLIFY LIVE AUTO TRADING? New entries stop; existing positions are not automatically liquidated.'))return;
     if(!isStart&&!isLive&&!stopLive&&!window.confirm('STOP EXIT PROTECTION? Existing positions are not automatically liquidated.'))return;
