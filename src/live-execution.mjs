@@ -180,3 +180,11 @@ export function reconcileManualExit(state,snapshot,mismatch,now=Date.now()){
  Object.assign(snapshot,evidence);
  return true;
 }
+
+// Preserve the official entry source at the execution boundary. Cross-Coin is
+// separately owner-armed; it never becomes a Pro Scalper event by default.
+export function liveSignalSource(signal,state){
+ const source=signal?.source==='cross-coin'?'cross-coin':'pro-scalper';
+ if(source==='cross-coin'&&state?.crossCoinArmed!==true)throw Error('CROSS_COIN_NOT_ARMED');
+ return source;
+}
