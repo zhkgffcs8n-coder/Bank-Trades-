@@ -980,9 +980,10 @@ function scalpVoiceFlip(position,quote){
 }
 const lastKaibotSignalAt=new Map();
 function forwardOfficialScalperSignal(position,stage,action,bid){
-  if(typeof fetch!=='function')return;
-  if(!position||!Number.isFinite(position.entry)||!Number.isFinite(bid)||bid<=0||bid>100)return;
-  const now=Date.now();
+  if(typeof fetch!=='function'||typeof window==='undefined'||!window.location?.origin)return;
+  if(!position||!Number.isFinite(position.entry)||
+     (stage==='exit'&&(!Number.isFinite(bid)||bid<=0||bid>100)))return;
+  const now=scalpNow(position.ticker.startsWith('KXBTC15M-')?'BTC':null);
   // Preserve the timestamp created by the Pro Scalper decision itself.
   // Execution can then measure signal-to-order latency instead of treating
   // the later dashboard paint/network send time as the signal time.
@@ -992,16 +993,20 @@ function forwardOfficialScalperSignal(position,stage,action,bid){
   const key=position.ticker+':'+stage+':'+action+' '+position.side.toUpperCase()+':'+at;
   if(now-(lastKaibotSignalAt.get(key)||0)<900)return;
   lastKaibotSignalAt.set(key,now);
-  const signal={source:'pro-scalper',ticker:position.ticker,side:position.side,stage,action,entry:position.entry,exitBid:bid,at};
+  const signal={source:'pro-scalper',ticker:position.ticker,side:position.side,stage,action,entry:position.entry,
+    ...(stage==='exit'?{exitBid:bid}:{}),at};
+  let attempts=0;
   const send=async()=>{
+    attempts++;
     try{
       const response=await fetch('/.netlify/functions/netlify-auto-trader-control',{method:'POST',credentials:'same-origin',
         headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'scalper-event',signal})});
       const result=await response.json();
-      if(result.error==='EXECUTION_BUSY'&&Date.now()-signal.at<8500){setTimeout(send,250);return;}
+      const retryable=result.error==='EXECUTION_BUSY'||result.status==='ARMED_WAITING'&&['KALSHI_HTTP_429','ENTRY_QUOTE_UNAVAILABLE'].includes(result.reason);
+      if(retryable&&attempts<4&&Date.now()-signal.at<8500){setTimeout(send,result.reason==='KALSHI_HTTP_429'?500:250);return;}
       window.dispatchEvent(new CustomEvent('banktrades:kaibot-delivery',{detail:{ticker:signal.ticker,stage,
         outcome:result.reason||result.error||result.status,signalAt:signal.at}}));
-    }catch{if(Date.now()-signal.at<8500)setTimeout(send,500);}
+    }catch{if(attempts<4&&Date.now()-signal.at<8500)setTimeout(send,500);}
   };
   void send();
 }
@@ -1105,6 +1110,9 @@ function applySharedBtcCall(position){
   if(current&&(current.entryAt>position.entryAt||(sameRound&&(current.exit||!position.exit))))return;
   positions.set('BTC',position);
   if(!sameRound){
+    // Forward the official entry immediately; entry execution must not wait
+    // for the separate BTC order-book display/exit-bid refresh to finish.
+    if(typeof forwardOfficialScalperSignal==='function')forwardOfficialScalperSignal(position,'entry','BUY');
     reversalReadings.delete('BTC');
     window.dispatchEvent(new CustomEvent('banktrades:scalper-voice',{
       detail:{stage:'entry',action:'BUY',asset:'BTC',...position,target:btcScalpVoiceTarget(position.entry),
@@ -1129,7 +1137,8 @@ async function refreshSharedBtcCall(){
   const current=positions.get('BTC');
   if(selectedCoin!=='BTC'||document.hidden||sharedBtcReadPending||(current?.exit&&current.expiresAt>scalpNow()))return;
   sharedBtcReadPending=true;
-  const requestedAt=performance.now();
+  const hasMonotonicClock=typeof performance!=='undefined';
+  const requestedAt=hasMonotonicClock?performance.now():null;
   try{
     const response=await fetch(sharedBtcCallUrl,{cache:'no-store',signal:AbortSignal.timeout(2500)});
     if(response.ok){
@@ -1186,6 +1195,8 @@ function scalp(market,left,side,strong,quotes,feed,evidence){
     reversalReadings.delete(selectedCoin);
     entered=true;
     scalpEntryVisibleUntil.set(tracked,Date.now()+1000);
+    // Dispatch from the strategy decision itself, not from a later UI repaint.
+    if(typeof forwardOfficialScalperSignal==='function')forwardOfficialScalperSignal(tracked,'entry','BUY');
   }
   const announce=(stage,action,details)=>window.dispatchEvent(new CustomEvent('banktrades:scalper-voice',{
     detail:{stage,action,asset:selectedCoin,ticker,side:tracked.side,entry:tracked.entry,exitBid:tracked.exitBid,...details}
