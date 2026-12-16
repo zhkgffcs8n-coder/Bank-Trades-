@@ -61,8 +61,8 @@ export async function createNetlifyTrader(userId) {
     if(typeof ticker!=='string'||!/^KX(?:BTC|ETH|SOL|XRP|DOGE|BNB|HYPE|ZEC)15M-[A-Z0-9-]{1,48}$/.test(ticker)||
       !['up','down'].includes(side)||!Number.isFinite(at)||at>now||now-at>10000||
       !(Number.isFinite(entry)&&entry>0&&entry<100)||
-      !(stage==='entry'&&['BUY UP','BUY DOWN'].includes(action)||
-        stage==='exit'&&['HOLD','TAKE PROFIT','SELL FAST','TIME EXIT','EXIT'].some(a=>action===a+' '+side.toUpperCase())))
+      !(stage==='entry'&&action==='BUY'||
+        stage==='exit'&&['HOLD','TAKE PROFIT','SELL FAST','TIME EXIT','EXIT'].includes(action)))
       return {status:'REJECTED_INVALID_OR_STALE_SIGNAL'};
     const session=await repo.acquire();
     try {
@@ -74,7 +74,7 @@ export async function createNetlifyTrader(userId) {
       const previous=state.scalperEvents[key];
       if(previous?.at>=at||previous?.ticker===ticker&&previous?.action===action&&at-previous.at<900)
         return {status:'DUPLICATE_OR_OLDER_SIGNAL'};
-      state.scalperEvents[key]={ticker,side,stage,action,entry,exitBid,at,receivedAt:now,source:'pro-scalper'};
+      state.scalperEvents[key]={ticker,side,stage,action:stage==='entry'?'BUY '+side.toUpperCase():action+' '+side.toUpperCase(),entryReference:entry,exitBid,at,receivedAt:now,source:'pro-scalper'};
       await session.persist(state);
     } finally { await session.release(); }
     return tick();
