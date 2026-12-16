@@ -213,7 +213,7 @@ test('KaiBot absolute risk ceilings cannot be raised by legacy owner settings',a
  assert.deepEqual(HARD_RISK_CAPS,{orderCents:500,dailyCents:500,lossCents:300,maxPositions:1,exposureCents:500});
  const order=setup();Object.assign(order.state.limits,{orderCents:500,dailyCents:500,lossCents:300,maxPositions:1});
  order.quote.upAsk=80;order.quote.upBid=78;
- await assert.rejects(submitIntent(order),/SPENDING_LIMIT/);
+ await assert.rejects(submitIntent(order),/DAILY_LOSS_LIMIT/);
  assert.equal(order.stats().calls,0);
  const daily=setup();Object.assign(daily.state.limits,{orderCents:500,dailyCents:500,lossCents:300,maxPositions:1});
  daily.state.spent[new Date(daily.snapshot.at).toISOString().slice(0,10)]=450;
