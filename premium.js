@@ -1116,6 +1116,8 @@ function mountManualPositionPanel(){
       actionStatus.textContent=fullLive
         ?'🟢 LIVE · NETLIFY AUTO TRADER ARMED · '+(live.heartbeat?.status||'WAITING FOR SIGNAL').replaceAll('_',' ')
         :protectionOnly?'🟢 EXIT-ONLY PROTECTION ARMED · no new entries · '+(d.heartbeat?.result?.status||'WAITING FOR NEXT CHECK').replaceAll('_',' ')
+        :live.tradeView?.status==='UNAVAILABLE'?'BLOCKED · KALSHI ACCOUNT NOT VERIFIED · '+String(live.tradeView.reason||'ACCOUNT_SNAPSHOT_UNAVAILABLE').replaceAll('_',' ')+' · Check production credentials / Netlify encryption / Kalshi API, then retry.'
+        :live.busy?'BLOCKED · NETLIFY EXECUTION LOCK ACTIVE · Force Start will recover only after stale-lock and heartbeat verification.'
         :live.schedulerHeartbeat?.status==='FAILED'?'NETLIFY SCHEDULER ERROR · '+String(live.schedulerHeartbeat.reason||'UNKNOWN').replaceAll('_',' ')
         :'Both modes are OFF. Yellow starts Pro Scalper live trading; green starts exit-only protection.';
       actionStatus.style.color=fullLive||protectionOnly?'#4ade80':'#cbd5e1';
