@@ -2,6 +2,7 @@ import {owner,json,errorResponse,fail} from './lib/access.mjs';
 import {createNetlifyTrader} from './lib/netlify-auto-trader.mjs';
 import {reconcile,validateLimits,emergencyStop} from '../../src/live-execution.mjs';
 import {accountRisk} from '../../src/live-accounting.mjs';
+import {confirmedTradeHistory} from '../../src/live-accounting.mjs';
 
 const CAPS={orderCents:100,dailyCents:500,lossCents:300,maxPositions:1};
 function capped(limits){return {...limits,unlimitedBudgets:false,...Object.fromEntries(Object.entries(CAPS).map(([k,v])=>[k,Math.min(limits[k]??v,v)]))};}
@@ -9,10 +10,43 @@ export default async req=>{try{
  const user=await owner(),trader=await createNetlifyTrader(user.id),{repo,db}=trader;
  if(req.method==='GET'){
   const {state,lock}=await repo.read(),heartbeat=await db.get('heartbeat/'+user.id,{type:'json'}),schedulerHeartbeat=await db.get('scheduler-heartbeat',{type:'json'});
+  let tradeView={status:'UNAVAILABLE',reason:'ACCOUNT_SNAPSHOT_NOT_CHECKED',positions:[],history:[]};
+  try{
+   const exchange=await trader.client(false),snapshot=await exchange.snapshot(),viewState=structuredClone(state);
+   reconcile(viewState,snapshot);
+   const risk=accountRisk(viewState,snapshot);
+   const positions=[];
+   for(const p of risk.open){
+    let quote=null;
+    try{const response=await exchange.request('GET','/trade-api/v2/markets/'+encodeURIComponent(p.ticker));
+     quote= (await import('./lib/live-runtime.mjs')).parseLiveQuote(response.market,p.ticker,Date.now(),Date.now());
+    }catch{}
+    const sideBid=quote&&Number.isFinite(quote[p.side+'Bid'])?quote[p.side+'Bid']:null;
+    const entryFills=(snapshot.fills||[]).filter(f=>viewState.intents.some(i=>i.ticker===p.ticker&&i.action==='buy'&&i.orderId===f.order_id));
+    const filledQty=entryFills.reduce((sum,f)=>sum+Number(f.count_fp??f.count??0),0);
+    const grossEntry=entryFills.reduce((sum,f)=>{const yes=Number(f.yes_price_dollars);const px=p.side==='up'?yes*100:(1-yes)*100;return sum+px*Number(f.count_fp??f.count??0);},0);
+    const entryPriceCents=filledQty>0?grossEntry/filledQty:p.entryCents;
+    positions.push({ticker:p.ticker,side:p.side,qty:p.qty,entryCents:p.entryCents,entryPriceCents,
+     entryPct:entryPriceCents, bidCents:sideBid,exitPct:sideBid,
+     unrealizedPnlCents:sideBid===null?null:p.qty*sideBid-p.cost,
+     quoteAt:quote?.at??null,source:'pro-scalper'});
+   }
+   const history=confirmedTradeHistory(viewState).map(t=>{
+    const fills=(snapshot.fills||viewState.evidence?.fills||[]).filter(f=>(f.ticker||f.market_ticker)===t.ticker);
+    const sells=fills.filter(f=>f.action==='sell');
+    const soldQty=sells.reduce((sum,f)=>sum+Number(f.count_fp??f.count??0),0);
+    const exitGross=sells.reduce((sum,f)=>{const yes=Number(f.yes_price_dollars);const px=t.side==='up'?yes*100:(1-yes)*100;return sum+px*Number(f.count_fp??f.count??0);},0);
+    return {...t,exitPriceCents:soldQty>0?exitGross/soldQty:null};
+   });
+   const events=Object.values(state.scalperEvents||{}).filter(e=>Date.now()-e.at>=0&&Date.now()-e.at<=15000).sort((a,b)=>b.at-a.at);
+   tradeView={status:'VERIFIED',checkedAt:Date.now(),positions,history:history.slice(0,5),
+    proScalperAction:events[0]?.action||null,proScalperTicker:events[0]?.ticker||null,
+    heartbeatStatus:heartbeat?.status||null};
+  }catch(error){tradeView={status:'UNAVAILABLE',reason:/^[A-Z0-9_:.-]{2,80}$/.test(error.message||'')?error.message:'ACCOUNT_SNAPSHOT_UNAVAILABLE',positions:[],history:[]};}
   return json({platform:'NETLIFY',enabled:state.enabled===true&&state.manualArmVersion===1&&!await repo.stopped(),
    stopped:await repo.stopped(),busy:!!lock,limits:capped(state.limits||CAPS),risk:state.risk||null,
    lastReconciledAt:state.lastReconciledAt||null,heartbeat:heartbeat?{...heartbeat,result:heartbeat}:null,schedulerHeartbeat,engine:'NETLIFY_NATIVE_V1',
-   canArm:true,failures:[],entryMode:state.entryMode||'balanced',manualStartAvailable:true,liveOrdersRequireAuthenticatedKalshi:true});
+   canArm:true,failures:[],entryMode:state.entryMode||'balanced',manualStartAvailable:true,liveOrdersRequireAuthenticatedKalshi:true,tradeView});
  }
  if(req.method!=='POST')fail(405,'Method not allowed');
  if(req.headers.get('origin')!==new URL(req.url).origin)fail(403,'Origin mismatch');
