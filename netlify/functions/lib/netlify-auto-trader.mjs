@@ -70,7 +70,7 @@ export async function createNetlifyTrader(userId) {
       if(!state.enabled||state.manualArmVersion!==1||await repo.stopped()||at<(state.scalperArmedAt||0))
         return {status:'LIVE_OFF_OR_SIGNAL_BEFORE_START'};
       state.scalperEvents??={};
-      const key=stage;
+      const key=stage+':'+ticker;
       const previous=state.scalperEvents[key];
       if(previous?.at>=at||previous?.ticker===ticker&&previous?.action===action&&at-previous.at<900)
         return {status:'DUPLICATE_OR_OLDER_SIGNAL'};
