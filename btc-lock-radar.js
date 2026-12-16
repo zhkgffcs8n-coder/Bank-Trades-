@@ -1002,7 +1002,7 @@ function forwardOfficialScalperSignal(position,stage,action,bid){
       const response=await fetch('/.netlify/functions/netlify-auto-trader-control',{method:'POST',credentials:'same-origin',
         headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'scalper-event',signal})});
       const result=await response.json();
-      const retryable=result.error==='EXECUTION_BUSY'||result.status==='ARMED_WAITING'&&result.reason==='KALSHI_HTTP_429';
+      const retryable=result.error==='EXECUTION_BUSY'||result.status==='ARMED_WAITING'&&['KALSHI_HTTP_429','ENTRY_QUOTE_UNAVAILABLE'].includes(result.reason);
       if(retryable&&attempts<4&&Date.now()-signal.at<8500){setTimeout(send,result.reason==='KALSHI_HTTP_429'?500:250);return;}
       window.dispatchEvent(new CustomEvent('banktrades:kaibot-delivery',{detail:{ticker:signal.ticker,stage,
         outcome:result.reason||result.error||result.status,signalAt:signal.at}}));
