@@ -15,11 +15,12 @@ export function kalshiClient(credentials,{fetchImpl=fetch,environment='productio
  async function request(method,path,body){
   if(!path.startsWith('/trade-api/v2/')||path.includes('..'))throw Error('INVALID_PATH');
   if(method!=='GET'&&!allowWrites&&!(method==='DELETE'&&allowCancellation&&path.startsWith('/trade-api/v2/portfolio/events/orders/')))throw Error('EXCHANGE_WRITES_DISABLED');
-  const signal=AbortSignal.timeout(7000);
   for(let attempt=0;;attempt++){
+   // Each retry gets a fresh request timeout; waiting for Retry-After must not consume it.
+   const signal=AbortSignal.timeout(7000);
    const response=await fetchImpl(base+path,{method,headers:signedHeaders(credentials,method,path),redirect:'error',signal,...(body?{body:JSON.stringify(body)}:{})});
    if(response.ok)return response.json();
-   if(method!=='GET'||response.status!==429||attempt>=2){
+   if(method!=='GET'||response.status!==429||attempt>=3){
     const error=Error('KALSHI_HTTP_'+response.status);
     const data=typeof response.clone==='function'?await response.clone().json().catch(()=>null):null;
     const code=data?.error?.code,details=data?.error?.details;
@@ -30,10 +31,12 @@ export function kalshiClient(credentials,{fetchImpl=fetch,environment='productio
     throw error;
    }
    const retryAfter=response.headers?.get('retry-after');
-   const delay=retryAfter==null?500*2**attempt:/^\d+$/.test(retryAfter)?Number(retryAfter)*1000:Date.parse(retryAfter)-Date.now();
-   if(!Number.isFinite(delay)||delay>2000)throw Error('KALSHI_HTTP_429');
+   const fallbackDelay=[1000,2000,4000][attempt];
+   const delay=retryAfter==null?fallbackDelay:/^\d+$/.test(retryAfter)?Number(retryAfter)*1000:Date.parse(retryAfter)-Date.now();
+   // Respect normal Retry-After windows, but bound the wait during exchange outages.
+   if(!Number.isFinite(delay)||delay<0||delay>15000)throw Error('KALSHI_HTTP_429');
    await response.body?.cancel();
-   await new Promise(resolve=>setTimeout(resolve,Math.max(100,delay)));
+   await new Promise(resolve=>setTimeout(resolve,Math.max(250,delay)));
   }
  }
  async function pages(path,field,filters={}){
