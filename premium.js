@@ -977,7 +977,7 @@ setInterval(refreshPaperPositions,12000);setInterval(()=>{update();refreshShared
 /* Isolated manual-position dashboard monitor.
    Read-only quotes and exit guidance only; this UI never submits exchange orders. */
 const manualExitHistoryKey='banktrades:manual-position-exits:v1';
-let manualPositionPanel=null;
+let manualPositionPanel=null,liveTraderEnabled=false;
 function readManualPositionsForPanel(){
  try{const value=JSON.parse(localStorage.getItem('banktrades:manual-positions:v1')||'{}');return value&&typeof value==='object'&&!Array.isArray(value)?value:{};}catch{return {};}
 }
