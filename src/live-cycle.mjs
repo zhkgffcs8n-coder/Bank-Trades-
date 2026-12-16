@@ -87,7 +87,9 @@ export async function runLiveCycle({repo,client,signals,quoteFor,canTrade,champi
     const ask=quote[side+'Ask'],bid=quote[side+'Bid'];
     if(remaining<60000||remaining>360000||ask<40||ask>80||ask-bid>4){waitingReason='CROSS_COIN_QUOTE_OUTSIDE_LIMITS';continue;}
    }
-   if(championMode&&!(quote[signal.action==='BUY UP'?'upAsk':'downAsk']<=signal.entryReference)){waitingReason='ENTRY_PRICE_ABOVE_SIGNAL';continue;}
+   // Pro Scalper is the sole entry authority. Its accepted BUY call triggers an
+   // attempt at the current executable Kalshi ask; entryReference is retained
+   // for audit/display only and must not veto the official signal.
    let intent;
    try{
     // Reuse the reconciled account read when it is still fresh after quote retrieval.

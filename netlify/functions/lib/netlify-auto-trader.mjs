@@ -45,9 +45,16 @@ export async function createNetlifyTrader(userId) {
       championMode:true,waitForDependencies:true,signalStatus:()=> 'NETLIFY_PRO_SCALPER_EVENT',
       signals:async s=>{
         const now=Date.now();
-        const events=Object.values(s.scalperEvents||{}).filter(e=>now>=e.at&&now-e.at<=10000);
-        return events.filter(e=>e.stage==='entry'&&e.action==='BUY UP'||e.stage==='entry'&&e.action==='BUY DOWN'||
-          e.stage==='exit'&&['HOLD','TAKE PROFIT','SELL FAST','TIME EXIT','EXIT'].some(a=>e.action.startsWith(a)));
+        // The event must have been fresh when accepted by the authenticated
+        // endpoint. Account reconciliation happens before this callback, so
+        // re-anchor the execution freshness clock here while retaining the
+        // original Pro Scalper timestamp for audit and duplicate protection.
+        const events=Object.values(s.scalperEvents||{}).filter(e=>
+          Number.isFinite(e.receivedAt)&&now>=e.receivedAt&&now-e.receivedAt<=20000&&
+          Number.isFinite(e.at)&&e.at<=e.receivedAt&&e.receivedAt-e.at<=10000);
+        return events.filter(e=>e.stage==='entry'&&['BUY UP','BUY DOWN'].includes(e.action)||
+          e.stage==='exit'&&['HOLD','TAKE PROFIT','SELL FAST','TIME EXIT','EXIT'].some(a=>e.action.startsWith(a)))
+          .map(e=>({...e,proScalperAt:e.at,at:now}));
       },
       quoteFor:async ticker=>{
         const at=Date.now(),response=await exchange.request('GET','/trade-api/v2/markets/'+encodeURIComponent(ticker));
