@@ -95,9 +95,9 @@ export function kalshiClient(credentials,{fetchImpl=fetch,environment='productio
    return {orders,fills,positions,at:Date.now(),complete:true};
   },
   async snapshot(){
-   const startedAt=Date.now();
+   // Timestamp the completed snapshot, not the start of sequential paginated reads.
+   // Reconciliation freshness applies to the assembled evidence, not read duration.
    // Diagnostic-only phase marker. Preserve the original error and request order.
-   // The Demo runner may translate this fixed marker into a sanitized receipt.
    let snapshotPhase='BALANCE';
    try{
     const balance=await request('GET','/trade-api/v2/portfolio/balance');
@@ -109,7 +109,7 @@ export function kalshiClient(credentials,{fetchImpl=fetch,environment='productio
     const positions=await pages('/trade-api/v2/portfolio/positions','market_positions');
     snapshotPhase='SETTLEMENTS';
     const settlements=await pages('/trade-api/v2/portfolio/settlements','settlements');
-    return {balanceCents:balance.balance,orders,fills,positions,settlements,at:startedAt,complete:true};
+    return {balanceCents:balance.balance,orders,fills,positions,settlements,at:Date.now(),complete:true};
    }catch(error){
     if(error&&typeof error==='object')error.snapshotPhase=snapshotPhase;
     throw error;
