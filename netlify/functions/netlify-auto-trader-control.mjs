@@ -53,10 +53,15 @@ export default async req=>{try{
     proScalperAction:events[0]?.action||null,proScalperTicker:events[0]?.ticker||null,
     heartbeatStatus:heartbeat?.status||null};
   }catch(error){tradeView={status:'UNAVAILABLE',reason:/^[A-Z0-9_:.-]{2,80}$/.test(error.message||'')?error.message:'ACCOUNT_SNAPSHOT_UNAVAILABLE',positions:[],history:[]};}
-  return json({platform:'NETLIFY',manualExitHistory:verifiedManualExitHistory(state),enabled:state.enabled===true&&state.manualArmVersion===1&&!await repo.stopped(),
-   stopped:await repo.stopped(),busy:!!lock,limits:capped(state.limits||CAPS),risk:state.risk||null,
+  const readinessFailures=[];
+  if(tradeView.status!=='VERIFIED')readinessFailures.push({code:tradeView.reason||'ACCOUNT_SNAPSHOT_UNAVAILABLE',message:'Authenticated Kalshi production account snapshot is unavailable. Check the saved production API key, Netlify encryption setting, and Kalshi API response; retry only after a fresh snapshot succeeds.'});
+  if(lock)readinessFailures.push({code:'EXECUTION_BUSY',message:'A Netlify execution lock is active. Force Start will only recover it after the stale-lock and heartbeat checks pass.'});
+  if(state.enabled===true&&state.manualArmVersion===1&&!await repo.stopped())readinessFailures.push({code:'ALREADY_ARMED',message:'The Netlify auto trader is already armed.'});
+  const stopped=await repo.stopped();
+  return json({platform:'NETLIFY',manualExitHistory:verifiedManualExitHistory(state),enabled:state.enabled===true&&state.manualArmVersion===1&&!stopped,
+   stopped,busy:!!lock,limits:capped(state.limits||CAPS),risk:state.risk||null,
    lastReconciledAt:state.lastReconciledAt||null,heartbeat:heartbeat?{...heartbeat,result:heartbeat}:null,schedulerHeartbeat,engine:'NETLIFY_NATIVE_V1',
-   canArm:true,failures:[],entryMode:state.entryMode||'balanced',manualStartAvailable:true,liveOrdersRequireAuthenticatedKalshi:true,tradeView});
+   canArm:tradeView.status==='VERIFIED'&&!lock,failures:readinessFailures,entryMode:state.entryMode||'balanced',manualStartAvailable:true,liveOrdersRequireAuthenticatedKalshi:true,tradeView});
  }
  if(req.method!=='POST')fail(405,'Method not allowed');
  if(req.headers.get('origin')!==new URL(req.url).origin)fail(403,'Origin mismatch');
