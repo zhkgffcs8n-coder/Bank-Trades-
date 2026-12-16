@@ -1197,4 +1197,3 @@ window.addEventListener('storage',event=>{if(event.key==='banktrades:manual-posi
 document.addEventListener('DOMContentLoaded',renderManualPositionPanel);
 setInterval(()=>{if(!document.hidden)renderManualPositionPanel()},1000);
 })()
-})()
