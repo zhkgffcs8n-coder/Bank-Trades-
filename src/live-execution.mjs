@@ -77,7 +77,7 @@ export function exitAction({entryCents,bidCents,peakCents=entryCents,profitPct,s
 }
 // persist must use a compare-and-swap transaction. Never retry a timed-out POST.
 export async function submitIntent({state,client,persist,checkStopped,snapshot,signal,quote,action='buy',position,trialCaps=false,now=Date.now(),clock=Date.now}){
- validateLimits(state.limits);
+ validateLimits(trialCaps?{...state.limits,unlimitedBudgets:false,orderCents:Math.min(state.limits.orderCents,HARD_RISK_CAPS.orderCents),dailyCents:Math.min(state.limits.dailyCents,HARD_RISK_CAPS.dailyCents),lossCents:Math.min(state.limits.lossCents,HARD_RISK_CAPS.lossCents)}:state.limits);
  if(!state.enabled||state.stopped||await checkStopped())throw Error('TRADING_STOPPED');
  reconcile(state,snapshot,now);
  if(state.intents.some(i=>!['RECONCILED','ABORTED'].includes(i.status)))throw Error('PENDING_INTENT');
