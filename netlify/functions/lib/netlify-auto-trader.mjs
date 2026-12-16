@@ -67,19 +67,23 @@ export async function createNetlifyTrader(userId) {
   async function accept(signal) {
     const now=Date.now();
     const {ticker,side,stage,action,entry,exitBid,at}=signal||{};
+    const source=signal?.source==='cross-coin'?'cross-coin':'pro-scalper';
+    const cross=source==='cross-coin';
     if(typeof ticker!=='string'||!/^KX(?:BTC|ETH|SOL|XRP|DOGE|BNB|HYPE|ZEC)15M-[A-Z0-9-]{1,48}$/.test(ticker)||
       !['up','down'].includes(side)||!Number.isFinite(at)||at>now||now-at>10000||
       !(Number.isFinite(entry)&&entry>0&&entry<100)||
+      (cross&&stage==='entry'&&(entry<40||entry>80))||
       !(stage==='entry'&&action==='BUY'||
         stage==='exit'&&['HOLD','TAKE PROFIT','SELL FAST','TIME EXIT','EXIT'].includes(action)))
       return {status:'REJECTED_INVALID_OR_STALE_SIGNAL'};
     const session=await repo.acquire();
     try {
       const state=session.state;
-      if(!state.enabled||state.manualArmVersion!==1||await repo.stopped()||at<(state.scalperArmedAt||0))
+      if(!state.enabled||state.manualArmVersion!==1||await repo.stopped()||at<(state.scalperArmedAt||0)||
+        (cross&&state.crossCoinArmed!==true))
         return {status:'LIVE_OFF_OR_SIGNAL_BEFORE_START'};
       state.scalperEvents??={};
-      const key=stage+':'+ticker;
+      const key=source+':'+stage+':'+ticker;
       const previous=state.scalperEvents[key];
       const normalized=stage==='entry'?'BUY '+side.toUpperCase():action+' '+side.toUpperCase();
       // A browser retry of the exact same fresh event must re-run the cycle
@@ -89,7 +93,7 @@ export async function createNetlifyTrader(userId) {
       if(!exactRetry){
         if(previous?.at>=at||previous?.ticker===ticker&&previous?.action===normalized&&at-previous.at<900)
           return {status:'DUPLICATE_OR_OLDER_SIGNAL'};
-        state.scalperEvents[key]={ticker,side,stage,action:normalized,entryReference:entry,exitBid,at,receivedAt:now,source:'pro-scalper'};
+        state.scalperEvents[key]={ticker,side,stage,action:normalized,entryReference:entry,exitBid,at,receivedAt:now,source};
         await session.persist(state);
       }
     } finally { await session.release(); }
