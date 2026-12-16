@@ -170,3 +170,6 @@
   #poly-coins .has-exit small { white-space: normal; }
   .has-exit .poly-tile-price b { font-size: .8rem; }
 }
+
+/* Eight-market cross-coin overview, positioned directly below the coin tiles. */
+.poly-workspace > .poly-cross-coin{grid-column:1/-1;padding:12px}.poly-cross-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.poly-cross-item{min-width:0;border:1px solid #495d9d;border-radius:9px;padding:9px;background:#101a31}.poly-cross-item strong{display:block;color:#fff}.poly-cross-item b{display:block;margin-top:5px}.poly-cross-item small{display:block;color:#b8c8ee}@media(max-width:650px){.poly-cross-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}

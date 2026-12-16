@@ -2,7 +2,7 @@ import { getStore } from '@netlify/blobs';
 import { assessAlert, feedKey, feedStore } from './lib/tradingview-btc.mjs';
 import { member, errorResponse } from './lib/access.mjs';
 
-const coins = ['btc', 'eth', 'sol', 'xrp'];
+const coins = ['btc', 'eth', 'sol', 'xrp', 'doge', 'bnb', 'hype', 'zec'];
 const roundMs = 15 * 60 * 1000;
 
 async function fetchJson(url, options) {
