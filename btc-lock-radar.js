@@ -980,7 +980,7 @@ function scalpVoiceFlip(position,quote){
 }
 const lastKaibotSignalAt=new Map();
 function forwardOfficialScalperSignal(position,stage,action,bid){
-  if(typeof fetch!=='function')return;
+  if(typeof fetch!=='function'||typeof window==='undefined'||!window.location?.origin)return;
   if(!position||!Number.isFinite(position.entry)||
      (stage==='exit'&&(!Number.isFinite(bid)||bid<=0||bid>100)))return;
   const now=scalpNow(position.ticker.startsWith('KXBTC15M-')?'BTC':null);
@@ -1137,7 +1137,8 @@ async function refreshSharedBtcCall(){
   const current=positions.get('BTC');
   if(selectedCoin!=='BTC'||document.hidden||sharedBtcReadPending||(current?.exit&&current.expiresAt>scalpNow()))return;
   sharedBtcReadPending=true;
-  const requestedAt=performance.now();
+  const hasMonotonicClock=typeof performance!=='undefined';
+  const requestedAt=hasMonotonicClock?performance.now():null;
   try{
     const response=await fetch(sharedBtcCallUrl,{cache:'no-store',signal:AbortSignal.timeout(2500)});
     if(response.ok){
@@ -1156,7 +1157,7 @@ async function publishSharedBtcCall(proposal){
       headers:{'Content-Type':'application/json'},body:JSON.stringify(proposal),signal:AbortSignal.timeout(2500)});
     if(response.ok){
       const payload=await response.json();
-      if(Number.isFinite(payload.serverTime))btcServerClockOffset=payload.serverTime-(requestedAt+performance.now())/2;
+      if(hasMonotonicClock&&Number.isFinite(payload.serverTime))btcServerClockOffset=payload.serverTime-(requestedAt+performance.now())/2;
       applySharedBtcCall(payload.position);
     }
   }catch{}finally{sharedBtcWritePending=false;}
