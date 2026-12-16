@@ -373,13 +373,20 @@ async function run(){
     wins:state.closed.filter(row=>row.net>0).length,losses:state.closed.filter(row=>row.net<0).length,
     net:state.closed.reduce((sum,row)=>sum+row.net,0),rejections:state.rejections};
    console.log(JSON.stringify(health));
-   if(remote)try{await remote.setJSON('predator-v13/health',health);publishError=false;
+   if(env.PREDATOR_NETLIFY_HEARTBEAT_SECRET)try{
+    const heartbeatUrl=env.PREDATOR_NETLIFY_HEARTBEAT_URL||'https://neon-gecko-046bff.netlify.app/.netlify/functions/predator-heartbeat';
+    const response=await fetch(heartbeatUrl,{method:'POST',headers:{'content-type':'application/json','authorization':'Bearer '+env.PREDATOR_NETLIFY_HEARTBEAT_SECRET},
+     body:JSON.stringify(health),signal:AbortSignal.timeout(4000),redirect:'error'});
+    if(!response.ok)throw Error('NETLIFY_HEARTBEAT_HTTP_'+response.status);
+    publishError=false;
    }catch(error){
     publishError=true;counters.heartbeatFailures++;
-    const statusMatch=error?.name==='BlobsInternalError'?
-     /\b([1-5]\d{2}) status code\b/.exec(error.message):null;
+    const statusMatch=/NETLIFY_HEARTBEAT_HTTP_([1-5]\\d{2})/.exec(error?.message||'');
     console.error(JSON.stringify({event:'PREDATOR_HEARTBEAT_WRITE_FAILED',errorType:error?.name??'Error',
      httpStatus:statusMatch?Number(statusMatch[1]):null}));
+   }else{
+    publishError=true;counters.heartbeatFailures++;
+    console.error(JSON.stringify({event:'PREDATOR_HEARTBEAT_WRITE_FAILED',errorType:'HEARTBEAT_SECRET_NOT_CONFIGURED'}));
    }
   }
   await new Promise(resolve=>setTimeout(resolve,100));
