@@ -3,7 +3,6 @@ import {createNetlifyTrader} from './lib/netlify-auto-trader.mjs';
 import {reconcile,validateLimits,emergencyStop} from '../../src/live-execution.mjs';
 import {accountRisk,confirmedTradeHistory} from '../../src/live-accounting.mjs';
 import {parseLiveQuote} from './lib/live-runtime.mjs';
-import {confirmedTradeHistory} from '../../src/live-accounting.mjs';
 
 const CAPS={orderCents:100,dailyCents:500,lossCents:300,maxPositions:1};
 function capped(limits){return {...limits,unlimitedBudgets:false,...Object.fromEntries(Object.entries(CAPS).map(([k,v])=>[k,Math.min(limits[k]??v,v)]))};}
