@@ -447,9 +447,8 @@ test('stale enabled lock recovers after owner manual exit is verified by Kalshi 
  assert.equal(before.intents.filter(i=>i.action==='buy'&&i.status==='RECONCILED').length,1);
  await client.create({ticker:'BTC-ROUND',client_order_id:'owner-manual-exit',side:'ask',count:'1.00',price:'0.6000',reduce_only:true});
  await repo.stop();
- const now=Date.now(),current=await db.getWithMetadata('owner/'+id);
+ const snapshot=await client.snapshot(),now=Date.now(),current=await db.getWithMetadata('owner/'+id);
  await db.setJSON('owner/'+id,{state:current.data.state,lock:{token:'stale-manual-exit',at:now-360000}},{onlyIfMatch:current.etag});
- const snapshot=await client.snapshot();
  const result=await repo.recoverStaleLock({maxAgeMs:300000,now,exchangeSnapshot:snapshot});
  assert.deepEqual(result,{recovered:true,reason:'STALE_IDLE_LOCK_RECOVERED'});
  const recovered=(await repo.read()).state;
