@@ -15,8 +15,10 @@ Use a private state directory with mode 0700. Back up state.json. The ledger is 
 | PREDATOR_KALSHI_KEY_ID | Kalshi API key ID for authenticated depth |
 | PREDATOR_KALSHI_PRIVATE_KEY_PEM | Multiline RSA-PSS or Ed25519 private key, stored as a sealed Railway service variable |
 | PREDATOR_KALSHI_PRIVATE_KEY_FILE | Alternative to the PEM variable. Mounted private PEM file, readable only by the worker |
-| PREDATOR_NETLIFY_SITE_ID | Optional Netlify site ID for publishing health |
-| PREDATOR_NETLIFY_TOKEN | Optional Netlify credential with access to the site's Blobs store |
+| PREDATOR_NETLIFY_HEARTBEAT_SECRET | Required shared secret (at least 32 characters) for the dedicated Netlify heartbeat function; set the same value in Railway and Netlify |
+| PREDATOR_NETLIFY_HEARTBEAT_URL | Optional full URL for the heartbeat function; defaults to the production Netlify function URL |
+| PREDATOR_NETLIFY_SITE_ID | Optional legacy Netlify site ID used only by the separate demo-wake/research Blobs path |
+| PREDATOR_NETLIFY_TOKEN | Optional legacy Netlify Blobs token used only by the separate demo-wake/research path; no longer used for worker health |
 | PREDATOR_ENABLE_EXPERIMENTAL_PAPER | Set to true to opt into one-contract forward research simulations |
 
 A Netlify web deploy installs the scheduled burst collector, health reader, and a dedicated authenticated `predator-heartbeat` function. The persistent Railway worker POSTs its health JSON to that function using `PREDATOR_NETLIFY_HEARTBEAT_SECRET`; the function writes to Netlify Blobs using its native Netlify runtime identity. This removes the worker's heartbeat dependency on a Netlify personal access token and site ID. Configure the same high-entropy secret in Railway and Netlify. The legacy site ID/token pair remains optional for demo-wake and research writes only. The status endpoint reports a missing or stale heartbeat separately from the scheduled burst, which has gaps between invocations.
