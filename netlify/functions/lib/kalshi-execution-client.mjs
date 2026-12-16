@@ -32,7 +32,7 @@ export function kalshiClient(credentials,{fetchImpl=fetch,environment='productio
    }
    const retryAfter=response.headers?.get('retry-after');
    const fallbackDelay=[1000,2000,4000][attempt];
-   const delay=retryAfter==null?fallbackDelay:/^\\d+$/.test(retryAfter)?Number(retryAfter)*1000:Date.parse(retryAfter)-Date.now();
+   const delay=retryAfter==null?fallbackDelay:/^\d+$/.test(retryAfter)?Number(retryAfter)*1000:Date.parse(retryAfter)-Date.now();
    // Respect normal Retry-After windows, but bound the wait during exchange outages.
    if(!Number.isFinite(delay)||delay<0||delay>15000)throw Error('KALSHI_HTTP_429');
    await response.body?.cancel();
