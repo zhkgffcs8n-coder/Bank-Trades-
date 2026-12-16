@@ -1020,7 +1020,7 @@ function mountManualPositionPanel(){
     try{
       const response=await fetch('/.netlify/functions/netlify-auto-trader-control',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'configure',limits:{orderCents:Math.round(dollars*100)}})});
       const data=await response.json();if(!response.ok)throw Error(data.error||'Trade amount could not be saved');
-      amountInput.value=(data.limits.requestedOrderCents/100).toFixed(2);actionStatus.textContent='Saved preference: actionStatus.style.color='#4ade80';
+      amountInput.value=(data.limits.requestedOrderCents/100).toFixed(2);actionStatus.textContent='Saved preference: 
     }catch(error){actionStatus.textContent='AMOUNT NOT SAVED: '+error.message;actionStatus.style.color='#fda4af';}
     finally{amountSave.disabled=false;await refreshProtectionButtons();}
   });
@@ -1196,8 +1196,7 @@ window.addEventListener('banktrades:premium-contracts',renderManualPositionPanel
 window.addEventListener('storage',event=>{if(event.key==='banktrades:manual-positions:v1'||event.key===manualExitHistoryKey)renderManualPositionPanel();});
 document.addEventListener('DOMContentLoaded',renderManualPositionPanel);
 setInterval(()=>{if(!document.hidden)renderManualPositionPanel()},1000);
-})()
-+(data.limits.requestedOrderCents/100).toFixed(2)+' per entry. Effective order cap remains actionStatus.style.color='#4ade80';
+})()+(data.limits.requestedOrderCents/100).toFixed(2)+' per entry. Effective order cap remains 
     }catch(error){actionStatus.textContent='AMOUNT NOT SAVED: '+error.message;actionStatus.style.color='#fda4af';}
     finally{amountSave.disabled=false;await refreshProtectionButtons();}
   });
@@ -1258,7 +1257,7 @@ setInterval(()=>{if(!document.hidden)renderManualPositionPanel()},1000);
       netlifyBotTradeView=live.tradeView||null;repaintNetlifyBotTradeView();
       const fullLive=live.enabled===true,protectionOnly=d.enabled===true&&d.protectionOnly===true;
       liveTraderEnabled=fullLive;
-      if(document.activeElement!==amountInput&&Number.isFinite(live.limits?.orderCents))amountInput.value=(live.limits.orderCents/100).toFixed(2);
+      if(document.activeElement!==amountInput&&Number.isFinite(live.limits?.requestedOrderCents??live.limits?.orderCents))amountInput.value=((live.limits.requestedOrderCents??live.limits.orderCents)/100).toFixed(2);
       amountInput.disabled=fullLive||protectionOnly;
       amountSave.disabled=fullLive||protectionOnly;
       liveStart.disabled=fullLive;start.disabled=protectionOnly||fullLive;stop.disabled=!fullLive&&!protectionOnly&&!d.busy;
@@ -1300,7 +1299,7 @@ setInterval(()=>{if(!document.hidden)renderManualPositionPanel()},1000);
   async function protectionAction(action){
     const isStart=action==='protect-start',isLive=action==='force-start',stopLive=action==='protect-stop'&&liveTraderEnabled;
     if((liveStart.disabled&&isLive)||(start.disabled&&isStart)||(stop.disabled&&action==='protect-stop'&&!stopLive))return;
-    if(isLive&&!window.confirm('START LIVE AUTO TRADING? Pro Scalper may submit real Kalshi orders. Limits remain $1/order, $5 daily spend, $3 daily loss, one open position, $5 max exposure.'))return;
+    if(isLive&&!window.confirm('START LIVE AUTO TRADING? Pro Scalper may submit real Kalshi orders. Your saved per-entry preference can be up to $100, but actual execution remains limited by the $5 daily spend, $3 daily loss, one-open-position and $5 maximum-exposure safeguards.'))return;
     if(isStart&&!window.confirm('START EXIT-ONLY PROTECTION? It manages existing verified positions but does not open new positions.'))return;
     if(stopLive&&!window.confirm('STOP NETLIFY LIVE AUTO TRADING? New entries stop; existing positions are not automatically liquidated.'))return;
     if(!isStart&&!isLive&&!stopLive&&!window.confirm('STOP EXIT PROTECTION? Existing positions are not automatically liquidated.'))return;
@@ -1373,8 +1372,7 @@ window.addEventListener('banktrades:premium-contracts',renderManualPositionPanel
 window.addEventListener('storage',event=>{if(event.key==='banktrades:manual-positions:v1'||event.key===manualExitHistoryKey)renderManualPositionPanel();});
 document.addEventListener('DOMContentLoaded',renderManualPositionPanel);
 setInterval(()=>{if(!document.hidden)renderManualPositionPanel()},1000);
-})()
-+(data.limits.orderCents/100).toFixed(2)+' under current risk limits.';actionStatus.style.color='#4ade80';
+})()+(data.limits.orderCents/100).toFixed(2)+' under current risk limits.';actionStatus.style.color='#4ade80';
     }catch(error){actionStatus.textContent='AMOUNT NOT SAVED: '+error.message;actionStatus.style.color='#fda4af';}
     finally{amountSave.disabled=false;await refreshProtectionButtons();}
   });
@@ -1435,7 +1433,7 @@ setInterval(()=>{if(!document.hidden)renderManualPositionPanel()},1000);
       netlifyBotTradeView=live.tradeView||null;repaintNetlifyBotTradeView();
       const fullLive=live.enabled===true,protectionOnly=d.enabled===true&&d.protectionOnly===true;
       liveTraderEnabled=fullLive;
-      if(document.activeElement!==amountInput&&Number.isFinite(live.limits?.orderCents))amountInput.value=(live.limits.orderCents/100).toFixed(2);
+      if(document.activeElement!==amountInput&&Number.isFinite(live.limits?.requestedOrderCents??live.limits?.orderCents))amountInput.value=((live.limits.requestedOrderCents??live.limits.orderCents)/100).toFixed(2);
       amountInput.disabled=fullLive||protectionOnly;
       amountSave.disabled=fullLive||protectionOnly;
       liveStart.disabled=fullLive;start.disabled=protectionOnly||fullLive;stop.disabled=!fullLive&&!protectionOnly&&!d.busy;
@@ -1477,7 +1475,7 @@ setInterval(()=>{if(!document.hidden)renderManualPositionPanel()},1000);
   async function protectionAction(action){
     const isStart=action==='protect-start',isLive=action==='force-start',stopLive=action==='protect-stop'&&liveTraderEnabled;
     if((liveStart.disabled&&isLive)||(start.disabled&&isStart)||(stop.disabled&&action==='protect-stop'&&!stopLive))return;
-    if(isLive&&!window.confirm('START LIVE AUTO TRADING? Pro Scalper may submit real Kalshi orders. Limits remain $1/order, $5 daily spend, $3 daily loss, one open position, $5 max exposure.'))return;
+    if(isLive&&!window.confirm('START LIVE AUTO TRADING? Pro Scalper may submit real Kalshi orders. Your saved per-entry preference can be up to $100, but actual execution remains limited by the $5 daily spend, $3 daily loss, one-open-position and $5 maximum-exposure safeguards.'))return;
     if(isStart&&!window.confirm('START EXIT-ONLY PROTECTION? It manages existing verified positions but does not open new positions.'))return;
     if(stopLive&&!window.confirm('STOP NETLIFY LIVE AUTO TRADING? New entries stop; existing positions are not automatically liquidated.'))return;
     if(!isStart&&!isLive&&!stopLive&&!window.confirm('STOP EXIT PROTECTION? Existing positions are not automatically liquidated.'))return;
