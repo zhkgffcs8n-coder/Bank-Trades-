@@ -11,8 +11,8 @@ export default async req=>{try{
   const {state,lock}=await repo.read(),heartbeat=await db.get('heartbeat/'+user.id,{type:'json'});
   return json({platform:'NETLIFY',enabled:state.enabled===true&&state.manualArmVersion===1&&!await repo.stopped(),
    stopped:await repo.stopped(),busy:!!lock,limits:capped(state.limits||CAPS),risk:state.risk||null,
-   lastReconciledAt:state.lastReconciledAt||null,heartbeat,engine:'NETLIFY_NATIVE_V1',
-   manualStartAvailable:true,liveOrdersRequireAuthenticatedKalshi:true});
+   lastReconciledAt:state.lastReconciledAt||null,heartbeat:heartbeat?{...heartbeat,result:heartbeat}:null,engine:'NETLIFY_NATIVE_V1',
+   canArm:true,failures:[],entryMode:state.entryMode||'balanced',manualStartAvailable:true,liveOrdersRequireAuthenticatedKalshi:true});
  }
  if(req.method!=='POST')fail(405,'Method not allowed');
  if(req.headers.get('origin')!==new URL(req.url).origin)fail(403,'Origin mismatch');
@@ -20,13 +20,25 @@ export default async req=>{try{
  const body=await req.json();
  if(body.action==='scalper-event')return json(await trader.accept(body.signal));
  if(body.action==='tick')return json(await trader.tick());
- if(!['start','stop','emergency-stop'].includes(body.action))fail(400,'Invalid action');
+ if(!['start','stop','emergency-stop','configure','reconcile'].includes(body.action))fail(400,'Invalid action');
  if(body.action==='start'&&body.confirmation!=='START_REAL_MONEY_WITH_LIMITS')
   return json({enabled:false,error:'EXPLICIT_LIVE_CONFIRMATION_REQUIRED'},409);
  if(body.action==='stop'||body.action==='emergency-stop')await repo.stop();
  const session=await repo.acquire();
  try{
   const state=session.state;
+  if(body.action==='configure'){
+   if(state.enabled||!await repo.stopped())fail(409,'Stop before changing limits');
+   const requested=body.limits||{};const limits=capped({...state.limits,...requested});
+   validateLimits(limits);state.limits=limits;
+   if(body.entryMode!==undefined){if(!['easy','balanced','extreme'].includes(body.entryMode))fail(400,'Invalid entry mode');state.entryMode=body.entryMode;}
+   await session.persist(state);return json({ok:true,limits:state.limits,entryMode:state.entryMode||'balanced'});
+  }
+  if(body.action==='reconcile'){
+   const exchange=await trader.client(false),snapshot=await exchange.snapshot();
+   reconcile(state,snapshot);state.risk=accountRisk(state,snapshot);state.lastReconciledAt=Date.now();
+   await session.persist(state);return json({reconciled:true,risk:state.risk,checkedAt:state.lastReconciledAt});
+  }
   if(body.action==='start'){
    // Require a fresh, complete authenticated production snapshot before arming.
    const exchange=await trader.client(false),snapshot=await exchange.snapshot();
