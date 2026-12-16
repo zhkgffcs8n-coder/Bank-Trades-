@@ -42,6 +42,6 @@ test('official exit events still require a valid executable bid',()=>{
 });
 
 test('fresh Kalshi 429 responses receive bounded same-signal retries',()=>{
- assert.match(source,/result\.status==='ARMED_WAITING'&&result\.reason==='KALSHI_HTTP_429'/);
+ assert.match(source,/result\.status==='ARMED_WAITING'&&\['KALSHI_HTTP_429','ENTRY_QUOTE_UNAVAILABLE'\]\.includes\(result\.reason\)/);
  assert.match(source,/attempts<4&&Date\.now\(\)-signal\.at<8500/);
 });
