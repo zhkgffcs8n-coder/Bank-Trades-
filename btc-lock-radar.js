@@ -867,8 +867,16 @@ function mountScalper(){
     row.classList.add('bt-command-stacked');
     const tools=document.createElement('div');
     tools.className='bt-command-tools';
-    tools.append(picker,column('middle',terminal,box),column('right',scalper,spot));
-    row.append(column('left',feed,contract),tools);
+    // Match the original terminal: history | position protector + live signals | Pro Scalper.
+    tools.append(column('middle',terminal),column('right',scalper));
+    row.append(column('left',feed),tools);
+    const research=document.createElement('details');
+    research.id='btLowerResearchTools';
+    research.className='bt-lower-research-tools';
+    const summary=document.createElement('summary');
+    summary.textContent='Additional research tools · Lock & Flip Radar · charts';
+    research.append(summary,picker,box,contract,spot);
+    row.after(research);
     const paper=document.getElementById('paperTradeSignalsTitle')?.closest('section');
     if(paper)row.before(paper);
   }else{
