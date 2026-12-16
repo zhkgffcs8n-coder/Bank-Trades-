@@ -70,7 +70,7 @@ export default async req=>{try{
    const unresolved=(before.state.intents||[]).some(i=>!['RECONCILED','ABORTED'].includes(i.status));
    if(before.state.enabled===true||(!before.state.protectionOnly&&unresolved)){
     try{const exchange=await trader.client(false);exchangeSnapshot=await exchange.snapshot();}
-    catch(error){return json({enabled:false,error:'STALE_LOCK_EXCHANGE_VERIFICATION_FAILED',reason:/^[A-Z0-9_:.-]+$/.test(error.message||'')?error.message:'KALSHI_SNAPSHOT_UNAVAILABLE'},409);}
+    catch(error){return json({enabled:false,error:'STALE_LOCK_EXCHANGE_VERIFICATION_FAILED',reason:/^[A-Z0-9_:.-]+$/.test(error.message||'')?`${error.message}${error.snapshotPhase?'_AT_'+error.snapshotPhase:''}`:'KALSHI_SNAPSHOT_UNAVAILABLE'},409);}
    }
    const recovery=await repo.recoverStaleLock({maxAgeMs:300000,exchangeSnapshot});
    if(!recovery.recovered&&!['NO_LOCK','LOCK_NOT_STALE'].includes(recovery.reason))
