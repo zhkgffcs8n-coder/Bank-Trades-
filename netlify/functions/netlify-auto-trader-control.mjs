@@ -1,7 +1,8 @@
 import {owner,json,errorResponse,fail} from './lib/access.mjs';
 import {createNetlifyTrader} from './lib/netlify-auto-trader.mjs';
 import {reconcile,validateLimits,emergencyStop} from '../../src/live-execution.mjs';
-import {accountRisk} from '../../src/live-accounting.mjs';
+import {accountRisk,confirmedTradeHistory} from '../../src/live-accounting.mjs';
+import {parseLiveQuote} from './lib/live-runtime.mjs';
 import {confirmedTradeHistory} from '../../src/live-accounting.mjs';
 
 const CAPS={orderCents:100,dailyCents:500,lossCents:300,maxPositions:1};
@@ -19,13 +20,13 @@ export default async req=>{try{
    for(const p of risk.open){
     let quote=null;
     try{const response=await exchange.request('GET','/trade-api/v2/markets/'+encodeURIComponent(p.ticker));
-     quote= (await import('./lib/live-runtime.mjs')).parseLiveQuote(response.market,p.ticker,Date.now(),Date.now());
+     quote=parseLiveQuote(response.market,p.ticker,Date.now(),Date.now());
     }catch{}
     const sideBid=quote&&Number.isFinite(quote[p.side+'Bid'])?quote[p.side+'Bid']:null;
     const entryFills=(snapshot.fills||[]).filter(f=>viewState.intents.some(i=>i.ticker===p.ticker&&i.action==='buy'&&i.orderId===f.order_id));
     const filledQty=entryFills.reduce((sum,f)=>sum+Number(f.count_fp??f.count??0),0);
     const grossEntry=entryFills.reduce((sum,f)=>{const yes=Number(f.yes_price_dollars);const px=p.side==='up'?yes*100:(1-yes)*100;return sum+px*Number(f.count_fp??f.count??0);},0);
-    const entryPriceCents=filledQty>0?grossEntry/filledQty:p.entryCents;
+    const entryPriceCents=filledQty>0&&Number.isFinite(grossEntry)?grossEntry/filledQty:p.entryCents;
     positions.push({ticker:p.ticker,side:p.side,qty:p.qty,entryCents:p.entryCents,entryPriceCents,
      entryPct:entryPriceCents, bidCents:sideBid,exitPct:sideBid,
      unrealizedPnlCents:sideBid===null?null:p.qty*sideBid-p.cost,
