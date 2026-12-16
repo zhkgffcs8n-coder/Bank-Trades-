@@ -4,7 +4,7 @@ import {reconcile,validateLimits,emergencyStop} from '../../src/live-execution.m
 import {accountRisk} from '../../src/live-accounting.mjs';
 
 const CAPS={orderCents:100,dailyCents:500,lossCents:300,maxPositions:1};
-function capped(limits){return {...limits,...Object.fromEntries(Object.entries(CAPS).map(([k,v])=>[k,Math.min(limits[k]??v,v)]))};}
+function capped(limits){return {...limits,unlimitedBudgets:false,...Object.fromEntries(Object.entries(CAPS).map(([k,v])=>[k,Math.min(limits[k]??v,v)]))};}
 export default async req=>{try{
  const user=await owner(),trader=await createNetlifyTrader(user.id),{repo,db}=trader;
  if(req.method==='GET'){
