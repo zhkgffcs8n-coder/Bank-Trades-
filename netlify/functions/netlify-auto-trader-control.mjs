@@ -59,13 +59,34 @@ export default async req=>{try{
  if(action==='start'&&!['START_REAL_MONEY_WITH_LIMITS','FORCE_START_REAL_MONEY_WITH_LIMITS'].includes(body.confirmation))
   return json({enabled:false,error:'EXPLICIT_LIVE_CONFIRMATION_REQUIRED'},409);
  if(action==='stop'||action==='emergency-stop')await repo.stop();
+ if(action==='start'){
+  const before=await repo.read(),lock=before.lock;
+  const stale=lock&&Number.isFinite(lock.at)&&Date.now()-lock.at>=300000;
+  if(stale){
+   // Force Start is an explicit re-arm: set the stop fence first, then require
+   // stale heartbeat and complete exchange reconciliation before releasing a lease.
+   await repo.stop();
+   let exchangeSnapshot=null;
+   const unresolved=(before.state.intents||[]).some(i=>!['RECONCILED','ABORTED'].includes(i.status));
+   if(before.state.enabled===true||(!before.state.protectionOnly&&unresolved)){
+    try{const exchange=await trader.client(false);exchangeSnapshot=await exchange.snapshot();}
+    catch(error){return json({enabled:false,error:'STALE_LOCK_EXCHANGE_VERIFICATION_FAILED',reason:/^[A-Z0-9_:.-]+$/.test(error.message||'')?error.message:'KALSHI_SNAPSHOT_UNAVAILABLE'},409);}
+   }
+   const recovery=await repo.recoverStaleLock({maxAgeMs:300000,exchangeSnapshot});
+   if(!recovery.recovered&&!['NO_LOCK','LOCK_NOT_STALE'].includes(recovery.reason))
+    return json({enabled:false,error:recovery.reason,reason:recovery.reason},409);
+  }
+ }
  const startFence=action==='start'?await repo.fence():null;
  const session=await repo.acquire();
  try{
   const state=session.state;
   if(action==='configure'){
    if(state.enabled||!await repo.stopped())fail(409,'Stop before changing limits');
-   const requested=body.limits||{};const limits=capped({...state.limits,...requested});
+   const requested=body.limits||{};const requestedOrderCents=Number.isSafeInteger(requested.orderCents)?requested.orderCents:(state.limits.requestedOrderCents??state.limits.orderCents);
+   if(!Number.isSafeInteger(requestedOrderCents)||requestedOrderCents<100||requestedOrderCents>10000)fail(400,'Trade amount must be between $1.00 and $100.00');
+   const limits=capped({...state.limits,...requested,orderCents:Math.min(requestedOrderCents,CAPS.orderCents)});
+   limits.requestedOrderCents=requestedOrderCents;
    validateLimits(limits);state.limits=limits;
    if(body.entryMode!==undefined){if(!['easy','balanced','extreme'].includes(body.entryMode))fail(400,'Invalid entry mode');state.entryMode=body.entryMode;}
    await session.persist(state);return json({ok:true,limits:state.limits,entryMode:state.entryMode||'balanced'});
