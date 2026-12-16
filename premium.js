@@ -1002,7 +1002,7 @@ function mountManualPositionPanel(){
   const subtitle=document.createElement('p');subtitle.textContent='Kalshi account positions · live sell bid · automatic take-profit / stop-loss';subtitle.style.cssText='margin:0 0 10px;font-size:12px;opacity:.85';
   const status=document.createElement('div');status.id='btManualPositionStatus';status.style.cssText='font-size:12px;margin-bottom:8px';
   const controls=document.createElement('div');controls.id='btPositionProtectionControls';controls.style.cssText='display:flex;gap:8px;flex-wrap:wrap;margin:10px 0';
-  const liveStart=document.createElement('button');liveStart.type='button';liveStart.id='btLiveAutoMoneyStart';liveStart.textContent='⚡ FORCE START LIVE AUTO TRADING';liveStart.style.cssText='flex:1 1 100%;min-width:220px;padding:12px;border:2px solid #facc15;border-radius:12px;background:linear-gradient(120deg,#713f12,#854d0e);color:#fef3c7;font-weight:1000;font-size:14px';
+  const liveStart=document.createElement('button');liveStart.type='button';liveStart.id='btLiveAutoMoneyStart';liveStart.textContent='⚡ AUTHENTICATE KALSHI + FORCE START LIVE';liveStart.style.cssText='flex:1 1 100%;min-width:220px;padding:12px;border:2px solid #facc15;border-radius:12px;background:linear-gradient(120deg,#713f12,#854d0e);color:#fef3c7;font-weight:1000;font-size:14px';
   const start=document.createElement('button');start.type='button';start.id='btPositionProtectionStart';start.textContent='▶ START PROTECTION';start.style.cssText='flex:1;min-width:140px;padding:10px;border:2px solid #4ade80;border-radius:12px;background:#14532d;color:#dcfce7;font-weight:1000;font-size:13px';
   const stop=document.createElement('button');stop.type='button';stop.id='btPositionProtectionStop';stop.textContent='■ STOP PROTECTION';stop.style.cssText='flex:1;min-width:140px;padding:10px;border:2px solid #fb7185;border-radius:12px;background:#4c0519;color:#ffe4e6;font-weight:1000;font-size:13px';
   controls.append(liveStart,start,stop);
@@ -1128,7 +1128,7 @@ function mountManualPositionPanel(){
     if(stopLive&&!window.confirm('STOP NETLIFY LIVE AUTO TRADING? New entries stop; existing positions are not automatically liquidated.'))return;
     if(!isStart&&!isLive&&!stopLive&&!window.confirm('STOP EXIT PROTECTION? Existing positions are not automatically liquidated.'))return;
     liveStart.disabled=true;start.disabled=true;stop.disabled=true;
-    actionStatus.textContent=isLive?'FORCE START REQUEST SENT · Netlify is validating your connected Kalshi account…':isStart?'Verifying Kalshi positions and starting exit-only protection…':'Stopping live execution…';
+    actionStatus.textContent=isLive?'AUTHENTICATING KALSHI · checking production access, account snapshot, stale-lock recovery and reconciliation before arming…':isStart?'Verifying Kalshi positions and starting exit-only protection…':'Stopping live execution…';
     try{
       const endpoint=isLive||stopLive?'/.netlify/functions/netlify-auto-trader-control':'/.netlify/functions/kalshi-live-control';
       const serverAction=isLive?'force-start':stopLive?'stop':action;
