@@ -1,0 +1,52 @@
+import {owner,json,errorResponse,fail} from './lib/access.mjs';
+import {createNetlifyTrader} from './lib/netlify-auto-trader.mjs';
+import {reconcile,validateLimits,emergencyStop} from '../../src/live-execution.mjs';
+import {accountRisk} from '../../src/live-accounting.mjs';
+
+const CAPS={orderCents:100,dailyCents:500,lossCents:300,maxPositions:1};
+function capped(limits){return {...limits,...Object.fromEntries(Object.entries(CAPS).map(([k,v])=>[k,Math.min(limits[k]??v,v)]))};}
+export default async req=>{try{
+ const user=await owner(),trader=await createNetlifyTrader(user.id),{repo,db}=trader;
+ if(req.method==='GET'){
+  const {state,lock}=await repo.read(),heartbeat=await db.get('heartbeat/'+user.id,{type:'json'});
+  return json({platform:'NETLIFY',enabled:state.enabled===true&&state.manualArmVersion===1&&!await repo.stopped(),
+   stopped:await repo.stopped(),busy:!!lock,limits:capped(state.limits||CAPS),risk:state.risk||null,
+   lastReconciledAt:state.lastReconciledAt||null,heartbeat,engine:'NETLIFY_NATIVE_V1',
+   manualStartAvailable:true,liveOrdersRequireAuthenticatedKalshi:true});
+ }
+ if(req.method!=='POST')fail(405,'Method not allowed');
+ if(req.headers.get('origin')!==new URL(req.url).origin)fail(403,'Origin mismatch');
+ if(!req.headers.get('content-type')?.toLowerCase().startsWith('application/json'))fail(415,'JSON required');
+ const body=await req.json();
+ if(body.action==='scalper-event')return json(await trader.accept(body.signal));
+ if(body.action==='tick')return json(await trader.tick());
+ if(!['start','stop','emergency-stop'].includes(body.action))fail(400,'Invalid action');
+ if(body.action==='start'&&body.confirmation!=='START_REAL_MONEY_WITH_LIMITS')
+  return json({enabled:false,error:'EXPLICIT_LIVE_CONFIRMATION_REQUIRED'},409);
+ if(body.action==='stop'||body.action==='emergency-stop')await repo.stop();
+ const session=await repo.acquire();
+ try{
+  const state=session.state;
+  if(body.action==='start'){
+   // Require a fresh, complete authenticated production snapshot before arming.
+   const exchange=await trader.client(false),snapshot=await exchange.snapshot();
+   reconcile(state,snapshot);
+   state.risk=accountRisk(state,snapshot);
+   state.lastReconciledAt=Date.now();
+   const limits=capped(state.limits||CAPS);validateLimits(limits);state.limits=limits;
+   const fence=await repo.fence();await repo.startFence(fence);
+   state.manualArmVersion=1;state.scalperArmedAt=Date.now();state.scalperEvents={};
+   state.enabled=true;state.stopped=false;state.failure=null;
+   await session.persist(state);
+   await db.setJSON('runner-owner',{userId:user.id,configuredAt:Date.now(),platform:'NETLIFY'});
+   await trader.heartbeat({status:'ARMED_WAITING',reason:'WAITING_FOR_FRESH_PRO_SCALPER_SIGNAL'});
+   return json({ok:true,enabled:true,status:'ARMED_WAITING',platform:'NETLIFY',limits:state.limits,risk:state.risk});
+  }
+  state.enabled=false;state.stopped=true;state.scalperEvents={};await session.persist(state);
+  if(!state.intents?.length)return json({ok:true,stopped:true,cancelled:true,positionsClosed:false});
+  const exchange=await trader.client(true);
+  const result=await emergencyStop({state,client:exchange,persist:session.persist});
+  await trader.heartbeat({status:'STOPPED',cancelled:result.cancelled===true});
+  return json({ok:true,...result});
+ }finally{await session.release();}
+}catch(e){return errorResponse(e)}};
