@@ -24,6 +24,7 @@ export default async req=>{try{
  if(body.action==='start'&&body.confirmation!=='START_REAL_MONEY_WITH_LIMITS')
   return json({enabled:false,error:'EXPLICIT_LIVE_CONFIRMATION_REQUIRED'},409);
  if(body.action==='stop'||body.action==='emergency-stop')await repo.stop();
+ const startFence=body.action==='start'?await repo.fence():null;
  const session=await repo.acquire();
  try{
   const state=session.state;
@@ -46,7 +47,7 @@ export default async req=>{try{
    state.risk=accountRisk(state,snapshot);
    state.lastReconciledAt=Date.now();
    const limits=capped(state.limits||CAPS);validateLimits(limits);state.limits=limits;
-   const fence=await repo.fence();await repo.startFence(fence);
+   await repo.startFence(startFence);
    state.manualArmVersion=1;state.scalperArmedAt=Date.now();state.scalperEvents={};
    state.enabled=true;state.stopped=false;state.failure=null;
    await session.persist(state);
