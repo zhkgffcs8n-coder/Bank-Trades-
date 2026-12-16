@@ -1012,7 +1012,20 @@ function mountManualPositionPanel(){
   const amountSave=document.createElement('button');amountSave.type='button';amountSave.id='btSaveLiveTradeAmount';amountSave.textContent='SAVE AMOUNT';amountSave.style.cssText='padding:8px 11px;border:1px solid #60a5fa;border-radius:8px;background:#1e3a8a;color:white;font-weight:900;font-size:11px';
   const amountNote=document.createElement('small');amountNote.textContent='Choose $1–$100 per entry. Active execution remains capped by $5 daily spend, $3 daily loss and $5 total exposure.';amountNote.style.cssText='flex:1 1 100%;font-size:10px;color:#cbd5e1';
   amountRow.append(amountLabel,amountInput,amountSave,amountNote);
-  const actionStatus=document.createElement('small');actionStatus.id='btPositionProtectionActionStatus';actionStatus.style.cssText='display:block;margin:5px 0 10px;font-size:11px;color:#cbd5e1';
+  const actionStatus=document.createElement('div');actionStatus.id='btPositionProtectionActionStatus';actionStatus.setAttribute('role','status');actionStatus.setAttribute('aria-live','assertive');actionStatus.style.cssText='display:block;margin:8px 0 10px;padding:10px 12px;border:2px solid #fb7185;border-radius:10px;background:#450a0a;color:#fee2e2;font-size:12px;font-weight:900;line-height:1.5;white-space:pre-line';
+  function explainLiveStartFailure(message){
+    const code=String(message||'').toUpperCase();
+    if(code.includes('KALSHI_HTTP_429'))return 'KALSHI RATE LIMIT (429)\nKalshi is temporarily limiting account requests. Wait 30–60 seconds, then press AUTHENTICATE KALSHI + FORCE START LIVE again. Do not delete positions or credentials.';
+    if(code.includes('KALSHI_HTTP_401')||code.includes('KALSHI_HTTP_403')||code.includes('AUTHENTICATION')||code.includes('UNAUTHORIZED'))return 'KALSHI AUTHENTICATION REJECTED\nThe saved production API key was not accepted. Check that the production Key ID/private key pair is current and saved in Netlify. Never paste the private key into chat.';
+    if(code.includes('CREDENTIAL_ROTATION_REQUIRED'))return 'SAVED KALSHI CREDENTIALS NEED SECURE REFRESH\nThe saved credential envelope is an older version. Reconnect/rotate the Kalshi key through the site’s secure credential flow; do not erase trade history.';
+    if(code.includes('CREDENTIAL_ENCRYPTION_NOT_CONFIGURED'))return 'NETLIFY ENCRYPTION SETTING MISSING\nKALSHI_CREDENTIAL_ENCRYPTION_KEY is missing or invalid in the Netlify production environment. Set the 64-character hex encryption key, then redeploy.';
+    if(code.includes('KALSHI_CREDENTIALS_NOT_CONNECTED'))return 'NO SAVED KALSHI CREDENTIALS\nConnect the Kalshi production API key using the secure connection flow, then retry.';
+    if(code.includes('SETTLEMENT_MISMATCH'))return 'SETTLEMENT RECONCILIATION BLOCKED\nKalshi settlement evidence does not match the saved trade ledger. Keep the records intact; inspect the named contract/fill/settlement and reconcile before retrying.';
+    if(code.includes('POSITION_MISMATCH'))return 'POSITION RECONCILIATION BLOCKED\nThe saved position quantity differs from Kalshi. Compare the live Kalshi position and fills; do not delete the saved position to force startup.';
+    if(code.includes('STALE_LOCK'))return 'STALE TRADER LOCK RECOVERY BLOCKED\nThe old runner lease could not be safely verified/recovered. Check the exchange error shown after this message, then retry only after account verification succeeds.';
+    if(code.includes('INCOMPLETE_ACCOUNT_SNAPSHOT')||code.includes('INVALID_')||code.includes('SNAPSHOT'))return 'KALSHI ACCOUNT SNAPSHOT INCOMPLETE\nOne or more account endpoints did not return complete data. Retry after the exchange responds; the system will not arm on a partial snapshot.';
+    return 'LIVE TRADING NOT STARTED\nRead the error code above. Check Netlify function logs for the matching request and fix that dependency, then retry. No order was submitted by this failed start request.';
+  }
   amountSave.addEventListener('click',async()=>{
     const dollars=Number(amountInput.value);
     if(!Number.isFinite(dollars)||dollars<1||dollars>100){actionStatus.textContent='Trade amount must be between $1.00 and $100.00.';actionStatus.style.color='#fda4af';return;}
@@ -1028,7 +1041,7 @@ function mountManualPositionPanel(){
   const botPositions=document.createElement('div');botPositions.id='btNetlifyTradePositions';
   const accountList=document.createElement('div');accountList.id='btKalshiAccountPositions';
   const list=document.createElement('div');list.id='btManualPositionRows';
-  panel.append(heading,subtitle,status,controls,amountRow,actionStatus,accountHeading,botPositions,accountList,list);
+  panel.append(heading,subtitle,status,controls,actionStatus,amountRow,accountHeading,botPositions,accountList,list);
   host.prepend(panel);manualPositionPanel=panel;
 
   repaintNetlifyBotTradeView=()=>{
@@ -1139,7 +1152,7 @@ function mountManualPositionPanel(){
       actionStatus.textContent=isLive?(data.enabled===true?'🟢 LIVE · NETLIFY AUTO TRADING ARMED · '+(data.status||'WAITING FOR PRO SCALPER SIGNAL').replaceAll('_',' '):'START NOT CONFIRMED · Netlify did not arm the trader'):isStart?'🟢 EXIT-ONLY PROTECTION STARTED · '+(data.openPositions||0)+' verified open position(s).':'Live execution stopped. Open positions were not liquidated.';
       actionStatus.style.color=isStart||isLive?'#4ade80':'#fbbf24';
       await refreshProtectionButtons();
-    }catch(error){actionStatus.textContent='NOT STARTED: '+error.message;actionStatus.style.color='#fda4af';await refreshProtectionButtons();}
+    }catch(error){actionStatus.textContent='🔴 NOT STARTED: '+error.message+'\n\n'+explainLiveStartFailure(error.message);actionStatus.style.borderColor='#fb7185';actionStatus.style.background='#450a0a';actionStatus.style.color='#fee2e2';await refreshProtectionButtons();}
   }
   liveStart.addEventListener('click',()=>protectionAction('force-start'));
   start.addEventListener('click',()=>protectionAction('protect-start'));
