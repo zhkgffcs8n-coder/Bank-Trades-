@@ -995,6 +995,7 @@ function mountManualPositionPanel(){
  const host=preferredHost||$('liveTerminal')||$('premiumAI')?.parentElement||$('premiumRows')?.closest('section');
  if(!host)return null;
  const panel=document.createElement('section');panel.id='btManualPositionManager';panel.className='card';
+ const livePulseStyle=document.createElement('style');livePulseStyle.textContent='@keyframes bt-live-pulse{0%,100%{box-shadow:0 0 5px #22c55e,0 0 12px #22c55e55;filter:brightness(1)}50%{box-shadow:0 0 14px #4ade80,0 0 28px #22c55e99;filter:brightness(1.35)}}#btLiveAutoMoneyStart[data-live=true]{border-color:#4ade80!important;background:#166534!important;color:#dcfce7!important}';panel.append(livePulseStyle);
  panel.style.cssText='margin:12px 0;padding:14px;border:2px solid #22c55e;border-radius:16px;background:#081b17;color:#f8fafc';
  const heading=document.createElement('h3');heading.textContent='LIVE POSITION PROTECTOR';heading.style.cssText='margin:0 0 5px;font-weight:1000;letter-spacing:.04em;font-size:18px;color:#86efac';
  const subtitle=document.createElement('p');subtitle.textContent='Kalshi account positions · live sell bid · automatic take-profit / stop-loss';subtitle.style.cssText='margin:0 0 10px;font-size:12px;opacity:.85';
