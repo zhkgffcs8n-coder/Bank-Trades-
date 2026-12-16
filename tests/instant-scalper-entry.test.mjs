@@ -12,7 +12,7 @@ test('official entry is forwarded immediately without waiting for an exit bid',a
  const sent=[],events=[];
  const context={
   fetch:async(url,options)=>{sent.push({url,body:JSON.parse(options.body)});return {json:async()=>({status:'ENTRY_SUBMITTED'})};},
-  Date,Map,window:{dispatchEvent:event=>events.push(event)},
+  Date,Map,scalpNow:()=>Date.now(),window:{location:{origin:'https://site.test'},dispatchEvent:event=>events.push(event)},
   CustomEvent:class{constructor(type,{detail}){this.type=type;this.detail=detail;}}
  };
  const forward=runInNewContext('const lastKaibotSignalAt=new Map();'+helper+';forwardOfficialScalperSignal',context);
