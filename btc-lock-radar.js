@@ -1112,7 +1112,7 @@ function applySharedBtcCall(position){
   if(!sameRound){
     // Forward the official entry immediately; entry execution must not wait
     // for the separate BTC order-book display/exit-bid refresh to finish.
-    forwardOfficialScalperSignal(position,'entry','BUY');
+    if(typeof forwardOfficialScalperSignal==='function')forwardOfficialScalperSignal(position,'entry','BUY');
     reversalReadings.delete('BTC');
     window.dispatchEvent(new CustomEvent('banktrades:scalper-voice',{
       detail:{stage:'entry',action:'BUY',asset:'BTC',...position,target:btcScalpVoiceTarget(position.entry),
@@ -1195,7 +1195,7 @@ function scalp(market,left,side,strong,quotes,feed,evidence){
     entered=true;
     scalpEntryVisibleUntil.set(tracked,Date.now()+1000);
     // Dispatch from the strategy decision itself, not from a later UI repaint.
-    forwardOfficialScalperSignal(tracked,'entry','BUY');
+    if(typeof forwardOfficialScalperSignal==='function')forwardOfficialScalperSignal(tracked,'entry','BUY');
   }
   const announce=(stage,action,details)=>window.dispatchEvent(new CustomEvent('banktrades:scalper-voice',{
     detail:{stage,action,asset:selectedCoin,ticker,side:tracked.side,entry:tracked.entry,exitBid:tracked.exitBid,...details}
