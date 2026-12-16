@@ -1011,13 +1011,15 @@ function mountManualPositionPanel(){
  controls.append(liveStart,start,stop);panel.append(heading,subtitle,status,controls,actionStatus,accountHeading,accountList,list);host.prepend(panel);manualPositionPanel=panel;
  async function refreshProtectionButtons(){
   try{
-   const [legacyResponse,liveResponse]=await Promise.all([
-    fetch('/.netlify/functions/kalshi-live-control?includePositions=1',{credentials:'same-origin',cache:'no-store'}),
-    fetch('/.netlify/functions/netlify-auto-trader-control',{credentials:'same-origin',cache:'no-store'})
-   ]);
-   const [d,live]=await Promise.all([legacyResponse.json(),liveResponse.json()]);
-   if(!legacyResponse.ok)throw Error(d.error||'Kalshi position status unavailable');
+   const liveResponse=await fetch('/.netlify/functions/netlify-auto-trader-control',{credentials:'same-origin',cache:'no-store'});
+   const live=await liveResponse.json();
    if(!liveResponse.ok)throw Error(live.error||'Netlify live-trader status unavailable');
+   let d={manualPositionsError:'Position-only protection status unavailable'};
+   try{
+    const legacyResponse=await fetch('/.netlify/functions/kalshi-live-control?includePositions=1',{credentials:'same-origin',cache:'no-store'});
+    const legacyData=await legacyResponse.json();
+    if(legacyResponse.ok)d=legacyData;else d.manualPositionsError=legacyData.error||'Position-only protection status unavailable';
+   }catch(error){d.manualPositionsError=error.message||'Position-only protection status unavailable';}
    if(!d.manualPositionsError&&Array.isArray(d.manualPositions)&&d.manualPositions.length===0){
     const local=readManualPositionsForPanel();
     if(Object.prototype.hasOwnProperty.call(local,'HYPE')){delete local.HYPE;localStorage.setItem('banktrades:manual-positions:v1',JSON.stringify(local));}
