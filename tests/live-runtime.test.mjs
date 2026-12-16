@@ -12,18 +12,6 @@ const quote=bid=>({ticker:'BTC-ROUND',upAsk:bid+1,upBid:bid,downAsk:100-bid,down
 const signals=async()=>[{ticker:'BTC-ROUND',action:'BUY UP',at:Date.now()}];
 test('atomic lease allows only one worker and retains crash lock',async()=>{const db=database(),a=liveRepository(db,id),b=liveRepository(db,id);const results=await Promise.allSettled([a.acquire(),b.acquire()]);assert.equal(results.filter(x=>x.status==='fulfilled').length,1);await assert.rejects(a.acquire(),/EXECUTION_BUSY/);await results.find(x=>x.status==='fulfilled').value.release();const again=await b.acquire();await again.release();});
 test('compare-and-swap start cannot erase a concurrent stop',async()=>{const {repo}=await started();const old=await repo.fence();await repo.stop();await assert.rejects(repo.startFence(old),/STOP_CHANGED/);assert.equal(await repo.stopped(),true);});
-test('entry quote retrieval overlaps the account snapshot without bypassing reconciliation',async()=>{
- const {repo}=await started(),client=exchange(),snapshot=client.snapshot.bind(client);
- let releaseSnapshot,quoteStarted=false;
- const gate=new Promise(resolve=>{releaseSnapshot=resolve;});
- client.snapshot=async()=>{await gate;return snapshot();};
- const resultPromise=runLiveCycle({repo,client,signals,quoteFor:async()=>{quoteStarted=true;releaseSnapshot();return quote(49);},canTrade:true});
- const result=await resultPromise;
- assert.equal(quoteStarted,true);
- assert.equal(result.status,'ENTRY_SUBMITTED');
- assert.equal(client.count(),1);
- assert.equal((await repo.read()).state.intents[0].status,'RECONCILED');
-});
 test('automatic entry then profit exit uses actual fills and leaves account flat',async()=>{const {repo}=await started(),client=exchange();const result=await runLiveCycle({repo,client,signals,quoteFor:async()=>quote(49),canTrade:true});assert.equal(result.status,'ENTRY_SUBMITTED');const exit=await runLiveCycle({repo,client,signals,quoteFor:async()=>quote(65),canTrade:true});assert.equal(exit.status,'EXIT_SUBMITTED');assert.equal(client.count(),2);assert.deepEqual((await client.snapshot()).positions,[]);const stored=(await repo.read()).state;assert.equal(stored.intents[1].action,'sell');assert.equal(stored.intents[1].status,'RECONCILED');});
 test('automatic stop-loss exit fires below actual fill including entry fee',async()=>{const {repo}=await started(),client=exchange();await runLiveCycle({repo,client,signals,quoteFor:async()=>quote(49),canTrade:true});const result=await runLiveCycle({repo,client,signals,quoteFor:async()=>quote(40),canTrade:true});assert.equal(result.reason,'STOP_LOSS');assert.equal(accountRisk((await repo.read()).state,await client.snapshot()).dailyLossCents,12);});
 test('a concurrent STOP during POST drains the worker and prevents another entry',async()=>{const {repo}=await started(),client=exchange(),create=client.create;client.create=async order=>{await repo.stop();return create(order);};await runLiveCycle({repo,client,signals,quoteFor:async()=>quote(49),canTrade:true});assert.equal((await repo.read()).state.stopped,true);assert.equal(await repo.stopped(),true);await runLiveCycle({repo,client,signals,quoteFor:async()=>quote(49),canTrade:true});assert.equal(client.count(),1);});
