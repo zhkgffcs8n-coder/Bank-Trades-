@@ -782,3 +782,25 @@ body.bt-arcade-muted #btcProScalper [data-action].bt-hold-glow::after{animation:
  .bt-command-professional .bt-command-middle>#liveTerminal{grid-area:signals!important}
 }
 
+
+/* Exact reference command-center layout: history | protector/signals | scalper. */
+.bt-command-stacked .bt-command-middle{
+ display:grid!important;grid-template-columns:minmax(0,1fr)!important;
+ grid-template-areas:"protector" "signals"!important;align-content:start;gap:8px!important;
+}
+.bt-command-stacked .bt-command-middle>#btManualPositionManager{grid-area:protector!important}
+.bt-command-stacked .bt-command-middle>#liveTerminal{grid-area:signals!important}
+.bt-command-stacked .bt-command-right>#btcProScalper{grid-area:scalper!important}
+.bt-lower-research-tools{margin:12px 0;padding:10px 12px;border:1px solid #30415c;border-radius:12px;background:#0c182a}
+.bt-lower-research-tools>summary{cursor:pointer;color:#b9caff;font-weight:800}
+.bt-lower-research-tools[open]{display:grid;gap:10px}
+.bt-lower-research-tools>*{min-width:0}
+@media(max-width:800px){
+ .bt-command-stacked{grid-template-columns:minmax(0,1fr)!important;grid-template-areas:"history" "tools"!important}
+ .bt-command-tools{display:grid!important;grid-template-columns:minmax(0,1fr)!important;grid-template-areas:"radar" "scalper"!important}
+ .bt-command-stacked .bt-command-middle{display:grid!important}
+}
+@media(min-width:650px) and (max-width:800px),(min-width:650px) and (max-width:950px) and (pointer:coarse){
+ .bt-command-stacked{grid-template-columns:minmax(0,1.1fr) minmax(0,1.9fr)!important;grid-template-areas:"history tools"!important}
+ .bt-command-tools{grid-template-columns:minmax(0,1fr) minmax(0,1.08fr)!important;grid-template-areas:"radar scalper"!important}
+}
