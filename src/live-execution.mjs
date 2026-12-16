@@ -19,7 +19,7 @@ export function validateLimits(l){
  for(const key of ['trailPct','trailActivationPct'])if(l[key]!==undefined&&(!Number.isSafeInteger(l[key])||l[key]<1||l[key]>100))throw Error('INVALID_LIMIT_'+key);
  if(l.unlimitedBudgets!==undefined&&typeof l.unlimitedBudgets!=='boolean')throw Error('INVALID_BUDGET_MODE');
  if(l.unlimitedBudgets&&(l.orderCents<100||l.orderCents>20000||l.maxPositions!==1))throw Error('LIMIT_OUT_OF_RANGE');
- if((!l.unlimitedBudgets&&(l.orderCents>l.dailyCents||l.dailyCents>500||l.lossCents>300||l.lossCents>l.dailyCents||l.orderCents>500))||(l.unlimitedBudgets&&(l.orderCents<100||l.orderCents>20000||l.maxPositions!==1))||l.maxPositions>8||l.profitPct>100||l.stopPct>100)throw Error('LIMIT_OUT_OF_RANGE');return l;
+ if((!l.unlimitedBudgets&&(l.orderCents>l.dailyCents||l.dailyCents>10000||l.lossCents>l.dailyCents))||(l.unlimitedBudgets&&(l.orderCents<100||l.orderCents>20000||l.maxPositions!==1))||l.maxPositions>8||l.profitPct>100||l.stopPct>100)throw Error('LIMIT_OUT_OF_RANGE');return l;
 }
 export function makeOrder({ticker,side,action,qty,priceCents,id=randomUUID(),exchangeIndex=0,subaccount=0}){
  if(!/^[A-Z0-9-]{4,100}$/.test(ticker)||!['up','down'].includes(side)||!['buy','sell'].includes(action)||!Number.isFinite(qty)||qty<.01||Math.abs(qty*100-Math.round(qty*100))>1e-7||!Number.isSafeInteger(priceCents)||priceCents<1||priceCents>99||!Number.isSafeInteger(exchangeIndex)||exchangeIndex<0||!Number.isSafeInteger(subaccount)||subaccount<0||subaccount>63)throw Error('INVALID_ORDER');
@@ -77,7 +77,7 @@ export function exitAction({entryCents,bidCents,peakCents=entryCents,profitPct,s
 }
 // persist must use a compare-and-swap transaction. Never retry a timed-out POST.
 export async function submitIntent({state,client,persist,checkStopped,snapshot,signal,quote,action='buy',position,trialCaps=false,now=Date.now(),clock=Date.now}){
- validateLimits(trialCaps?{...state.limits,unlimitedBudgets:false,orderCents:Math.min(state.limits.orderCents,HARD_RISK_CAPS.orderCents),dailyCents:Math.min(state.limits.dailyCents,HARD_RISK_CAPS.dailyCents),lossCents:Math.min(state.limits.lossCents,HARD_RISK_CAPS.lossCents)}:state.limits);
+ validateLimits(state.limits);
  if(!state.enabled||state.stopped||await checkStopped())throw Error('TRADING_STOPPED');
  reconcile(state,snapshot,now);
  if(state.intents.some(i=>!['RECONCILED','ABORTED'].includes(i.status)))throw Error('PENDING_INTENT');
