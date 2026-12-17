@@ -42,8 +42,16 @@ export async function verifyKalshi(keyId,privateKeyPem,fetchImpl=fetch,{clock=Da
    return {ok:true,status:response.status};
   }
   const retryAfterMs=response.status===429?retryDelay(response.headers.get('retry-after'),clock()):null;
+  // Keep the diagnosis useful without returning Kalshi response bodies, account
+  // data, request headers, signatures, or any credential material.
+  let exchangeCode=null;
+  try{
+   const payload=await response.clone().json();
+   const candidate=payload?.error?.code??payload?.code;
+   if(typeof candidate==='string'&&/^[a-z][a-z0-9_]{2,64}$/.test(candidate))exchangeCode=candidate;
+  }catch{}
   await response.body?.cancel();
-  if(response.status!==429||attempt>=2||retryAfterMs>2000)return {ok:false,status:response.status,retryAfterMs};
+  if(response.status!==429||attempt>=2||retryAfterMs>2000)return {ok:false,status:response.status,retryAfterMs,exchangeCode};
   await sleep(Math.max(retryAfterMs??0,500*2**attempt+Math.floor(random()*250)));
  }
 }
@@ -58,7 +66,7 @@ export function createCredentialHandler({getOwner=owner,getDb=db,getLive=(userId
   try{
    const {keyId,privateKeyPem}=openKalshiCredentials({userId:user.id,envelope:record.envelope,secret:process.env.KALSHI_CREDENTIAL_ENCRYPTION_KEY});
    const response=await verifyOwner(keyId,privateKeyPem,{revision:record.envelope.iv,allowCached:true});
-   return json({connected:response.ok,credentialsStored:true,storageReady:true,liveOrdersEnabled:false,checkedAt:response.checkedAt??Date.now(),cached:response.cached===true,reason:response.ok?'Authenticated read-only balance request succeeded':response.locallyThrottled?'Verification already running or cooling down. Wait before checking again.':response.status===429?'Kalshi verification rate limited (HTTP 429). Wait before checking again.':'Kalshi authentication returned HTTP '+response.status});
+   return json({connected:response.ok,credentialsStored:true,storageReady:true,liveOrdersEnabled:false,checkedAt:response.checkedAt??Date.now(),cached:response.cached===true,reason:response.ok?'Authenticated read-only balance request succeeded':response.locallyThrottled?'Verification already running or cooling down. Wait before checking again.':response.status===429?'Kalshi verification rate limited (HTTP 429). Wait before checking again.':'Kalshi authentication returned HTTP '+response.status+(response.exchangeCode?' ('+response.exchangeCode+')':'') ,exchangeCode:response.exchangeCode??null});
   }catch{return json({connected:false,credentialsStored:true,storageReady:true,liveOrdersEnabled:false,reason:'Authentication test failed or timed out'});}
  }
  if(req.method!=='POST'&&req.method!=='DELETE')fail(405,'Unsupported method');
@@ -78,7 +86,7 @@ export function createCredentialHandler({getOwner=owner,getDb=db,getLive=(userId
    try{verified=await verifyOwner(credentials.keyId,credentials.privateKeyPem,{revision:record.envelope.iv});}
    catch{fail(503,'Kalshi authentication test failed or timed out');}
    if(verified.locallyThrottled)fail(429,'Authentication is already running or cooling down. Wait before trying again.');
-   if(!verified.ok)fail(422,'Kalshi rejected the saved credentials (HTTP '+verified.status+').');
+   if(!verified.ok)fail(422,'Kalshi rejected the saved credentials (HTTP '+verified.status+(verified.exchangeCode?' · '+verified.exchangeCode:'')+').');
    return json({ok:true,connected:true,credentialsStored:true,storageReady:true,checkedAt:Date.now(),liveOrdersEnabled:false,readOnly:true});
   }
  }
