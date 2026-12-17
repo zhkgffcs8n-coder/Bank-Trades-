@@ -109,7 +109,7 @@ export function kalshiClient(credentials,{fetchImpl=fetch,environment='productio
     ])];
     snapshotPhase='ORDERS';
     const orders=await pages('/trade-api/v2/portfolio/orders','orders');
-    snapshotPhase='HISTORICAL_ORDERS';
+    snapshotPhase='ORDERS';
     const historicalOrders=[];
     for(const ticker of tickers)historicalOrders.push(...await pages('/trade-api/v2/historical/orders','orders',{ticker}));
     const orderById=new Map();
@@ -121,7 +121,7 @@ export function kalshiClient(credentials,{fetchImpl=fetch,environment='productio
     }
     snapshotPhase='FILLS';
     const fills=await pages('/trade-api/v2/portfolio/fills','fills');
-    snapshotPhase='HISTORICAL_FILLS';
+    snapshotPhase='FILLS';
     const historicalFills=[];
     for(const ticker of tickers)historicalFills.push(...await pages('/trade-api/v2/historical/fills','fills',{ticker}));
     const fillById=new Map();
