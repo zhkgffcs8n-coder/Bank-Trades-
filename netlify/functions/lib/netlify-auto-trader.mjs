@@ -84,7 +84,7 @@ export async function createNetlifyTrader(userId) {
         // original Pro Scalper timestamp for audit and duplicate protection.
         const events=Object.values(s.scalperEvents||{}).filter(e=>
           Number.isFinite(e.receivedAt)&&now>=e.receivedAt&&now-e.receivedAt<=30000&&
-          Number.isFinite(e.at)&&e.at<=e.receivedAt&&e.receivedAt-e.at<=10000);
+          Number.isFinite(e.at)&&e.at<=e.receivedAt&&Number.isFinite(e.expiresAt)&&now<e.expiresAt);
         // Keep the original Pro Scalper timestamp intact until a fresh market
         // quote and account snapshot are ready. The execution clock is stamped
         // at the actual submission attempt in runLiveCycle.
@@ -101,7 +101,7 @@ export async function createNetlifyTrader(userId) {
     const now=Date.now();
     const {ticker,side,stage,action,entry,exitBid,at}=signal||{};
     if(typeof ticker!=='string'||!/^KX(?:BTC|ETH|SOL|XRP|DOGE|BNB|HYPE|ZEC)15M-[A-Z0-9-]{1,48}$/.test(ticker)||
-      !['up','down'].includes(side)||!Number.isFinite(at)||at>now||now-at>10000||
+      !['up','down'].includes(side)||!Number.isFinite(at)||at>now||now-at>900000||!Number.isFinite(signal.expiresAt)||signal.expiresAt<=now||
       !(Number.isFinite(entry)&&entry>0&&entry<100)||
       !(stage==='entry'&&action==='BUY'||
         stage==='exit'&&['HOLD','TAKE PROFIT','SELL FAST','TIME EXIT','EXIT'].includes(action)))
