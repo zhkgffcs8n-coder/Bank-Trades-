@@ -589,21 +589,15 @@ window.addEventListener('banktrades:cross-coin-action', ({detail})=>{
 });
 let fetching=false,lastFetch=0,failures=0;
 async function update(){
- if(fetching||document.hidden||Date.now()-lastFetch<(failures?3000:1000))return;fetching=true;lastFetch=Date.now();
+ if(fetching||document.hidden||Date.now()-lastFetch<(failures?5000:2500))return;fetching=true;lastFetch=Date.now();
  try{
- const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),11000);
- let r;try{
-  const results=await Promise.all(assets.map(async asset=>{
-   try{
-    const response=await fetch('/api/data?mode=markets&live=1&asset='+encodeURIComponent(asset),{cache:'no-store',signal:controller.signal});
-    if(!response.ok)throw Error('Quote HTTP '+response.status);
-    const payload=await response.json(),row=payload.results?.find(item=>item.asset===asset);
-    if(!row)throw Error('Missing quote');
-    window.dispatchEvent(new CustomEvent('banktrades:kalshi-quote',{detail:row}));
-    return row;
-   }catch{return {asset,available:false,market:null};}
-  }));
-  r={ok:true,json:async()=>({results,fetched_at:new Date().toISOString()})};
+ const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),12000);
+ let r;
+ try{
+  // One batched browser request avoids spawning eight overlapping Netlify
+  // function invocations on every repaint. The backend still isolates failures
+  // per asset, so one slow market cannot hide fresh BTC quotes.
+  r=await fetch('/api/data?mode=markets&live=1',{cache:'no-store',signal:controller.signal});
  }finally{clearTimeout(timeout)}
  if(!r.ok)throw Error('Feed HTTP '+r.status);
  const d=await r.json(),age=Date.now()-Date.parse(d.fetched_at);
