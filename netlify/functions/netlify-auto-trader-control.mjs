@@ -61,7 +61,15 @@ export default async req=>{try{
   return json({enabled:false,error:'EXPLICIT_LIVE_CONFIRMATION_REQUIRED'},409);
  if(action==='stop'||action==='emergency-stop')await repo.stop();
  const startFence=action==='start'?await repo.fence():null;
- const session=await repo.acquire();
+ let session;
+ const acquireAttempts=action==='force-flat-check'?61:1;
+ for(let attempt=1;attempt<=acquireAttempts;attempt++){
+  try{session=await repo.acquire();break;}catch(error){
+   if(error.message!=='EXECUTION_BUSY'||attempt===acquireAttempts)throw error;
+   await new Promise(resolve=>setTimeout(resolve,250));
+  }
+ }
+ if(!session)fail(409,'EXECUTION_BUSY');
  try{
   const state=session.state;
   if(action==='configure'){
