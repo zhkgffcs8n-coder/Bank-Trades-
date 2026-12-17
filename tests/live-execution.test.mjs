@@ -1,6 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {qualifiesLiveEntry,initialState,makeOrder,reconcile,exitAction,submitIntent,emergencyStop,releaseFailures,validateLimits,HARD_RISK_CAPS} from '../src/live-execution.mjs';
 import {releaseStatus} from '../netlify/functions/lib/kalshi-release-gate.mjs';
+import {accountRisk} from '../src/live-accounting.mjs';
 import {kalshiClient,signedHeaders} from '../netlify/functions/lib/kalshi-execution-client.mjs';
 import {checkDemoConnection} from '../netlify/functions/kalshi-demo-check.mjs';
 import {generateKeyPairSync,verify,constants} from 'node:crypto';
@@ -156,7 +157,8 @@ test('snapshot failure identifies only the fixed read phase without changing req
    assert.equal(error.message,'private upstream transport detail');
    return true;
   });
-  assert.equal(requests.length,phases.findIndex(([name])=>name===failed)+1);
+  const expectedRequests={balance:1,positions:2,orders:3,fills:4,settlements:5};
+  assert.equal(requests.length,expectedRequests[failed]);
  }
 });
 
@@ -239,4 +241,23 @@ test('manual position snapshot joins live and archived fills for open markets',a
  assert.ok(requests.includes('/trade-api/v2/historical/fills'));
  assert.ok(requests.includes('/trade-api/v2/portfolio/fills'));
  assert.ok(requests.every(path=>!path.endsWith('/settlements')&&!path.endsWith('/balance')));
+});
+
+
+test('reconcile automatically recognizes a fully filled manual Kalshi exit from archived evidence',()=>{
+ const state=initialState(),ticker='KXBTC15M-TEST';
+ state.intents=[{id:'bot-entry',ticker,side:'up',action:'buy',qty:1,status:'RECONCILED',filled:1,orderId:'entry-order',source:'pro-scalper'}];
+ const snap={...snapshot(),positions:[],orders:[
+  {order_id:'entry-order',client_order_id:'bot-entry',ticker,status:'executed',fill_count_fp:'1.00'},
+  {order_id:'manual-exit-order',client_order_id:'manual-exit-client',ticker,status:'executed',fill_count_fp:'1.00'}
+ ],fills:[
+  {fill_id:'entry-fill',order_id:'entry-order',ticker,action:'buy',side:'yes',count_fp:'1.00',yes_price_dollars:'0.50',fee_cost:'0.00',created_time:new Date(Date.now()-60000).toISOString()},
+  {fill_id:'manual-exit-fill',order_id:'manual-exit-order',ticker,action:'sell',side:'yes',count_fp:'1.00',yes_price_dollars:'0.60',fee_cost:'0.00',created_time:new Date(Date.now()-30000).toISOString()}
+ ]};
+ const result=reconcile(state,snap);
+ assert.equal(state.intents.length,2);
+ assert.equal(state.intents[1].manualExit,true);
+ assert.equal(state.intents[1].status,'RECONCILED');
+ assert.equal(accountRisk(state,snap).open.length,0);
+ assert.equal(result.positions.get(ticker),undefined);
 });

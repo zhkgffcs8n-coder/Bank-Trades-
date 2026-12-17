@@ -64,9 +64,26 @@ export function reconcile(state,snapshot,now=Date.now()){
  // A settlement only closes a non-zero bot position. Old settlement rows for a ticker
  // whose fills already net to flat are historical evidence, not a new trade or exposure.
  for(const [ticker,qty] of quantities){if(Math.abs(qty)>1e-7&&settlementFor(snapshot,ticker,qty,{manualExit:manualExitTickers.has(ticker)}))quantities.set(ticker,0);}
- // An isolated account is required: unknown positions/orders block new trading.
- for(const [ticker,qty] of positions)if(Math.abs(qty-(quantities.get(ticker)||0))>1e-7)throw Object.assign(Error('POSITION_MISMATCH_'+ticker),{positionMismatch:{ticker,botQuantity:quantities.get(ticker)||0,exchangeQuantity:qty}});
- for(const [ticker,qty] of quantities)if(Math.abs(qty-(positions.get(ticker)||0))>1e-7)throw Object.assign(Error('POSITION_MISSING_'+ticker),{positionMismatch:{ticker,botQuantity:qty,exchangeQuantity:positions.get(ticker)||0}});
+ // A verified manual exit is an exchange-side sell that is not represented
+ // by a bot intent. Reconstruct it from historical fills + terminal order data,
+ // then rerun reconciliation so the account is flat before any new entry.
+ // Never infer an exit from a zero position alone.
+ for(const [ticker,qty] of positions){
+  const exchangeQuantity=qty,botQuantity=quantities.get(ticker)||0;
+  if(Math.abs(exchangeQuantity-botQuantity)>1e-7){
+   const mismatch={ticker,botQuantity,exchangeQuantity};
+   if(reconcileManualExit(state,snapshot,mismatch,now))return reconcile(state,snapshot,now);
+   throw Object.assign(Error('POSITION_MISMATCH_'+ticker),{positionMismatch:mismatch});
+  }
+ }
+ for(const [ticker,qty] of quantities){
+  const exchangeQuantity=positions.get(ticker)||0,botQuantity=qty;
+  if(Math.abs(botQuantity-exchangeQuantity)>1e-7){
+   const mismatch={ticker,botQuantity,exchangeQuantity};
+   if(reconcileManualExit(state,snapshot,mismatch,now))return reconcile(state,snapshot,now);
+   throw Object.assign(Error('POSITION_MISSING_'+ticker),{positionMismatch:mismatch});
+  }
+ }
  if(snapshot.orders.some(o=>o.status==='resting'&&!state.intents.some(i=>i.id===o.client_order_id)))throw Error('UNMANAGED_RESTING_ORDER');
  const evidenceIntents=[...(state.archivedIntents||[]),...state.intents];
  const ids=new Set(evidenceIntents.map(i=>i.id)),orderIds=new Set(evidenceIntents.map(i=>i.orderId)),tickers=new Set(evidenceIntents.map(i=>i.ticker));
@@ -149,7 +166,7 @@ export function reconcileManualExit(state,snapshot,mismatch,now=Date.now()){
  if(filledIntents.length!==1||buy.action!=='buy'||buy.filled!==Math.abs(botQuantity))return false;
  const side=botQuantity>0?'yes':'no';
  if(buy.side!==(side==='yes'?'up':'down'))return false;
- const settlement=snapshot.settlements.find(item=>item.ticker===ticker);
+ const settlement=(snapshot.settlements||[]).find(item=>item.ticker===ticker);
  const settledAt=settlement?Date.parse(settlement.settled_time):now;
  const fills=snapshot.fills.filter(fill=>(fill.ticker||fill.market_ticker)===ticker);
  const entryFills=fills.filter(fill=>fill.order_id===buy.orderId);
