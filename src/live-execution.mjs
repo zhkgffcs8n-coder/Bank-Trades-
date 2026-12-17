@@ -43,7 +43,7 @@ export function recordScalperEvent(state, signal, now=Date.now()) {
   ?{status:'DUPLICATE_RETRY',ticker}:{status:'TERMINAL_EXIT_PRESERVED',ticker,action:prior.action};
  if(prior&&prior.at>=at)return prior.at===at&&prior.action===normalized
   ?{status:'DUPLICATE_RETRY',ticker}:{status:'DUPLICATE_OR_OLDER_SIGNAL',ticker};
- state.scalperEvents[exitKey]={ticker,side,stage,action:normalized,entryReference:entry,exitBid,at,receivedAt:now,source:'pro-scalper'};
+ state.scalperEvents[exitKey]={ticker,side,stage,action:normalized,entryReference:entry,exitBid,expiresAt,at,receivedAt:now,source:'pro-scalper'};
  return {status:'RECORDED',ticker,side};
 }
 
