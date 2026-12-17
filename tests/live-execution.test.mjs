@@ -240,3 +240,22 @@ test('manual position snapshot joins live and archived fills for open markets',a
  assert.ok(requests.includes('/trade-api/v2/portfolio/fills'));
  assert.ok(requests.every(path=>!path.endsWith('/settlements')&&!path.endsWith('/balance')));
 });
+
+
+test('reconcile automatically recognizes a fully filled manual Kalshi exit from archived evidence',()=>{
+ const state=initialState(),ticker='KXBTC15M-TEST';
+ state.intents=[{id:'bot-entry',ticker,side:'up',action:'buy',qty:1,status:'RECONCILED',filled:1,orderId:'entry-order',source:'pro-scalper'}];
+ const snap={...snapshot(),positions:[],orders:[
+  {order_id:'entry-order',client_order_id:'bot-entry',ticker,status:'executed',fill_count_fp:'1.00'},
+  {order_id:'manual-exit-order',client_order_id:'manual-exit-client',ticker,status:'executed',fill_count_fp:'1.00'}
+ ],fills:[
+  {fill_id:'entry-fill',order_id:'entry-order',ticker,action:'buy',side:'yes',count_fp:'1.00',yes_price_dollars:'0.50',fee_cost:'0.00',created_time:new Date(Date.now()-60000).toISOString()},
+  {fill_id:'manual-exit-fill',order_id:'manual-exit-order',ticker,action:'sell',side:'yes',count_fp:'1.00',yes_price_dollars:'0.60',fee_cost:'0.00',created_time:new Date(Date.now()-30000).toISOString()}
+ ]};
+ const result=reconcile(state,snap);
+ assert.equal(state.intents.length,2);
+ assert.equal(state.intents[1].manualExit,true);
+ assert.equal(state.intents[1].status,'RECONCILED');
+ assert.equal(accountRisk(state,snap).open.length,0);
+ assert.equal(result.positions.get(ticker),undefined);
+});
