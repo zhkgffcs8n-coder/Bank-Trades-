@@ -60,6 +60,26 @@ export default async req=>{try{
  if(action==='start'&&!['START_REAL_MONEY_WITH_LIMITS','FORCE_START_REAL_MONEY_WITH_LIMITS'].includes(body.confirmation))
   return json({enabled:false,error:'EXPLICIT_LIVE_CONFIRMATION_REQUIRED'},409);
  if(action==='stop'||action==='emergency-stop')await repo.stop();
+ // Recover only an abandoned execution lease after the stop fence, worker
+ // heartbeat and a fresh complete Kalshi snapshot prove it is safe.
+ if(action==='start'||action==='force-flat-check'||action==='reconcile'){
+  const beforeRecovery=await repo.read();
+  const staleLock=beforeRecovery.lock&&Number.isFinite(beforeRecovery.lock.at)&&Date.now()-beforeRecovery.lock.at>=300000;
+  const unresolvedBefore=(beforeRecovery.state.intents||[]).some(i=>!['RECONCILED','ABORTED'].includes(i.status));
+  let exchangeSnapshot=null;
+  if(staleLock&&(beforeRecovery.state.enabled===true||(!beforeRecovery.state.protectionOnly&&unresolvedBefore))){
+   try{
+    const readClient=await trader.client(false);
+    exchangeSnapshot=await readClient.snapshot();
+   }catch(error){
+    return json({enabled:false,error:'STALE_LOCK_EXCHANGE_VERIFICATION_FAILED',
+     reason:/^[A-Z0-9_:.-]{2,80}$/.test(error.message||'')?error.message:'KALSHI_SNAPSHOT_UNAVAILABLE'},409);
+   }
+  }
+  const recovery=await repo.recoverStaleLock({maxAgeMs:300000,exchangeSnapshot});
+  if(!recovery.recovered&&!['NO_LOCK','LOCK_NOT_STALE'].includes(recovery.reason))
+   return json({enabled:false,error:recovery.reason,reason:recovery.reason},409);
+ }
  const startFence=action==='start'?await repo.fence():null;
  let session;
  const acquireAttempts=action==='force-flat-check'?61:1;
