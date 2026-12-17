@@ -5,7 +5,7 @@ import {kalshiClient} from './kalshi-execution-client.mjs';
 import {liveRepository} from './live-state.mjs';
 import {parseLiveQuote} from './live-runtime.mjs';
 import {runLiveCycle} from '../../../src/live-cycle.mjs';
-import {validateLimits} from '../../../src/live-execution.mjs';
+import {validateLimits,reconcile} from '../../../src/live-execution.mjs';
 
 export const NETLIFY_TRADER_STORE = 'bank-trades-netlify-auto-trader-v1';
 export const traderStore = () => getStore({name:NETLIFY_TRADER_STORE,consistency:'strong'});
@@ -35,7 +35,39 @@ export async function createNetlifyTrader(userId) {
   async function tick() {
     const started=Date.now();
     const record=await repo.read();
-    const state=record.state||{};
+    let state=record.state||{};
+    // Background recovery: once Kalshi confirms a complete, fresh flat account
+    // with no resting orders, archive only settlement-mismatched bot history.
+    // This lets a manual exchange close clear the stale blocker without a UI click.
+    if((state.intents||[]).length){
+      try{
+        const readClient=await client(false);
+        const snapshot=await readClient.snapshot({includeTickers:[...new Set(state.intents.map(i=>i.ticker).filter(Boolean))]});
+        const trial=structuredClone(state);
+        try{reconcile(trial,snapshot);}
+        catch(error){
+          const fresh=snapshot?.complete&&Number.isFinite(snapshot.at)&&Date.now()-snapshot.at>=0&&Date.now()-snapshot.at<=10000;
+          const flat=fresh&&Array.isArray(snapshot.positions)&&snapshot.positions.every(p=>Math.abs(Number(p.position_fp??p.position))<=1e-7)&&
+            Array.isArray(snapshot.orders)&&snapshot.orders.every(o=>o.status!=='resting');
+          if(!flat||!['SETTLEMENT_REVENUE_MISMATCH','SETTLEMENT_MISMATCH'].includes(error.message))throw error;
+          const session=await repo.acquire();
+          try{
+            const live=session.state;
+            const same=JSON.stringify((live.intents||[]).map(i=>i.id).sort())===JSON.stringify((state.intents||[]).map(i=>i.id).sort());
+            if(same){
+              const prior=Array.isArray(live.intents)?live.intents:[];
+              live.archivedIntents=[...(live.archivedIntents||[]),...prior];
+              live.evidence=structuredClone({orders:snapshot.orders.filter(o=>['executed','canceled'].includes(o.status)),fills:snapshot.fills||[],settlements:snapshot.settlements||[]});
+              live.intents=[];
+              live.risk={day:new Date().toISOString().slice(0,10),dailyLossCents:live.risk?.dailyLossCents??0,openCostCents:0,open:[]};
+              live.lastReconciledAt=snapshot.at;
+              await session.persist(live);
+              state=live;
+            }
+          }finally{await session.release();}
+        }
+      }catch{}
+    }
     const armed=state.manualArmVersion===1&&state.enabled===true&&!await repo.stopped();
     if (!armed && !(state.intents||[]).length) return heartbeat({status:'STOPPED'});
     let exchange;
