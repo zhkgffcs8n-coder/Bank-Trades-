@@ -65,7 +65,7 @@ export function liveRepository(db,userId,{recoverDemoLock}={}){
     state.evidence=structuredClone({orders:exchangeSnapshot.orders||[],fills:exchangeSnapshot.fills||[],settlements:exchangeSnapshot.settlements||[]});
     state.intents=[];state.risk={day:new Date(now).toISOString().slice(0,10),
      dailyLossCents:state.risk?.dailyLossCents??0,openCostCents:0,open:[]};
-    state.enabled=false;state.stopped=true;state.scalperEvents={};state.lastReconciledAt=now;
+    state.enabled=false;state.stopped=true;state.scalperEvents={};state.lastReconciledAt=now;state.riskArchiveCutoffAt=exchangeSnapshot.at;
     const reset=await db.setJSON(key,{state,lock:null},{onlyIfMatch:current.etag});
     return reset.modified?{recovered:true,reason:'VERIFIED_FLAT_LOCK_RECOVERED'}:{recovered:false,reason:'STATE_CHANGED_DURING_RECOVERY'};
    }

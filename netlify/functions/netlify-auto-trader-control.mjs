@@ -17,6 +17,7 @@ function resetSettlementBlockerWhenFlat(state,snapshot){
  state.intents=[];
  state.risk={day:new Date().toISOString().slice(0,10),dailyLossCents:state.risk?.dailyLossCents??0,openCostCents:0,open:[]};
  state.lastReconciledAt=snapshot.at;
+ state.riskArchiveCutoffAt=snapshot.at;
  return true;
 }
 function capped(limits){return {...limits,unlimitedBudgets:false,...Object.fromEntries(Object.entries(CAPS).map(([k,v])=>[k,Math.min(limits[k]??v,v)])),lossCents:300,maxPositions:5};}
@@ -143,6 +144,7 @@ export default async req=>{try{
     state.risk={day:new Date().toISOString().slice(0,10),dailyLossCents:state.risk?.dailyLossCents??0,openCostCents:0,open:[]};
     state.enabled=false;state.stopped=true;state.scalperEvents={};
     state.lastReconciledAt=Date.now();
+    state.riskArchiveCutoffAt=snapshot.at;
     await session.persist(state);
     return json({verifiedFlat:true,status:'ACCOUNT_VERIFIED_FLAT',risk:state.risk,checkedAt:state.lastReconciledAt,
       archivedIntentCount:state.archivedIntents.length,historyPreserved:true});
