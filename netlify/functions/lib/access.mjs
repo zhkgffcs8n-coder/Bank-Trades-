@@ -5,7 +5,21 @@ import {activeSubscriptionForCustomer,squareReady} from './square.mjs';
 export const store=()=>getStore({name:'bank-trades-memberships',consistency:'strong'});
 export const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
 export function fail(status,message){throw Object.assign(new Error(message),{status});}
-export const errorResponse=e=>json({error:e.status?e.message:'Service temporarily unavailable. Please try again.'},e.status||503);
+export const errorResponse=e=>{
+ const status=Number.isInteger(e?.status)?e.status:503;
+ const message=typeof e?.message==='string'?e.message:'';
+ // Preserve the established 4xx response shape used by validation and checkout clients.
+ if(status<500)return json({error:message||'Request failed.'},status);
+ const code=/^[A-Z0-9_:.-]{2,80}$/.test(message)?message:'SERVER_INTERNAL_ERROR';
+ const diagnostic={
+  name:/^[A-Za-z][A-Za-z0-9]{0,40}$/.test(e?.name||'')?e.name:'Error',
+  code:code==='SERVER_INTERNAL_ERROR'?null:code,
+  phase:/^[A-Z0-9_:.-]{2,80}$/.test(e?.snapshotPhase||'')?e.snapshotPhase:null
+ };
+ // Never expose raw upstream response bodies, credentials, or arbitrary exception text.
+ console.error('[bank-trades] request failed',diagnostic);
+ return json({error:code,message:'Server request failed. Use the diagnostic code to identify the failing service.',diagnostic},status);
+};
 export async function authenticated(){
  const session=await getUser();if(!session)fail(401,'Please sign in first.');
  const user=await admin.getUser(session.id);
