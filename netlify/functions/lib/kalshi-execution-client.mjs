@@ -94,22 +94,47 @@ export function kalshiClient(credentials,{fetchImpl=fetch,environment='productio
    const orders=[...orderById.values()];
    return {orders,fills,positions,at:Date.now(),complete:true};
   },
-  async snapshot(){
-   // Timestamp the completed snapshot, not the start of sequential paginated reads.
-   // Reconciliation freshness applies to the assembled evidence, not read duration.
-   // Diagnostic-only phase marker. Preserve the original error and request order.
+  async snapshot({includeTickers=[]}={}){
+   // Build one complete production snapshot and include archived Kalshi evidence
+   // for every market touched by this bot. Manual exits are not bot order intents,
+   // and Kalshi eventually moves their fills/orders out of the portfolio endpoints.
    let snapshotPhase='BALANCE';
    try{
     const balance=await request('GET','/trade-api/v2/portfolio/balance');
-    snapshotPhase='ORDERS';
-    const orders=await pages('/trade-api/v2/portfolio/orders','orders');
-    snapshotPhase='FILLS';
-    const fills=await pages('/trade-api/v2/portfolio/fills','fills');
     snapshotPhase='POSITIONS';
     const positions=await pages('/trade-api/v2/portfolio/positions','market_positions');
+    const tickers=[...new Set([
+     ...positions.filter(p=>Math.abs(Number(p.position_fp??p.position)||0)>1e-7).map(p=>p.ticker).filter(Boolean),
+     ...(Array.isArray(includeTickers)?includeTickers:[]).filter(t=>typeof t==='string'&&t.length>0)
+    ])];
+    snapshotPhase='ORDERS';
+    const orders=await pages('/trade-api/v2/portfolio/orders','orders');
+    snapshotPhase='HISTORICAL_ORDERS';
+    const historicalOrders=[];
+    for(const ticker of tickers)historicalOrders.push(...await pages('/trade-api/v2/historical/orders','orders',{ticker}));
+    const orderById=new Map();
+    for(const order of [...historicalOrders,...orders]){
+     if(!order.order_id)throw Error('MANUAL_ORDER_LEDGER_INCOMPLETE');
+     const prior=orderById.get(order.order_id);
+     if(prior&&JSON.stringify(prior)!==JSON.stringify(order))throw Error('MANUAL_ORDER_CONFLICT');
+     orderById.set(order.order_id,order);
+    }
+    snapshotPhase='FILLS';
+    const fills=await pages('/trade-api/v2/portfolio/fills','fills');
+    snapshotPhase='HISTORICAL_FILLS';
+    const historicalFills=[];
+    for(const ticker of tickers)historicalFills.push(...await pages('/trade-api/v2/historical/fills','fills',{ticker}));
+    const fillById=new Map();
+    for(const fill of [...historicalFills,...fills]){
+     const id=fill.fill_id||fill.trade_id;
+     if(!id)throw Error('MANUAL_FILL_LEDGER_INCOMPLETE');
+     const prior=fillById.get(id);
+     if(prior&&JSON.stringify(prior)!==JSON.stringify(fill))throw Error('MANUAL_FILL_CONFLICT');
+     fillById.set(id,fill);
+    }
     snapshotPhase='SETTLEMENTS';
     const settlements=await pages('/trade-api/v2/portfolio/settlements','settlements');
-    return {balanceCents:balance.balance,orders,fills,positions,settlements,at:Date.now(),complete:true};
+    return {balanceCents:balance.balance,orders:[...orderById.values()],fills:[...fillById.values()],positions,settlements,at:Date.now(),complete:true};
    }catch(error){
     if(error&&typeof error==='object')error.snapshotPhase=snapshotPhase;
     throw error;
