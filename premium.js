@@ -1014,10 +1014,10 @@ function mountManualPositionPanel(){
     const view=netlifyBotTradeView;
     const title=document.createElement('strong');title.textContent='PRO SCALPER · VERIFIED KALSHI FILLS';title.style.cssText='display:block;margin:8px 0 5px;color:#93c5fd;font-size:12px';
     botPositions.append(title);
+    const signal=document.createElement('small');signal.textContent='PRO SCALPER: '+(view?.proScalperAction||'WAITING FOR SIGNAL')+(view?.proScalperTicker?' · '+view.proScalperTicker:'');signal.style.cssText='display:block;margin:3px 0 8px;color:#bfdbfe';botPositions.append(signal);
     if(!view||view.status!=='VERIFIED'){
-      const note=document.createElement('small');note.textContent='Live trade details not verified'+(view?.reason?' · '+String(view.reason).replaceAll('_',' '):'');note.style.color='#fbbf24';botPositions.append(note);return;
+      const note=document.createElement('small');note.textContent='No verified bot fill yet'+(view?.reason?' · '+String(view.reason).replaceAll('_',' '):'')+' · Pro Scalper is waiting for signal.';note.style.cssText='display:block;padding:8px;border:1px solid #475569;border-radius:8px;color:#cbd5e1';botPositions.append(note);return;
     }
-    const signal=document.createElement('small');signal.textContent='PRO SCALPER: '+(view.proScalperAction||'WAITING FOR SIGNAL')+(view.proScalperTicker?' · '+view.proScalperTicker:'');signal.style.cssText='display:block;margin:3px 0 8px;color:#bfdbfe';botPositions.append(signal);
     const positions=Array.isArray(view.positions)?view.positions:[];
     if(!positions.length){const note=document.createElement('small');note.textContent='No open bot-filled position. Confirmed Kalshi fills appear here.';note.style.cssText='display:block;padding:8px;border:1px solid #475569;border-radius:8px;color:#cbd5e1';botPositions.append(note);}
     for(const p of positions){
@@ -1066,7 +1066,7 @@ function mountManualPositionPanel(){
         ?'🟢 LIVE · NETLIFY AUTO TRADER ARMED · '+(live.heartbeat?.status||'WAITING FOR SIGNAL').replaceAll('_',' ')
         :protectionOnly?'🟢 EXIT-ONLY PROTECTION ARMED · no new entries · '+(d.heartbeat?.result?.status||'WAITING FOR NEXT CHECK').replaceAll('_',' ')
         :live.schedulerHeartbeat?.status==='FAILED'?'NETLIFY SCHEDULER ERROR · '+String(live.schedulerHeartbeat.reason||'UNKNOWN').replaceAll('_',' ')
-        :'Both modes are OFF. Yellow starts Pro Scalper live trading; green starts exit-only protection.';
+        :'Live auto-trading status is controlled by the Netlify session. START PROTECTION enables exit-only protection; STOP PROTECTION stops protection or live execution.';
       actionStatus.style.color=fullLive||protectionOnly?'#4ade80':'#cbd5e1';
       accountList.replaceChildren();
       if(d.manualPositionsError){
@@ -1113,33 +1113,7 @@ function mountManualPositionPanel(){
       await refreshProtectionButtons();
     }catch(error){actionStatus.textContent='NOT STARTED: '+error.message;actionStatus.style.color='#fda4af';await refreshProtectionButtons();}
   }
-  async function forceFlatCheck(){
-    if(forceFlat.disabled)return;
-    if(!window.confirm('Stop new entries and verify your actual Kalshi account is flat? This will not close positions or delete trade history.'))return;
-    forceFlat.disabled=true;forceFlat.textContent='VERIFYING KALSHI ACCOUNT…';
-    actionStatus.textContent='Checking fresh Kalshi positions, orders and fills. No local position will be cleared unless the exchange confirms flat.';
-    actionStatus.style.color='#fbbf24';
-    try{
-      const response=await fetch('/.netlify/functions/netlify-auto-trader-control',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'force-flat-check'})});
-      const data=await response.json();
-      if(!response.ok){
-        const details=data.openPositions?.length?' · OPEN: '+data.openPositions.map(p=>p.ticker+' ('+p.quantity+')').join(', '):data.restingOrders?.length?' · RESTING ORDERS: '+data.restingOrders.map(o=>o.ticker).join(', '):'';
-        throw Error((data.error||data.reason||'Kalshi could not verify flat')+details);
-      }
-      if(data.verifiedFlat!==true)throw Error(data.reason||'ACCOUNT_NOT_VERIFIED_FLAT');
-      actionStatus.textContent='🟢 ACCOUNT VERIFIED FLAT · Kalshi snapshot refreshed · stale signals cleared · trade history preserved.';
-      actionStatus.style.color='#4ade80';
-      forceFlat.textContent='🟢 ACCOUNT VERIFIED FLAT · RECHECK';
-      await refreshProtectionButtons();
-      actionStatus.textContent='🟢 ACCOUNT VERIFIED FLAT · Kalshi snapshot refreshed · stale signals cleared · trade history preserved.';
-      actionStatus.style.color='#4ade80';
-    }catch(error){
-      actionStatus.textContent='🔴 FLAT NOT VERIFIED · '+error.message+' · No exchange positions or trade records were deleted.';
-      actionStatus.style.color='#fda4af';
-      forceFlat.textContent='↻ RETRY FORCE FLAT CHECK';
-    }finally{forceFlat.disabled=false;}
-  }
-    start.addEventListener('click',()=>protectionAction('protect-start'));
+  start.addEventListener('click',()=>protectionAction('protect-start'));
   stop.addEventListener('click',()=>protectionAction('protect-stop'));
   refreshProtectionButtons();setInterval(refreshProtectionButtons,15000);
   return panel;
