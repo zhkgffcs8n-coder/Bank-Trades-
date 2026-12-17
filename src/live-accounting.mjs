@@ -51,7 +51,7 @@ function calculateAccount(state,snapshot,now,history){
    result:t.qty>1e-7?'OPEN':t.net>1e-7?'WIN':t.net< -1e-7?'LOSS':'FLAT',netCents:t.qty>1e-7?null:t.net}));
  const open=[...trades.values()].filter(t=>t.qty>0).map(({ticker,side,qty,cost})=>({ticker,side,qty,cost,entryCents:cost/qty}));
  const openCostCents=open.reduce((sum,p)=>sum+p.cost,0);
- return {day:today,dailyLossCents:Math.ceil(dailyLossCents-1e-7),openCostCents:Math.ceil(openCostCents-1e-7),open};
+ return {day:today,dailyLossCents:Math.max(0,Math.ceil(dailyLossCents-1e-7)),openCostCents:Math.max(0,Math.ceil(openCostCents-1e-7)),open};
 }
 
 export function accountRisk(state,snapshot,now=Date.now()){

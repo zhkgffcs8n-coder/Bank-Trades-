@@ -16,13 +16,13 @@ test('official entry is forwarded immediately without waiting for an exit bid',a
   CustomEvent:class{constructor(type,{detail}){this.type=type;this.detail=detail;}}
  };
  const forward=runInNewContext('const lastKaibotSignalAt=new Map();'+helper+';forwardOfficialScalperSignal',context);
- const at=Date.now(),position={ticker:'KXBTC15M-TEST',side:'down',entry:54,entryAt:at};
+ const at=Date.now(),position={ticker:'KXETH15M-TEST',side:'down',entry:54,entryAt:at};
  forward(position,'entry','BUY');
  await new Promise(resolve=>setTimeout(resolve,0));
  assert.equal(sent.length,1);
  assert.equal(sent[0].url,'/.netlify/functions/netlify-auto-trader-control');
  assert.deepEqual(sent[0].body.signal,{source:'pro-scalper',ticker:position.ticker,side:'down',
-  stage:'entry',action:'BUY',entry:54,at});
+  stage:'entry',action:'BUY',entry:54,at,expiresAt:at+900000});
  assert.equal(events[0].detail.outcome,'ENTRY_SUBMITTED');
 });
 

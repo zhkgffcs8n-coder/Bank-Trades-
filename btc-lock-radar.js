@@ -914,7 +914,7 @@ const scalpStorageKey='btOfficialScalpCallsV1';
 function restoreScalpPositions(storage,now=Date.now()){
   const restored=new Map();
   try{
-    const rows=JSON.parse(storage.getItem(scalpStorageKey)||'[]');
+    const rows=JSON.parse(storage.getItem('btOfficialScalpCallsV1')||'[]');
     if(!Array.isArray(rows))return restored;
     for(const row of rows.slice(0,8)){
       const p=row?.position;
@@ -932,7 +932,7 @@ function restoreScalpPositions(storage,now=Date.now()){
   }catch{}
   return restored;
 }
-const positions=restoreScalpPositions(localStorage);
+const positions=restoreScalpPositions(localStorage);if(positions.has('BTC'))positions.delete('BTC');
 function persistScalpPosition(coin,position,market,left){
   const expiresAt=position.expiresAt??(Date.parse(market.close_time)||Date.now()+left*1000);
   try{
@@ -996,6 +996,10 @@ function scalpVoiceFlip(position,quote){
 }
 const lastKaibotSignalAt=new Map();
 function forwardOfficialScalperSignal(position,stage,action,bid){
+  // BTC's server-side shared-call endpoint is the sole canonical author and
+  // delivery path for this ticker. Do not race it with a browser-local signal
+  // calculated from a separate quote/candle snapshot.
+  if(position?.ticker?.startsWith('KXBTC15M-'))return;
   if(typeof fetch!=='function'||typeof window==='undefined'||!window.location?.origin)return;
   if(!position||!Number.isFinite(position.entry)||
      (stage==='exit'&&(!Number.isFinite(bid)||bid<=0||bid>100)))return;
@@ -1010,7 +1014,7 @@ function forwardOfficialScalperSignal(position,stage,action,bid){
   if(now-(lastKaibotSignalAt.get(key)||0)<900)return;
   lastKaibotSignalAt.set(key,now);
   const signal={source:'pro-scalper',ticker:position.ticker,side:position.side,stage,action,entry:position.entry,
-    ...(stage==='exit'?{exitBid:bid}:{}),at};
+    ...(stage==='exit'?{exitBid:bid}:{}),at,expiresAt:position.expiresAt??at+900000};
   let attempts=0;
   const send=async()=>{
     attempts++;

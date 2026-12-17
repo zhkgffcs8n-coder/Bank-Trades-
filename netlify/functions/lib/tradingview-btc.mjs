@@ -68,11 +68,11 @@ export function liveScalperEvent(position, now = Date.now()) {
     if (!action || !Number.isFinite(position.exitBid) || position.exitBid <= 0 ||
         position.exitBid > 100 || !Number.isFinite(at) || at > now || now - at > 10_000) return null;
     return { source: 'pro-scalper', ticker: position.ticker, side: position.side,
-      stage: 'exit', action, entry: position.entry, exitBid: position.exitBid, at };
+      stage: 'exit', action, entry: position.entry, exitBid: position.exitBid, at, expiresAt: position.expiresAt ?? at + 900_000 };
   }
 
   const at = position.entryAt;
   if (!Number.isFinite(at) || at > now || now - at > 10_000) return null;
   return { source: 'pro-scalper', ticker: position.ticker, side: position.side,
-    stage: 'entry', action: 'BUY', entry: position.entry, at };
+    stage: 'entry', action: 'BUY', entry: position.entry, at, expiresAt: position.expiresAt ?? at + 900_000 };
 }

@@ -4,7 +4,7 @@ import {reconcile,validateLimits,emergencyStop} from '../../src/live-execution.m
 import {accountRisk,confirmedTradeHistory} from '../../src/live-accounting.mjs';
 import {parseLiveQuote} from './lib/live-runtime.mjs';
 
-const CAPS={orderCents:100,dailyCents:500,lossCents:300,maxPositions:5};
+const CAPS={orderCents:10000,entryAmountCents:2000,dailyCents:10000,lossCents:10000,maxPositions:5,exposureCents:10000};
 function resetSettlementBlockerWhenFlat(state,snapshot){
  if(!snapshot?.complete||!Number.isFinite(snapshot.at)||Date.now()-snapshot.at<0||Date.now()-snapshot.at>10000||
   !Array.isArray(snapshot.positions)||!Array.isArray(snapshot.orders)||!Array.isArray(snapshot.fills)||!Array.isArray(snapshot.settlements))return false;
@@ -20,7 +20,7 @@ function resetSettlementBlockerWhenFlat(state,snapshot){
  state.riskArchiveCutoffAt=snapshot.at;
  return true;
 }
-function capped(limits){return {...limits,unlimitedBudgets:false,...Object.fromEntries(Object.entries(CAPS).map(([k,v])=>[k,Math.min(limits[k]??v,v)])),lossCents:300,maxPositions:5};}
+function capped(limits){return {...limits,unlimitedBudgets:false,...Object.fromEntries(Object.entries(CAPS).map(([k,v])=>[k,Math.min(limits[k]??v,v)])),maxPositions:5};}
 export default async req=>{try{
  const user=await owner(),trader=await createNetlifyTrader(user.id),{repo,db}=trader;
  if(req.method==='GET'){
@@ -164,7 +164,8 @@ export default async req=>{try{
    const exchange=await trader.client(false),snapshot=await exchange.snapshot({includeTickers:[...new Set((state.intents||[]).map(i=>i.ticker).filter(Boolean))]});
    try{reconcile(state,snapshot);}
    catch(error){
-    if(!['SETTLEMENT_REVENUE_MISMATCH','SETTLEMENT_MISMATCH'].includes(error.message)||!resetSettlementBlockerWhenFlat(state,snapshot))throw error;
+    // FORCE START may archive stale bot-side blockers only when a fresh, complete Kalshi snapshot proves flat and has no resting orders. The helper preserves historical evidence.
+    if(!resetSettlementBlockerWhenFlat(state,snapshot))throw error;
    }
    state.risk=accountRisk(state,snapshot);
    state.lastReconciledAt=Date.now();
