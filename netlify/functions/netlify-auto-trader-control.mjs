@@ -139,4 +139,4 @@ export default async req=>{try{
   await trader.heartbeat({status:'STOPPED',cancelled:result.cancelled===true});
   return json({ok:true,...result});
  }finally{await session.release();}
-}catch(e){return errorResponse(e)}};
+}catch(e){if(e?.message==='EXECUTION_BUSY')return json({error:'EXECUTION_BUSY',message:'A prior trading worker still holds the execution lock. No account reset was performed.'},409);if(e?.message==='KALSHI_HTTP_429')return json({error:'KALSHI_HTTP_429',message:'Kalshi rate-limited the account snapshot. No account reset was performed; wait briefly and retry.'},503);return errorResponse(e)}};
