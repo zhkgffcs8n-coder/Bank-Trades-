@@ -5,7 +5,7 @@ import {accountRisk,confirmedTradeHistory} from '../../src/live-accounting.mjs';
 import {parseLiveQuote} from './lib/live-runtime.mjs';
 
 const CAPS={orderCents:100,dailyCents:500,lossCents:300,maxPositions:5};
-function capped(limits){return {...limits,unlimitedBudgets:false,...Object.fromEntries(Object.entries(CAPS).map(([k,v])=>[k,Math.min(limits[k]??v,v)]))};}
+function capped(limits){return {...limits,unlimitedBudgets:false,...Object.fromEntries(Object.entries(CAPS).map(([k,v])=>[k,Math.min(limits[k]??v,v)])),maxPositions:5};}
 export default async req=>{try{
  const user=await owner(),trader=await createNetlifyTrader(user.id),{repo,db}=trader;
  if(req.method==='GET'){
