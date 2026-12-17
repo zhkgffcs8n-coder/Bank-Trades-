@@ -16,3 +16,10 @@
 
 ## Current implementation
 The initial V2 core and tests establish isolated empty state, fail-closed flat verification, and a start gate. No live order submission is implemented in this initial scaffold.
+
+## Continuous round operation requirement
+- One explicit START begins a persistent session; the worker continuously discovers and evaluates each new 15-minute round without requiring a manual re-arm at rollover.
+- The session remains active until the user presses STOP or a hard safety condition requires an automatic pause.
+- No stale local lock, old round identifier, or previous-round state may block the next round after verified flat reconciliation. Round state is keyed by exchange ticker/round ID and expires when that round is settled/closed.
+- Continuous scanning does not mean unconditional order placement. A new entry still requires fresh market data, verified Kalshi authentication/account snapshot, confirmed flat exposure, available risk budget, valid market, and idempotent order handling. Failed external dependencies cause a visible, actionable pause and automatic retry with backoff; they must never be bypassed.
+- A position or resting order in the exchange blocks a second entry. Daily spend/loss and maximum exposure limits remain hard stops.
