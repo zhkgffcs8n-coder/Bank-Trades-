@@ -57,7 +57,7 @@ export function validateLimits(l){
  for(const key of ['trailPct','trailActivationPct'])if(l[key]!==undefined&&(!Number.isSafeInteger(l[key])||l[key]<1||l[key]>100))throw Error('INVALID_LIMIT_'+key);
  if(l.unlimitedBudgets!==undefined&&typeof l.unlimitedBudgets!=='boolean')throw Error('INVALID_BUDGET_MODE');
  if(l.unlimitedBudgets)throw Error('UNLIMITED_BUDGETS_NOT_ALLOWED');
- if(l.orderCents>10000||l.entryAmountCents>10000||l.dailyCents>10000||l.lossCents>10000||l.exposureCents>10000||l.orderCents>l.dailyCents||l.lossCents>l.dailyCents||l.maxPositions>5||l.profitPct>100||l.stopPct>100)throw Error('LIMIT_OUT_OF_RANGE');return l;
+ if(l.orderCents>10000||l.entryAmountCents>10000||l.dailyCents>10000||l.lossCents>10000||l.exposureCents>10000||l.maxPositions>5||l.profitPct>100||l.stopPct>100)throw Error('LIMIT_OUT_OF_RANGE');return l;
 }
 export function makeOrder({ticker,side,action,qty,priceCents,id=randomUUID(),exchangeIndex=0,subaccount=0}){
  if(!/^[A-Z0-9-]{4,100}$/.test(ticker)||!['up','down'].includes(side)||!['buy','sell'].includes(action)||!Number.isFinite(qty)||qty<.01||Math.abs(qty*100-Math.round(qty*100))>1e-7||!Number.isSafeInteger(priceCents)||priceCents<1||priceCents>99||!Number.isSafeInteger(exchangeIndex)||exchangeIndex<0||!Number.isSafeInteger(subaccount)||subaccount<0||subaccount>63)throw Error('INVALID_ORDER');
@@ -142,7 +142,7 @@ export async function submitIntent({state,client,persist,checkStopped,snapshot,s
  if(!fresh(quote?.at,now)||quote.ticker!==signal?.ticker||!fresh(signal?.at,now)||(!Number.isFinite(quote.expiresAt)||quote.expiresAt<=now))throw Error('STALE_OR_WRONG_MARKET');
  const side=action==='sell'?position?.side:signal.action==='BUY UP'?'up':signal.action==='BUY DOWN'?'down':null;
  const price=action==='buy'?quote[side+'Ask']:quote[side+'Bid'];
- const orderCap=Math.min(state.limits.orderCents,HARD_RISK_CAPS.orderCents,trialCaps?500:Infinity);
+ const orderCap=Math.min(state.limits.orderCents,HARD_RISK_CAPS.orderCents,trialCaps?100:Infinity);
  const entryBudget=Math.min(state.limits.entryAmountCents??2000,orderCap,snapshot.balanceCents);
  const qty=action==='sell'?position?.qty:Math.floor(entryBudget/(price+10));
  if(action==='buy'&&!(qty>=1))throw Error('SPENDING_LIMIT');
