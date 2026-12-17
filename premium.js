@@ -998,10 +998,11 @@ function mountManualPositionPanel(){
   const liveState=document.createElement('div');liveState.id='btAutoTradeState';liveState.style.cssText='margin:8px 0;padding:9px 10px;border:2px solid #22c55e;border-radius:12px;background:#14532d;color:#dcfce7;text-align:center;font-weight:1000;font-size:13px';
   const controls=document.createElement('div');controls.id='btPositionProtectionControls';controls.style.cssText='display:flex;gap:8px;flex-wrap:nowrap;margin:10px 0';
   const forceStart=document.createElement('button');forceStart.type='button';forceStart.id='btForceStartAutoTrading';forceStart.textContent='⚡ FORCE START AUTO TRADING';forceStart.style.cssText='flex:1.2;min-width:0;padding:10px 6px;border:2px solid #facc15;border-radius:12px;background:#854d0e;color:#fef3c7;font-weight:1000;font-size:13px';
+  const authenticate=document.createElement('button');authenticate.type='button';authenticate.id='btAuthenticateKalshi';authenticate.textContent='🔐 AUTHENTICATE KALSHI';authenticate.style.cssText='flex:1;min-width:0;padding:10px 6px;border:2px solid #60a5fa;border-radius:12px;background:#1e3a8a;color:#dbeafe;font-weight:1000;font-size:13px';
   const start=document.createElement('button');start.type='button';start.id='btPositionProtectionStart';start.textContent='▶ START PROTECTION';start.style.cssText='flex:1;min-width:0;padding:10px 6px;border:2px solid #4ade80;border-radius:12px;background:#14532d;color:#dcfce7;font-weight:1000;font-size:13px';
   const stop=document.createElement('button');stop.type='button';stop.id='btPositionProtectionStop';stop.textContent='■ STOP PROTECTION';stop.style.cssText='flex:1;min-width:0;padding:10px 6px;border:2px solid #fb7185;border-radius:12px;background:#4c0519;color:#ffe4e6;font-weight:1000;font-size:13px';
   controls.style.flexWrap='wrap';
-  controls.append(forceStart,start,stop);
+  controls.append(authenticate,forceStart,start,stop);
   const actionStatus=document.createElement('small');actionStatus.id='btPositionProtectionActionStatus';actionStatus.style.cssText='display:block;margin:5px 0 10px;font-size:11px;color:#cbd5e1';
   const accountHeading=document.createElement('strong');accountHeading.textContent='KALSHI ACCOUNT POSITIONS';accountHeading.style.cssText='display:block;margin:12px 0 6px;font-size:12px;color:#a7f3d0';
   const botPositions=document.createElement('div');botPositions.id='btNetlifyTradePositions';
@@ -1117,6 +1118,32 @@ function mountManualPositionPanel(){
       await refreshProtectionButtons();
     }catch(error){actionStatus.textContent='ACTION FAILED: '+error.message;actionStatus.style.color='#fda4af';await refreshProtectionButtons();}
   }
+  async function authenticateKalshi(){
+    authenticate.disabled=true;
+    actionStatus.textContent='CHECKING SAVED KALSHI CREDENTIALS · read-only authentication…';
+    actionStatus.style.color='#bfdbfe';
+    try{
+      const statusResponse=await fetch('/.netlify/functions/kalshi-credentials',{credentials:'same-origin',cache:'no-store'});
+      const status=await statusResponse.json();
+      if(!statusResponse.ok)throw Error(status.error||'CREDENTIAL_STATUS_HTTP_'+statusResponse.status);
+      if(!status.credentialsStored){
+        throw Error(status.reason||'NO_ENCRYPTED_KALSHI_CREDENTIALS_SAVED · connect a newly generated Kalshi API key first.');
+      }
+      if(status.connected===true){
+        actionStatus.textContent='KALSHI AUTHENTICATED · read-only verification succeeded. Press yellow FORCE START to run live readiness checks.';
+        actionStatus.style.color='#4ade80';
+        return;
+      }
+      const response=await fetch('/.netlify/functions/kalshi-credentials',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'authenticate'})});
+      const data=await response.json();
+      if(!response.ok)throw Error(data.error||'KALSHI_AUTHENTICATION_FAILED');
+      actionStatus.textContent='KALSHI AUTHENTICATED · read-only verification succeeded. Press yellow FORCE START to run live readiness checks.';
+      actionStatus.style.color='#4ade80';
+    }catch(error){
+      actionStatus.textContent='KALSHI AUTHENTICATION FAILED · '+error.message;
+      actionStatus.style.color='#fda4af';
+    }finally{authenticate.disabled=false;}
+  }
   async function forceStartAutoTrading(){
     if(liveTraderEnabled){actionStatus.textContent='LIVE AUTO TRADING IS ALREADY ARMED · waiting for Pro Scalper signals.';actionStatus.style.color='#4ade80';return;}
     if(!window.confirm('FORCE START LIVE AUTO TRADING? It follows qualified Pro Scalper signals until STOP PROTECTION. Limits remain $1/order, $5 daily spend, $3 daily loss, one open position, $5 maximum exposure.'))return;
@@ -1131,6 +1158,7 @@ function mountManualPositionPanel(){
     }catch(error){actionStatus.textContent='FORCE START FAILED · '+error.message;actionStatus.style.color='#fda4af';}
     await refreshProtectionButtons();
   }
+  authenticate.addEventListener('click',authenticateKalshi);
   forceStart.addEventListener('click',forceStartAutoTrading);
   start.addEventListener('click',()=>protectionAction('protect-start'));
   stop.addEventListener('click',()=>protectionAction('protect-stop'));
