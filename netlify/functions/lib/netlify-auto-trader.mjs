@@ -5,7 +5,7 @@ import {kalshiClient} from './kalshi-execution-client.mjs';
 import {liveRepository} from './live-state.mjs';
 import {parseLiveQuote} from './live-runtime.mjs';
 import {runLiveCycle} from '../../../src/live-cycle.mjs';
-import {validateLimits,reconcile} from '../../../src/live-execution.mjs';
+import {validateLimits,reconcile,recordScalperEvent} from '../../../src/live-execution.mjs';
 
 export const NETLIFY_TRADER_STORE = 'bank-trades-netlify-auto-trader-v1';
 export const traderStore = () => getStore({name:NETLIFY_TRADER_STORE,consistency:'strong'});
@@ -111,20 +111,10 @@ export async function createNetlifyTrader(userId) {
       const state=session.state;
       if(!state.enabled||state.manualArmVersion!==1||await repo.stopped()||at<(state.scalperArmedAt||0))
         return {status:'LIVE_OFF_OR_SIGNAL_BEFORE_START'};
-      state.scalperEvents??={};
-      const key=stage+':'+ticker;
-      const previous=state.scalperEvents[key];
-      const normalized=stage==='entry'?'BUY '+side.toUpperCase():action+' '+side.toUpperCase();
-      // A browser retry of the exact same fresh event must re-run the cycle
-      // after a transient Kalshi 429; returning DUPLICATE here would strand
-      // the already-persisted signal without another execution attempt.
-      const exactRetry=previous?.at===at&&previous?.ticker===ticker&&previous?.action===normalized;
-      if(!exactRetry){
-        if(previous?.at>=at||previous?.ticker===ticker&&previous?.action===normalized&&at-previous.at<900)
-          return {status:'DUPLICATE_OR_OLDER_SIGNAL'};
-        state.scalperEvents[key]={ticker,side,stage,action:normalized,entryReference:entry,exitBid,at,receivedAt:now,source:'pro-scalper'};
-        await session.persist(state);
-      }
+      const recorded=recordScalperEvent(state,signal,now);
+      if(recorded.status!=='RECORDED'&&recorded.status!=='DUPLICATE_RETRY')
+        return recorded;
+      if(recorded.status==='RECORDED')await session.persist(state);
     } finally { await session.release(); }
     return tick();
   }
