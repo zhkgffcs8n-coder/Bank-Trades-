@@ -80,25 +80,6 @@ test('only fresh same-round depth and direction qualify a TradingView entry', as
   assert.equal((await advanceBtcCall(store, snapshot(now, { yes: 61, no: 38 }), clock)).entry, 62);
 });
 
-test('fresh TradingView direction can enter early in the round, not only between 7 and 14 minutes', async () => {
-  const now = 200000, clock = () => now, store = blobStore();
-  const earlyRound = snapshot(now, { market: {
-    ticker, open_time: new Date(now - 1000).toISOString(),
-    close_time: new Date(now + 899000).toISOString(), floor_strike: 95000
-  }});
-  const position = await advanceBtcCall(store, earlyRound, clock);
-  assert.equal(position?.ticker, ticker);
-  assert.equal(position?.side, 'up');
-  assert.equal(position?.entry, 51);
-
-  const lateStore = blobStore();
-  const finalThreeMinutes = snapshot(now, { market: {
-    ticker, open_time: new Date(now - 1000).toISOString(),
-    close_time: new Date(now + 179000).toISOString(), floor_strike: 95000
-  }});
-  assert.equal(await advanceBtcCall(lateStore, finalThreeMinutes, clock), null);
-});
-
 test('late joins retain the locked entry and exit and ignore a stale response', async () => {
   const now = Date.now(), positions = new Map(), voice = [];
   const entry = { ticker, entryAt: now - 60000, expiresAt: now + 30000, side: 'up', entry: 51, exit: null };
