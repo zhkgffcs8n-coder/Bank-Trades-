@@ -1058,7 +1058,7 @@ function mountManualPositionPanel(){
       netlifyBotTradeView=live.tradeView||null;repaintNetlifyBotTradeView();
       const fullLive=live.enabled===true,protectionOnly=d.enabled===true&&d.protectionOnly===true;
       liveTraderEnabled=fullLive;
-      start.disabled=fullLive;stop.disabled=!fullLive&&!protectionOnly&&!d.busy;
+      start.disabled=false;stop.disabled=!fullLive&&!protectionOnly&&!d.busy;
       liveState.textContent=fullLive?'● LIVE · AUTO TRADING ARMED':protectionOnly?'● EXIT-ONLY PROTECTION ARMED':'● AUTO TRADING NOT ARMED';
       liveState.style.borderColor=fullLive||protectionOnly?'#22c55e':'#f59e0b';liveState.style.background=fullLive||protectionOnly?'#14532d':'#78350f';liveState.style.animation=fullLive?'bt-live-pulse 1.1s ease-in-out infinite':'none';
       start.textContent=protectionOnly?'🟢 PROTECTION ARMED':'▶ START PROTECTION';
@@ -1097,7 +1097,8 @@ function mountManualPositionPanel(){
   }
   async function protectionAction(action){
     const isStart=action==='protect-start',stopLive=action==='protect-stop'&&liveTraderEnabled;
-    if((start.disabled&&isStart)||(stop.disabled&&action==='protect-stop'&&!stopLive))return;
+    if((stop.disabled&&action==='protect-stop'&&!stopLive))return;
+    if(isStart&&liveTraderEnabled){actionStatus.textContent='LIVE AUTO TRADING IS ALREADY ARMED · waiting for Pro Scalper signals.';actionStatus.style.color='#4ade80';return;}
     if(isStart&&!window.confirm('START LIVE AUTO TRADING? It will follow qualified Pro Scalper signals until you press STOP PROTECTION. Limits: $1 per order, $5 daily spend, $3 daily loss, one open position, $5 max exposure.'))return;
     if(stopLive&&!window.confirm('STOP LIVE AUTO TRADING? New entries stop. Existing Kalshi positions are not automatically liquidated.'))return;
     if(!isStart&&!stopLive&&!window.confirm('STOP EXIT PROTECTION? Existing positions are not automatically liquidated.'))return;
