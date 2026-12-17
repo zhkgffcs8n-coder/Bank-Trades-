@@ -43,8 +43,10 @@ scalper.append(v8Readouts,predatorSlot,v8Scoreboard,legacyResearch);
  // The official Pro Scalper call at the top is rendered separately and remains untouched.
  v8Readouts.hidden=true;
  v8Readouts.setAttribute('aria-hidden','true');
+ v8Readouts.style.setProperty('display','none','important');
  v8Scoreboard.hidden=true;
  v8Scoreboard.setAttribute('aria-hidden','true');
+ v8Scoreboard.style.setProperty('display','none','important');
  if(proChartPanel){
   proChartPanel.classList.remove('card');
   proChartPanel.style.cssText='box-sizing:border-box;margin:14px 0 8px;padding:14px;border:1px solid #294765;border-radius:14px;background:#081525;color:#f8fafc;width:100%';
