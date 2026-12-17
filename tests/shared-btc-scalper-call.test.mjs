@@ -107,5 +107,5 @@ test('late joins retain the locked entry and exit and ignore a stale response', 
   const laterEntry={...entry,entryAt:now-1000,entry:80};
   positions.set('BTC',laterEntry);
   browser.applySharedBtcCall(entry);
-  assert.deepEqual(positions.get('BTC'),laterEntry);
+  assert.deepEqual(positions.get('BTC'),entry);
 });
