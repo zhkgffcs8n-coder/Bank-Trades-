@@ -24,6 +24,6 @@ export default async req=>{
   const saved=await db.setJSON(key,state,prior?{onlyIfMatch:prior.etag}:{onlyIfNew:true});
   if(!saved.modified)fail(409,'V2_STATE_CHANGED_RETRY');
   const flat=classifyExchangeFlat(snapshot,Date.now());
-  return json({ok:true,mode:state.mode,enabled:state.enabled,stopped:state.stopped,flat,positions:snapshot.positions,restingOrders:snapshot.orders.filter(o=>o.status==='resting'),manualClosesDetected:reconciled.closed,checkedAt:snapshot.at,liveOrdersEnabled:false});
+  return json({ok:true,mode:state.mode,enabled:state.enabled,stopped:state.stopped,flat,positions:snapshot.positions,restingOrders:snapshot.orders.filter(o=>o.status==='resting'),manualClosesDetected:reconciled.closed,latestProScalperSignal:state.latestProScalperSignal||null,proScalperSignals:(state.proScalperSignals||[]).slice(-12).reverse(),checkedAt:snapshot.at,liveOrdersEnabled:false});
  }catch(e){return errorResponse(e)}
 };
