@@ -84,22 +84,30 @@ export default async req=>{try{
     if(open.length||resting.length)return json({verifiedFlat:false,reason:open.length?'KALSHI_OPEN_POSITIONS':'KALSHI_RESTING_ORDERS',
       openPositions:open.map(p=>({ticker:p.ticker,quantity:p.position_fp??p.position})),
       restingOrders:resting.map(o=>({ticker:o.ticker,orderId:o.order_id}))},409);
-    // PREPARED means no order receipt was persisted. Mark it aborted only after
-    // the complete exchange order list confirms its client id is absent.
-    const orderClientIds=new Set((snapshot.orders||[]).map(o=>o.client_order_id));
-    for(const intent of state.intents||[]){
-     if(intent.status==='PREPARED'&&!orderClientIds.has(intent.id))intent.status='ABORTED';
-    }
+    // Exchange flatness is authoritative for current exposure. Do not run the
+    // historical settlement ledger through this reset path: a stale/mismatched
+    // settlement must not prevent a fresh, independently verified flat state.
+    // Preserve all prior intents in an archive and keep raw exchange evidence.
+    const previousIntents=Array.isArray(state.intents)?state.intents:[];
+    state.archivedIntents=[...(state.archivedIntents||[]),...previousIntents];
+    const ids=new Set([...state.archivedIntents,...previousIntents].map(i=>i.id).filter(Boolean));
+    const orderIds=new Set([...state.archivedIntents,...previousIntents].map(i=>i.orderId).filter(Boolean));
+    state.evidence=structuredClone({
+     orders:(snapshot.orders||[]).filter(o=>ids.has(o.client_order_id)||orderIds.has(o.order_id)),
+     fills:(snapshot.fills||[]).filter(f=>orderIds.has(f.order_id)),
+     settlements:(snapshot.settlements||[]).filter(x=>[...state.archivedIntents,...previousIntents].some(i=>i.ticker===x.ticker))
+    });
+    state.intents=[];
+    state.risk={day:new Date().toISOString().slice(0,10),dailyLossCents:state.risk?.dailyLossCents??0,openCostCents:0,open:[]};
+    state.enabled=false;state.stopped=true;state.scalperEvents={};
+    state.lastReconciledAt=Date.now();
+    await session.persist(state);
+    return json({verifiedFlat:true,status:'ACCOUNT_VERIFIED_FLAT',risk:state.risk,checkedAt:state.lastReconciledAt,
+      archivedIntentCount:state.archivedIntents.length,historyPreserved:true});
    }
    reconcile(state,snapshot);state.risk=accountRisk(state,snapshot);state.lastReconciledAt=Date.now();
-   if(action==='force-flat-check'){
-    if(state.risk.open?.length)return json({verifiedFlat:false,reason:'BOT_LEDGER_NOT_FLAT',risk:state.risk},409);
-    state.enabled=false;state.stopped=true;state.scalperEvents={};
-   }
    await session.persist(state);
-   return json(action==='force-flat-check'
-    ?{verifiedFlat:true,status:'ACCOUNT_VERIFIED_FLAT',risk:state.risk,checkedAt:state.lastReconciledAt,historyPreserved:true}
-    :{reconciled:true,risk:state.risk,checkedAt:state.lastReconciledAt});
+   return json({reconciled:true,risk:state.risk,checkedAt:state.lastReconciledAt});
   }
   if(action==='start'){
    // Require a fresh, complete authenticated production snapshot before arming.
