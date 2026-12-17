@@ -75,7 +75,7 @@ exports.handler=async event=>{
               limit:'100'
             });
 
-            const d=await get(u,q.live==='1'?2000:11000);
+            const d=await get(u,q.live==='1'?4500:11000);
             const now=Date.now();
 
             const arr=(d.markets||[])
