@@ -1576,6 +1576,9 @@ setInterval(refreshBtcEntryInputs,1000);
 document.addEventListener('visibilitychange',refreshBtcEntryInputs);
 window.addEventListener('pageshow',refreshBtcEntryInputs);
 window.addEventListener('online',refreshBtcEntryInputs);
-evaluate();\n// Restore the canonical server call after page load and keep it synchronized across deploys.\nvoid refreshSharedBtcCall();\nsetInterval(()=>{if(!document.hidden&&selectedCoin==='BTC'){evaluate();void refreshSharedBtcCall();}},5000);
+evaluate();
+// Restore the canonical server call after page load and keep it synchronized across deploys.
+void refreshSharedBtcCall();
+setInterval(()=>{if(!document.hidden&&selectedCoin==='BTC'){evaluate();void refreshSharedBtcCall();}},5000);
 setInterval(()=>{if(!document.hidden&&selectedCoin!=='BTC')evaluate()},30000);
 })();
