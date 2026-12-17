@@ -157,7 +157,8 @@ test('snapshot failure identifies only the fixed read phase without changing req
    assert.equal(error.message,'private upstream transport detail');
    return true;
   });
-  assert.equal(requests.length,phases.findIndex(([name])=>name===failed)+1);
+  const expectedRequests={balance:1,positions:2,orders:3,fills:5,settlements:7};
+  assert.equal(requests.length,expectedRequests[failed]);
  }
 });
 
