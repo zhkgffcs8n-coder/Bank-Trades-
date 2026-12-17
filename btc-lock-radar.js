@@ -914,7 +914,7 @@ const scalpStorageKey='btOfficialScalpCallsV1';
 function restoreScalpPositions(storage,now=Date.now()){
   const restored=new Map();
   try{
-    const rows=JSON.parse(storage.getItem(scalpStorageKey)||'[]');
+    const rows=JSON.parse(storage.getItem('btOfficialScalpCallsV1')||'[]');
     if(!Array.isArray(rows))return restored;
     for(const row of rows.slice(0,8)){
       const p=row?.position;
@@ -932,7 +932,7 @@ function restoreScalpPositions(storage,now=Date.now()){
   }catch{}
   return restored;
 }
-const positions=restoreScalpPositions(localStorage);
+const positions=new Map([...restoreScalpPositions(localStorage)].filter(([coin])=>coin!=='BTC'));
 function persistScalpPosition(coin,position,market,left){
   const expiresAt=position.expiresAt??(Date.parse(market.close_time)||Date.now()+left*1000);
   try{
@@ -1014,7 +1014,7 @@ function forwardOfficialScalperSignal(position,stage,action,bid){
   if(now-(lastKaibotSignalAt.get(key)||0)<900)return;
   lastKaibotSignalAt.set(key,now);
   const signal={source:'pro-scalper',ticker:position.ticker,side:position.side,stage,action,entry:position.entry,
-    ...(stage==='exit'?{exitBid:bid}:{}),at};
+    ...(stage==='exit'?{exitBid:bid}:{}),at,expiresAt:position.expiresAt??at+900000};
   let attempts=0;
   const send=async()=>{
     attempts++;
