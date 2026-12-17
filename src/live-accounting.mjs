@@ -25,7 +25,7 @@ function calculateAccount(state,snapshot,now,history){
  for(const i of state.intents){
   if(i.status==='ABORTED')continue;
   if(i.status!=='RECONCILED')throw Error('UNRECONCILED_RISK');
-  let t=trades.get(i.ticker);if(!t){t={ticker:i.ticker,side:i.side,qty:0,cost:0,bought:0,entryValue:0,net:0,lastAt:0};trades.set(i.ticker,t);}
+  let t=trades.get(i.ticker);if(!t){t={ticker:i.ticker,side:i.side,qty:0,cost:0,bought:0,entryValue:0,entryAt:null,net:0,lastAt:0};trades.set(i.ticker,t);}
   if(i.manualExit===true)t.manualExit=true;
   if(t.side!==i.side)throw Error('UNEXPECTED_SIDE_CHANGE');
   const fs=[...unique.values()].filter(f=>f.order_id===i.orderId).sort((a,b)=>Date.parse(a.created_time)-Date.parse(b.created_time));
@@ -36,7 +36,7 @@ function calculateAccount(state,snapshot,now,history){
    const yes=numeric(f.yes_price_dollars,'YES_FILL_PRICE');if(yes>1)throw Error('INVALID_FILL_PRICE');
    const cost=qty*(i.side==='up'?yes:1-yes)*100,fees=numeric(f.fee_cost,'FILL_FEES')*100;
    t.lastAt=Math.max(t.lastAt,at);
-   if(i.action==='buy'){t.qty+=qty;t.cost+=cost+fees;t.bought+=qty;t.entryValue+=cost;}
+   if(i.action==='buy'){t.entryAt=t.entryAt===null?at:Math.min(t.entryAt,at);t.qty+=qty;t.cost+=cost+fees;t.bought+=qty;t.entryValue+=cost;}
    else{if(qty>t.qty+1e-7)throw Error('SELL_WITHOUT_FILL');const basis=t.cost*qty/t.qty,pnl=cost-fees-basis;t.net+=pnl;t.qty=Math.max(0,t.qty-qty);t.cost=Math.max(0,t.cost-basis);if(dayOf(at)===today)dailyLossCents+=Math.max(0,-pnl);}
   }
  }
@@ -46,8 +46,8 @@ function calculateAccount(state,snapshot,now,history){
   const settlement=t.qty>1e-7?settlementFor(snapshot,t.ticker,t.side==='up'?t.qty:-t.qty,{manualExit:t.manualExit}):null;
   if(settlement){const pnl=(t.manualExit&&Number(settlement.yes_count_fp)===0&&Number(settlement.no_count_fp)===0?0:Number(settlement.revenue))-t.cost-numeric(settlement.fee_cost,'SETTLEMENT_FEES')*100;t.net+=pnl;t.lastAt=Date.parse(settlement.settled_time);if(dayOf(t.lastAt)===today)dailyLossCents+=Math.max(0,-pnl);t.qty=0;t.cost=0;}
  }
- if(history)return [...trades.values()].filter(t=>t.bought>0).sort((a,b)=>b.lastAt-a.lastAt).slice(0,8)
-  .map(t=>({ticker:t.ticker,side:t.side,entryPct:t.entryValue/t.bought,at:t.lastAt,
+ if(history)return [...trades.values()].filter(t=>t.bought>0).sort((a,b)=>b.lastAt-a.lastAt).slice(0,50)
+  .map(t=>({ticker:t.ticker,side:t.side,entryPct:t.entryValue/t.bought,entryAt:t.entryAt,at:t.lastAt,
    result:t.qty>1e-7?'OPEN':t.net>1e-7?'WIN':t.net< -1e-7?'LOSS':'FLAT',netCents:t.qty>1e-7?null:t.net}));
  const open=[...trades.values()].filter(t=>t.qty>0).map(({ticker,side,qty,cost})=>({ticker,side,qty,cost,entryCents:cost/qty}));
  const openCostCents=open.reduce((sum,p)=>sum+p.cost,0);
