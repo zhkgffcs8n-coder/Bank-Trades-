@@ -7,18 +7,18 @@ export function releaseFailures(evidence,commit,now=Date.now()){
 }
 export const ENTRY_MODES=Object.freeze({easy:70,balanced:60,extreme:0});
 // Absolute server-side ceilings. Persisted owner settings may be stricter, never looser.
-export const HARD_RISK_CAPS=Object.freeze({orderCents:100,dailyCents:500,lossCents:300,maxPositions:1,exposureCents:500});
+export const HARD_RISK_CAPS=Object.freeze({orderCents:100,dailyCents:500,lossCents:300,maxPositions:5,exposureCents:500});
 export function qualifiesLiveEntry(signal,mode='balanced'){
  return Object.hasOwn(ENTRY_MODES,mode)&&signal.roundAssessment?.entryQualified===true&&
   ['BUY UP','BUY DOWN'].includes(signal.action)&&signal.entryGate?.finalAction===signal.action&&
   Number.isFinite(signal.score)&&signal.score>=ENTRY_MODES[mode];
 }
-export function initialState(){return {enabled:false,stopped:true,intents:[],limits:{orderCents:100,dailyCents:500,lossCents:200,maxPositions:1,profitPct:15,stopPct:8,trailPct:4,trailActivationPct:5},spent:{}};}
+export function initialState(){return {enabled:false,stopped:true,intents:[],limits:{orderCents:100,dailyCents:500,lossCents:200,maxPositions:5,profitPct:15,stopPct:8,trailPct:4,trailActivationPct:5},spent:{}};}
 export function validateLimits(l){
  for(const key of ['orderCents','maxPositions','profitPct','stopPct',...(l?.unlimitedBudgets===true?[]:['dailyCents','lossCents'])])if(!Number.isSafeInteger(l?.[key])||l[key]<=0)throw Error('INVALID_LIMIT_'+key);
  for(const key of ['trailPct','trailActivationPct'])if(l[key]!==undefined&&(!Number.isSafeInteger(l[key])||l[key]<1||l[key]>100))throw Error('INVALID_LIMIT_'+key);
  if(l.unlimitedBudgets!==undefined&&typeof l.unlimitedBudgets!=='boolean')throw Error('INVALID_BUDGET_MODE');
- if(l.unlimitedBudgets&&(l.orderCents<100||l.orderCents>20000||l.maxPositions!==1))throw Error('LIMIT_OUT_OF_RANGE');
+ if(l.unlimitedBudgets&&(l.orderCents<100||l.orderCents>20000||l.maxPositions!==5))throw Error('LIMIT_OUT_OF_RANGE');
  if((!l.unlimitedBudgets&&(l.orderCents>l.dailyCents||l.dailyCents>10000||l.lossCents>l.dailyCents))||l.maxPositions>8||l.profitPct>100||l.stopPct>100)throw Error('LIMIT_OUT_OF_RANGE');return l;
 }
 export function makeOrder({ticker,side,action,qty,priceCents,id=randomUUID(),exchangeIndex=0,subaccount=0}){
