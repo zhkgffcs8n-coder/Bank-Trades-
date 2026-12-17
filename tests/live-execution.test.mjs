@@ -162,16 +162,16 @@ test('snapshot failure identifies only the fixed read phase without changing req
  }
 });
 
-test('live execution enforces one-position cap even with higher persisted limits',async()=>{
+test('live execution enforces five-position cap even with higher persisted limits',async()=>{
  const x=setup();
- x.state.limits.maxPositions=2;
+ x.state.limits.maxPositions=5;
  // Isolate the exposure check: the independently enforced loss/spend limits must not reject first.
  x.state.limits.lossCents=10000;
  x.state.limits.dailyCents=10000;
- x.state.intents.push({id:'prior',ticker:'OLD-ROUND',side:'up',action:'buy',qty:5,status:'RECONCILED',orderId:'prior-order'});
- x.snapshot.orders.push({order_id:'prior-order',client_order_id:'prior',ticker:'OLD-ROUND',fill_count_fp:'5.00',status:'executed'});
- x.snapshot.fills.push({fill_id:'prior-fill',order_id:'prior-order',ticker:'OLD-ROUND',count_fp:'5.00',yes_price_dollars:'0.90',fee_cost:'0',created_time:new Date(Date.now()-1000).toISOString()});
- x.snapshot.positions.push({ticker:'OLD-ROUND',position_fp:'5.00'});
+ for(let n=0;n<5;n++)x.state.intents.push({id:'prior-'+n,ticker:'OLD-ROUND-'+n,side:'up',action:'buy',qty:1,status:'RECONCILED',orderId:'prior-order-'+n});
+ for(let n=0;n<5;n++)x.snapshot.orders.push({order_id:'prior-order-'+n,client_order_id:'prior-'+n,ticker:'OLD-ROUND-'+n,fill_count_fp:'1.00',status:'executed'});
+ for(let n=0;n<5;n++)x.snapshot.fills.push({fill_id:'prior-fill-'+n,order_id:'prior-order-'+n,ticker:'OLD-ROUND-'+n,count_fp:'1.00',yes_price_dollars:'0.50',fee_cost:'0',created_time:new Date(Date.now()-1000).toISOString()});
+ for(let n=0;n<5;n++)x.snapshot.positions.push({ticker:'OLD-ROUND-'+n,position_fp:'1.00'});
  await assert.rejects(submitIntent(x),/POSITION_LIMIT/);
  assert.equal(x.stats().calls,0);
 });
@@ -212,7 +212,7 @@ test('deployment release evidence must be complete, fresh and build-specific',as
 
 
 test('KaiBot absolute risk ceilings cannot be raised by legacy owner settings',async()=>{
- assert.deepEqual(HARD_RISK_CAPS,{orderCents:100,dailyCents:500,lossCents:300,maxPositions:1,exposureCents:500});
+ assert.deepEqual(HARD_RISK_CAPS,{orderCents:100,dailyCents:500,lossCents:300,maxPositions:5,exposureCents:500});
  const order=setup();Object.assign(order.state.limits,{orderCents:10000,dailyCents:10000,lossCents:10000,maxPositions:8});
  order.quote.upAsk=95;order.quote.upBid=94;
  await assert.rejects(submitIntent(order),/SPENDING_LIMIT/);
