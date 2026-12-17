@@ -996,10 +996,9 @@ function scalpVoiceFlip(position,quote){
 }
 const lastKaibotSignalAt=new Map();
 function forwardOfficialScalperSignal(position,stage,action,bid){
-  // BTC's server-side shared-call endpoint is the sole canonical author and
-  // delivery path for this ticker. Do not race it with a browser-local signal
-  // calculated from a separate quote/candle snapshot.
-  if(position?.ticker?.startsWith('KXBTC15M-'))return;
+  // Forward BTC as well as other coins. The canonical Pro Scalper decision
+  // calls this at entry/exit time; skipping BTC here silently prevented the
+  // live executor from ever receiving the primary BTC signal.
   if(typeof fetch!=='function'||typeof window==='undefined'||!window.location?.origin)return;
   if(!position||!Number.isFinite(position.entry)||
      (stage==='exit'&&(!Number.isFinite(bid)||bid<=0||bid>100)))return;
