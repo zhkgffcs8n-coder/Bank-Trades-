@@ -1,6 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {qualifiesLiveEntry,initialState,makeOrder,reconcile,exitAction,submitIntent,emergencyStop,releaseFailures,validateLimits,HARD_RISK_CAPS} from '../src/live-execution.mjs';
 import {releaseStatus} from '../netlify/functions/lib/kalshi-release-gate.mjs';
+import {accountRisk} from '../src/live-accounting.mjs';
 import {kalshiClient,signedHeaders} from '../netlify/functions/lib/kalshi-execution-client.mjs';
 import {checkDemoConnection} from '../netlify/functions/kalshi-demo-check.mjs';
 import {generateKeyPairSync,verify,constants} from 'node:crypto';
