@@ -45,3 +45,11 @@ test('fresh Kalshi 429 responses receive bounded same-signal retries',()=>{
  assert.match(source,/result\.status==='ARMED_WAITING'&&\['KALSHI_HTTP_429','ENTRY_QUOTE_UNAVAILABLE'\]\.includes\(result\.reason\)/);
  assert.match(source,/attempts<4&&Date\.now\(\)-signal\.at<8500/);
 });
+
+test('BTC TradingView entry gate accepts the requested 1–99% ask range and retains spread protection',()=>{
+ const start=source.indexOf('function scalp(market');
+ const end=source.indexOf('// Each coin quote is delivered immediately',start);
+ const logic=source.slice(start,end);
+ assert.match(logic,/if\(ask<1\|\|ask>99\|\|ask-bid>3\)/);
+ assert.match(logic,/Requires 1–99% ask and spread ≤3 pts/);
+});

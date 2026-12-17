@@ -1196,8 +1196,8 @@ function scalp(market,left,side,strong,quotes,feed,evidence){
       }
       entrySide=feed.direction.toLowerCase();
       const {ask,bid}=quotes[entrySide];
-      if(ask<35||ask>80||ask-bid>3){
-        showScalp('NO ENTRY · TradingView '+feed.direction+' · Ask '+ask.toFixed(1)+'% · Requires 35–80% ask and spread ≤3 pts');
+      if(ask<1||ask>99||ask-bid>3){
+        showScalp('NO ENTRY · TradingView '+feed.direction+' · Ask '+ask.toFixed(1)+'% · Requires 1–99% ask and spread ≤3 pts');
         return;
       }
     }else if(!strong||left<180||!['up','down'].includes(side)){
