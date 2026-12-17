@@ -1177,9 +1177,6 @@ async function publishSharedBtcCall(proposal){
     if(response.ok)applySharedBtcCall((await response.json()).position);
   }catch{}finally{sharedBtcWritePending=false;}
 }
-// Restore the server-locked call immediately after page load and poll for server exits.
-void refreshSharedBtcCall();
-setInterval(()=>{if(!document.hidden&&selectedCoin==='BTC')void refreshSharedBtcCall();},5000);
 function scalp(market,left,side,strong,quotes,feed,evidence){
   const ticker=market.ticker;
   let entered=false;
@@ -1582,4 +1579,7 @@ window.addEventListener('pageshow',refreshBtcEntryInputs);
 window.addEventListener('online',refreshBtcEntryInputs);
 evaluate();setInterval(()=>{if(!document.hidden&&selectedCoin==='BTC')evaluate()},5000);
 setInterval(()=>{if(!document.hidden&&selectedCoin!=='BTC')evaluate()},30000);
+// Restore the server-locked BTC call on load and poll for server-confirmed exits.
+void refreshSharedBtcCall();
+setInterval(()=>{if(!document.hidden&&selectedCoin==='BTC')void refreshSharedBtcCall();},5000);
 })();
