@@ -13,9 +13,10 @@ export const HARD_RISK_CAPS=Object.freeze({orderCents:100,dailyCents:500,lossCen
 // Terminal exits may follow only for that same locked side; HOLD is telemetry,
 // never an exit instruction, and cannot overwrite a terminal exit.
 export function recordScalperEvent(state, signal, now=Date.now()) {
- const {ticker,side,stage,action,entry,exitBid,at}=signal??{};
+ const {ticker,side,stage,action,entry,exitBid,at,expiresAt}=signal??{};
  if(typeof ticker!=='string'||!['up','down'].includes(side)||
     !['entry','exit'].includes(stage)||!Number.isFinite(at)||at>now||
+    !Number.isFinite(expiresAt)||expiresAt<=now||expiresAt-at>900000||
     !(Number.isFinite(entry)&&entry>0&&entry<100))return {status:'REJECTED_INVALID_OR_STALE_SIGNAL'};
  const normalized=stage==='entry'?'BUY '+side.toUpperCase():action+' '+side.toUpperCase();
  const entryKey='entry:'+ticker, exitKey='exit:'+ticker;
@@ -28,7 +29,7 @@ export function recordScalperEvent(state, signal, now=Date.now()) {
    if(locked.at===at)return {status:'DUPLICATE_RETRY',ticker};
    return {status:'ROUND_ENTRY_ALREADY_RECORDED',ticker,lockedSide:locked.side};
   }
-  state.scalperEvents[entryKey]={ticker,side,stage,action:normalized,entryReference:entry,at,receivedAt:now,source:'pro-scalper'};
+  state.scalperEvents[entryKey]={ticker,side,stage,action:normalized,entryReference:entry,expiresAt,at,receivedAt:now,source:'pro-scalper'};
   return {status:'RECORDED',ticker,side};
  }
  if(!locked||locked.side!==side)return {status:'EXIT_DOES_NOT_MATCH_LOCKED_ENTRY',ticker};
