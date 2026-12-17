@@ -2,7 +2,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { getStore } from '@netlify/blobs';
 import { feedStore, liveScalperEvent, parseAlert, recordAlert } from './lib/tradingview-btc.mjs';
 import { sampleBtcCall } from './lib/btc-scalper-call.mjs';
-import { liveStore, runtime } from './lib/live-runtime.mjs';
+import { traderStore, createNetlifyTrader } from './lib/netlify-auto-trader.mjs';
 
 async function sampleAndDeliverLiveSignal(alert) {
   const position = await sampleBtcCall(alert);
@@ -11,11 +11,12 @@ async function sampleAndDeliverLiveSignal(alert) {
   if (process.env.TRADINGVIEW_BTC_ENTRIES !== 'true') return;
   const signal = liveScalperEvent(position, Date.now());
   if (!signal) return;
-  const owner = await liveStore().get('runner-owner', { type: 'json' });
+  const store = traderStore();
+  const owner = await store.get('runner-owner', { type: 'json' });
   if (!owner?.userId) return;
-  const live = await runtime(owner.userId);
-  const result = await live.acceptScalperEvent(signal);
-  await live.db.setJSON('tradingview-live-delivery/' + owner.userId, {
+  const trader = await createNetlifyTrader(owner.userId);
+  const result = await trader.accept(signal);
+  await trader.db.setJSON('tradingview-live-delivery/' + owner.userId, {
     at: Date.now(), signalAt: signal.at, ticker: signal.ticker,
     stage: signal.stage, outcome: result.status || 'UNKNOWN'
   });
