@@ -1241,8 +1241,18 @@ function scalp(market,left,side,strong,quotes,feed,evidence){
     // At the deadline, repaint from the stored exit so a later live bid cannot
     // replace the bid that actually triggered the cash-out.
     setTimeout(()=>{
-      if(selectedCoin===coin&&positions.get(coin)===tracked&&!refreshScalpExit())
+      if(selectedCoin!==coin)return;
+      const current=positions.get(coin);
+      if(current?.ticker!==tracked.ticker)return;
+      // The server may replace the tracked object with its confirmed exit
+      // while the BUY alert is visible. Read the current stored position,
+      // then paint the immutable exit bid at the 3-second deadline.
+      if(current.exit&&Number.isFinite(current.exitBid)){
+        showScalp(current.exit+' · '+current.ticker+' · Bid at exit signal '+current.exitBid.toFixed(1)+'%',current.side,current.ticker);
+        paintScalpPrices(current,current.exit);
+      }else if(!refreshScalpExit()){
         showScalp('Waiting for the latest Kalshi bid');
+      }
     },Math.max(0,tracked.entryAt+3000-Date.now()));
   }
 }
