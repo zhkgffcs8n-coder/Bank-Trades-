@@ -6,7 +6,7 @@ import {runLiveCycle} from '../src/live-cycle.mjs';
 import {createLiveControl} from '../netlify/functions/kalshi-live-control.mjs';
 function database(){const values=new Map();let version=0;return {async get(k){return structuredClone(values.get(k)?.data??null);},async getWithMetadata(k){return structuredClone(values.get(k)||null);},async setJSON(k,v,o={}){const old=values.get(k);if(o.onlyIfNew&&old||o.onlyIfMatch&&o.onlyIfMatch!==old?.etag)return {modified:false};const etag=String(++version);values.set(k,{data:structuredClone(v),etag});return {modified:true,etag};}};}
 const id='owner1234';
-async function started(){const db=database(),repo=liveRepository(db,id),session=await repo.acquire();session.state.enabled=true;session.state.stopped=false;await session.persist(session.state);await repo.startFence(null);await session.release();return {db,repo};}
+async function started(){const db=database(),repo=liveRepository(db,id),session=await repo.acquire();session.state.enabled=true;session.state.stopped=false;session.state.limits.entryAmountCents=100;await session.persist(session.state);await repo.startFence(null);await session.release();return {db,repo};}
 function exchange(){let pos=0,balance=1000,orders=[],fills=[],cancelCalls=0;return {async snapshot(){return structuredClone({at:Date.now(),complete:true,balanceCents:balance,orders,fills,positions:pos?[{ticker:'BTC-ROUND',position_fp:pos.toFixed(2)}]:[],settlements:[]});},async create(o){const price=Number(o.price),qty=Number(o.count),isBuy=!o.reduce_only;pos+=o.side==='bid'?qty:-qty;balance+=isBuy?-price*100*qty-1:price*100*qty-1;const oid='order'+orders.length;orders.push({order_id:oid,client_order_id:o.client_order_id,ticker:o.ticker,status:'executed',fill_count_fp:qty.toFixed(2)});const fillSide=((o.side==='bid')===isBuy)?'yes':'no';fills.push({fill_id:'f'+fills.length,order_id:oid,ticker:o.ticker,side:fillSide,action:isBuy?'buy':'sell',count_fp:qty.toFixed(2),yes_price_dollars:o.price,no_price_dollars:(1-Number(o.price)).toFixed(4),fee_cost:'0.01',created_time:new Date().toISOString()});return {order_id:oid};},async cancel(){cancelCalls++;},count:()=>orders.length,cancels:()=>cancelCalls};}
 const quote=bid=>({ticker:'BTC-ROUND',upAsk:bid+1,upBid:bid,downAsk:100-bid,downBid:99-bid,at:Date.now(),expiresAt:Date.now()+120000});
 const signals=async()=>[{ticker:'BTC-ROUND',action:'BUY UP',at:Date.now()}];
@@ -193,19 +193,19 @@ test('authenticated reconciliation records a server-build receipt even when STAR
 
 test('expanded live order sizing respects the selected maximum and available balance',async()=>{
  const state=initialState();state.enabled=true;state.stopped=false;
- state.limits={...state.limits,unlimitedBudgets:true,orderCents:20000};
+ state.limits={...state.limits,entryAmountCents:1000,orderCents:10000};
  const client=exchange();const snapshot=await client.snapshot();
  const intent=await submitIntent({state,client,persist:async()=>{},checkStopped:async()=>false,
   snapshot,signal:(await signals())[0],quote:quote(49)});
  assert.equal(intent.qty,16);
  assert.equal(intent.reserve,960);
- assert.throws(()=>validateLimits({...state.limits,orderCents:20001}),/LIMIT_OUT_OF_RANGE/);
+ assert.throws(()=>validateLimits({...state.limits,entryAmountCents:10001}),/LIMIT_OUT_OF_RANGE/);
 });
 
 test('unlimited budget mode ignores inactive daily spend and loss fields',()=>{
- const limits={...initialState().limits,orderCents:500,dailyCents:500,lossCents:1000,unlimitedBudgets:true};
+ const limits={...initialState().limits,orderCents:500,entryAmountCents:500,dailyCents:500,lossCents:500,exposureCents:500,unlimitedBudgets:false};
  assert.equal(validateLimits(limits).orderCents,500);
- assert.throws(()=>validateLimits({...limits,unlimitedBudgets:false}),/LIMIT_OUT_OF_RANGE/);
+ assert.throws(()=>validateLimits({...limits,unlimitedBudgets:true}),/UNLIMITED_BUDGETS_NOT_ALLOWED/);
 });
 
 test('settled manual exit matches exchange fills before clearing reconciliation',async()=>{
