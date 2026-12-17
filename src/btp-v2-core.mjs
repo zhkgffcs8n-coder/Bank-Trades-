@@ -50,3 +50,33 @@ export function reconcileV2ManualCloses(state,snapshot,now=Date.now()){
  next.updatedAt=now;
  return {state:next,closed};
 }
+
+/**
+ * Continuous session: once manually started, the worker keeps scanning each
+ * discovered round until the user stops it. Round rollover never requires a
+ * second manual arm. Entry permission is still gated by fresh data, verified
+ * credentials/account state, position flatness, and risk limits.
+ */
+export function startContinuousSession(state,{now=Date.now()}={}){
+ if(!state||state.schema!==1||state.stopped!==true||state.enabled!==false)throw Error('V2_NOT_STOPPED');
+ const next=structuredClone(state);
+ next.enabled=true;next.stopped=false;next.sessionStartedAt=now;next.sessionStoppedAt=null;
+ next.lastProcessedRound=null;next.processedRounds=Array.isArray(next.processedRounds)?next.processedRounds:[];
+ next.updatedAt=now;return next;
+}
+export function stopContinuousSession(state,{now=Date.now()}={}){
+ if(!state||state.schema!==1)throw Error('V2_STATE_INVALID');
+ const next=structuredClone(state);next.enabled=false;next.stopped=true;next.sessionStoppedAt=now;next.updatedAt=now;return next;
+}
+export function shouldScanRounds(state){
+ return Boolean(state&&state.schema===1&&state.enabled===true&&state.stopped===false);
+}
+export function evaluateRoundEntry({state,round,marketData,accountVerified,flat,risk,now=Date.now()}){
+ if(!shouldScanRounds(state))return {scan:false,enter:false,reason:'SESSION_STOPPED'};
+ if(!round||typeof round.ticker!=='string'||!round.ticker)return {scan:true,enter:false,reason:'ROUND_UNAVAILABLE'};
+ if(!marketData||marketData.complete!==true||!Number.isFinite(marketData.at)||now-marketData.at<0||now-marketData.at>3000)return {scan:true,enter:false,reason:'FRESH_MARKET_DATA_REQUIRED'};
+ if(accountVerified!==true)return {scan:true,enter:false,reason:'KALSHI_ACCOUNT_NOT_VERIFIED'};
+ if(flat!==true)return {scan:true,enter:false,reason:'POSITION_NOT_FLAT'};
+ if(!risk||risk.allowed!==true)return {scan:true,enter:false,reason:risk?.reason||'RISK_LIMIT_BLOCK'};
+ return {scan:true,enter:true,reason:'ROUND_ENTRY_ALLOWED',ticker:round.ticker};
+}
