@@ -37,7 +37,6 @@ export function recordScalperEvent(state, signal, now=Date.now()) {
     action!=='HOLD'&&(!Number.isFinite(exitBid)||exitBid<=0||exitBid>100))
   return {status:'REJECTED_INVALID_EXIT',ticker};
  const prior=state.scalperEvents[exitKey];
- const terminal=action!=='HOLD';
  const priorTerminal=prior&&prior.action!=='HOLD '+side.toUpperCase();
  if(priorTerminal)return prior.at===at&&prior.action===normalized
   ?{status:'DUPLICATE_RETRY',ticker}:{status:'TERMINAL_EXIT_PRESERVED',ticker,action:prior.action};
