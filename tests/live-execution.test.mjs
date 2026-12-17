@@ -216,7 +216,7 @@ test('KaiBot finite $100 risk ceilings reject legacy unlimited order settings',a
  const order=setup();Object.assign(order.state.limits,{orderCents:10000,entryAmountCents:10000,dailyCents:10000,lossCents:10000,exposureCents:10000,maxPositions:5});
  order.quote.upAsk=95;order.quote.upBid=94;
  const placed=await submitIntent(order);assert.equal(placed.qty,95);assert.equal(placed.reserve,9975);
- const daily=setup();Object.assign(daily.state.limits,{orderCents:10000,dailyCents:10000,lossCents:10000,maxPositions:8});
+ const daily=setup();Object.assign(daily.state.limits,{orderCents:10000,entryAmountCents:10000,dailyCents:10000,lossCents:10000,maxPositions:5});
  daily.state.spent[new Date(daily.snapshot.at).toISOString().slice(0,10)]=9500;
  await assert.rejects(submitIntent(daily),/SPENDING_LIMIT/);
  assert.equal(daily.stats().calls,0);
