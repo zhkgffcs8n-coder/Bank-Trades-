@@ -211,9 +211,9 @@ test('deployment release evidence must be complete, fresh and build-specific',as
 });
 
 
-test('KaiBot absolute risk ceilings cannot be raised by legacy owner settings',async()=>{
- assert.deepEqual(HARD_RISK_CAPS,{orderCents:100,dailyCents:500,lossCents:300,maxPositions:5,exposureCents:500});
- const order=setup();Object.assign(order.state.limits,{orderCents:10000,dailyCents:10000,lossCents:10000,maxPositions:8});
+test('KaiBot finite $100 risk ceilings reject legacy unlimited order settings',async()=>{
+ assert.deepEqual(HARD_RISK_CAPS,{orderCents:10000,dailyCents:10000,lossCents:10000,maxPositions:5,exposureCents:10000});
+ const order=setup();Object.assign(order.state.limits,{orderCents:10000,entryAmountCents:10000,dailyCents:10000,lossCents:10000,exposureCents:10000,maxPositions:5});
  order.quote.upAsk=95;order.quote.upBid=94;
  await assert.rejects(submitIntent(order),/SPENDING_LIMIT/);
  assert.equal(order.stats().calls,0);
@@ -273,4 +273,15 @@ test('Pro Scalper locks the first direction for a round and preserves terminal e
  assert.equal(recordScalperEvent(state,{...base,stage:'exit',action:'HOLD',exitBid:69,at:1400},1401).status,'TERMINAL_EXIT_PRESERVED');
  assert.equal(state.scalperEvents['exit:'+base.ticker].action,'TAKE PROFIT DOWN');
  assert.equal(recordScalperEvent(state,{...base,side:'up',stage:'exit',action:'SELL FAST',exitBid:40,at:1500},1501).status,'EXIT_DOES_NOT_MATCH_LOCKED_ENTRY');
+});
+
+test('custom entry budget sizes contract quantity and preserves finite risk caps',async()=>{
+ const order=setup();
+ order.state.limits.orderCents=10000;order.state.limits.entryAmountCents=2000;
+ order.state.limits.dailyCents=10000;order.state.limits.lossCents=10000;order.state.limits.exposureCents=10000;
+ order.quote.upAsk=50;order.quote.upBid=49;
+ const intent=await submitIntent(order);
+ assert.equal(intent.qty,33);
+ assert.ok(intent.reserve<=2000);
+ assert.equal(order.stats().calls,1);
 });
