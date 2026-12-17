@@ -995,18 +995,17 @@ function mountManualPositionPanel(){
   const heading=document.createElement('h3');heading.textContent='LIVE POSITION PROTECTOR';heading.style.cssText='margin:0 0 5px;font-weight:1000;letter-spacing:.04em;font-size:18px;color:#86efac';
   const subtitle=document.createElement('p');subtitle.textContent='Kalshi account positions · live sell bid · automatic take-profit / stop-loss';subtitle.style.cssText='margin:0 0 10px;font-size:12px;opacity:.85';
   const status=document.createElement('div');status.id='btManualPositionStatus';status.style.cssText='font-size:12px;margin-bottom:8px';
-  const controls=document.createElement('div');controls.id='btPositionProtectionControls';controls.style.cssText='display:flex;gap:8px;flex-wrap:wrap;margin:10px 0';
-  const liveStart=document.createElement('button');liveStart.type='button';liveStart.id='btLiveAutoMoneyStart';liveStart.textContent='⚡ FORCE START LIVE AUTO TRADING';liveStart.style.cssText='flex:1 1 100%;min-width:220px;padding:12px;border:2px solid #facc15;border-radius:12px;background:linear-gradient(120deg,#713f12,#854d0e);color:#fef3c7;font-weight:1000;font-size:14px';
-  const start=document.createElement('button');start.type='button';start.id='btPositionProtectionStart';start.textContent='▶ START PROTECTION';start.style.cssText='flex:1;min-width:140px;padding:10px;border:2px solid #4ade80;border-radius:12px;background:#14532d;color:#dcfce7;font-weight:1000;font-size:13px';
-  const stop=document.createElement('button');stop.type='button';stop.id='btPositionProtectionStop';stop.textContent='■ STOP PROTECTION';stop.style.cssText='flex:1;min-width:140px;padding:10px;border:2px solid #fb7185;border-radius:12px;background:#4c0519;color:#ffe4e6;font-weight:1000;font-size:13px';
-  const forceFlat=document.createElement('button');forceFlat.type='button';forceFlat.id='btForceKalshiFlatCheck';forceFlat.textContent='✓ FORCE RECHECK — ACCOUNT FLAT';forceFlat.style.cssText='flex:1 1 100%;min-width:220px;padding:12px;border:2px solid #4ade80;border-radius:12px;background:linear-gradient(120deg,#14532d,#166534);color:#dcfce7;font-weight:1000;font-size:14px';
-  controls.append(liveStart,start,stop,forceFlat);
+  const liveState=document.createElement('div');liveState.id='btAutoTradeState';liveState.style.cssText='margin:8px 0;padding:9px 10px;border:2px solid #22c55e;border-radius:12px;background:#14532d;color:#dcfce7;text-align:center;font-weight:1000;font-size:13px';
+  const controls=document.createElement('div');controls.id='btPositionProtectionControls';controls.style.cssText='display:flex;gap:8px;flex-wrap:nowrap;margin:10px 0';
+  const start=document.createElement('button');start.type='button';start.id='btPositionProtectionStart';start.textContent='▶ START PROTECTION';start.style.cssText='flex:1;min-width:0;padding:10px 6px;border:2px solid #4ade80;border-radius:12px;background:#14532d;color:#dcfce7;font-weight:1000;font-size:13px';
+  const stop=document.createElement('button');stop.type='button';stop.id='btPositionProtectionStop';stop.textContent='■ STOP PROTECTION';stop.style.cssText='flex:1;min-width:0;padding:10px 6px;border:2px solid #fb7185;border-radius:12px;background:#4c0519;color:#ffe4e6;font-weight:1000;font-size:13px';
+  controls.append(start,stop);
   const actionStatus=document.createElement('small');actionStatus.id='btPositionProtectionActionStatus';actionStatus.style.cssText='display:block;margin:5px 0 10px;font-size:11px;color:#cbd5e1';
   const accountHeading=document.createElement('strong');accountHeading.textContent='KALSHI ACCOUNT POSITIONS';accountHeading.style.cssText='display:block;margin:12px 0 6px;font-size:12px;color:#a7f3d0';
   const botPositions=document.createElement('div');botPositions.id='btNetlifyTradePositions';
   const accountList=document.createElement('div');accountList.id='btKalshiAccountPositions';
   const list=document.createElement('div');list.id='btManualPositionRows';
-  panel.append(heading,subtitle,status,controls,actionStatus,accountHeading,botPositions,accountList,list);
+  panel.append(heading,subtitle,status,liveState,controls,actionStatus,accountHeading,botPositions,accountList,list);
   host.prepend(panel);manualPositionPanel=panel;
 
   repaintNetlifyBotTradeView=()=>{
@@ -1059,10 +1058,9 @@ function mountManualPositionPanel(){
       netlifyBotTradeView=live.tradeView||null;repaintNetlifyBotTradeView();
       const fullLive=live.enabled===true,protectionOnly=d.enabled===true&&d.protectionOnly===true;
       liveTraderEnabled=fullLive;
-      liveStart.disabled=fullLive;start.disabled=protectionOnly||fullLive;stop.disabled=!fullLive&&!protectionOnly&&!d.busy;
-      liveStart.textContent=fullLive?'🟢 LIVE · AUTO TRADING ARMED':'⚡ FORCE START LIVE AUTO TRADING';
-      liveStart.dataset.live=String(fullLive);
-      liveStart.style.animation=fullLive?'bt-live-pulse 1.1s ease-in-out infinite':'none';
+      start.disabled=protectionOnly||fullLive;stop.disabled=!fullLive&&!protectionOnly&&!d.busy;
+      liveState.textContent=fullLive?'● LIVE · AUTO TRADING ARMED':protectionOnly?'● EXIT-ONLY PROTECTION ARMED':'● AUTO TRADING NOT ARMED';
+      liveState.style.borderColor=fullLive||protectionOnly?'#22c55e':'#f59e0b';liveState.style.background=fullLive||protectionOnly?'#14532d':'#78350f';liveState.style.animation=fullLive?'bt-live-pulse 1.1s ease-in-out infinite':'none';
       start.textContent=protectionOnly?'🟢 PROTECTION ARMED':'▶ START PROTECTION';
       actionStatus.textContent=fullLive
         ?'🟢 LIVE · NETLIFY AUTO TRADER ARMED · '+(live.heartbeat?.status||'WAITING FOR SIGNAL').replaceAll('_',' ')
@@ -1090,28 +1088,27 @@ function mountManualPositionPanel(){
         const total=document.createElement('p');total.textContent='TOTAL OPEN P&L '+(valued?(totalCents>=0?'+':'−')+'$'+(Math.abs(totalCents)/100).toFixed(2):'WAITING FOR LIVE BIDS')+' · '+totalQty+' contracts';accountList.append(total);
       }
     }catch(error){
-      liveStart.disabled=false;start.disabled=true;stop.disabled=true;
+      start.disabled=true;stop.disabled=true;liveState.textContent='● AUTO TRADING STATUS UNAVAILABLE';liveState.style.borderColor='#f59e0b';liveState.style.background='#78350f';
       actionStatus.textContent='STATUS UNAVAILABLE · '+error.message+' · START is validated by Netlify when pressed.';
       actionStatus.style.color='#fbbf24';
     }
   }
   async function protectionAction(action){
-    const isStart=action==='protect-start',isLive=action==='force-start',stopLive=action==='protect-stop'&&liveTraderEnabled;
-    if((liveStart.disabled&&isLive)||(start.disabled&&isStart)||(stop.disabled&&action==='protect-stop'&&!stopLive))return;
-    if(isLive&&!window.confirm('START LIVE AUTO TRADING? Pro Scalper may submit real Kalshi orders. Limits remain $1/order, $5 daily spend, $3 daily loss, one open position, $5 max exposure.'))return;
+    const isStart=action==='protect-start',stopLive=action==='protect-stop'&&liveTraderEnabled;
+    if((start.disabled&&isStart)||(stop.disabled&&action==='protect-stop'&&!stopLive))return;
     if(isStart&&!window.confirm('START EXIT-ONLY PROTECTION? It manages existing verified positions but does not open new positions.'))return;
     if(stopLive&&!window.confirm('STOP NETLIFY LIVE AUTO TRADING? New entries stop; existing positions are not automatically liquidated.'))return;
-    if(!isStart&&!isLive&&!stopLive&&!window.confirm('STOP EXIT PROTECTION? Existing positions are not automatically liquidated.'))return;
-    liveStart.disabled=true;start.disabled=true;stop.disabled=true;
-    actionStatus.textContent=isLive?'FORCE START REQUEST SENT · Netlify is validating your connected Kalshi account…':isStart?'Verifying Kalshi positions and starting exit-only protection…':'Stopping live execution…';
+    if(!isStart&&!stopLive&&!window.confirm('STOP EXIT PROTECTION? Existing positions are not automatically liquidated.'))return;
+    start.disabled=true;stop.disabled=true;
+    actionStatus.textContent=isStart?'Verifying Kalshi positions and starting exit-only protection…':'Stopping live execution…';
     try{
-      const endpoint=isLive||stopLive?'/.netlify/functions/netlify-auto-trader-control':'/.netlify/functions/kalshi-live-control';
-      const serverAction=isLive?'force-start':stopLive?'stop':action;
-      const confirmation=isLive?'FORCE_START_REAL_MONEY_WITH_LIMITS':isStart?'START_POSITION_PROTECTION':undefined;
+      const endpoint=stopLive?'/.netlify/functions/netlify-auto-trader-control':'/.netlify/functions/kalshi-live-control';
+      const serverAction=stopLive?'stop':action;
+      const confirmation=isStart?'START_POSITION_PROTECTION':undefined;
       const response=await fetch(endpoint,{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:serverAction,confirmation})});
       const data=await response.json();
       if(!response.ok)throw Error((data.error||'HTTP '+response.status)+(data.reason?' · '+data.reason:''));
-      actionStatus.textContent=isLive?(data.enabled===true?'🟢 LIVE · NETLIFY AUTO TRADING ARMED · '+(data.status||'WAITING FOR PRO SCALPER SIGNAL').replaceAll('_',' '):'START NOT CONFIRMED · Netlify did not arm the trader'):isStart?'🟢 EXIT-ONLY PROTECTION STARTED · '+(data.openPositions||0)+' verified open position(s).':'Live execution stopped. Open positions were not liquidated.';
+      actionStatus.textContent=isStart?'🟢 EXIT-ONLY PROTECTION STARTED · '+(data.openPositions||0)+' verified open position(s).':'Live execution stopped. Open positions were not liquidated.';
       actionStatus.style.color=isStart||isLive?'#4ade80':'#fbbf24';
       await refreshProtectionButtons();
     }catch(error){actionStatus.textContent='NOT STARTED: '+error.message;actionStatus.style.color='#fda4af';await refreshProtectionButtons();}
@@ -1142,9 +1139,7 @@ function mountManualPositionPanel(){
       forceFlat.textContent='↻ RETRY FORCE FLAT CHECK';
     }finally{forceFlat.disabled=false;}
   }
-  liveStart.addEventListener('click',()=>protectionAction('force-start'));
-  forceFlat.addEventListener('click',forceFlatCheck);
-  start.addEventListener('click',()=>protectionAction('protect-start'));
+    start.addEventListener('click',()=>protectionAction('protect-start'));
   stop.addEventListener('click',()=>protectionAction('protect-stop'));
   refreshProtectionButtons();setInterval(refreshProtectionButtons,15000);
   return panel;
