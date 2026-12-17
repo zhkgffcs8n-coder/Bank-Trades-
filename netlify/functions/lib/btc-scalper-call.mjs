@@ -69,9 +69,9 @@ function evaluateCall(record, { market, depth, alert, spot, useTradingView }, no
     const side = useTradingView ? tradingViewSide : spotSide;
     if (side === 'mixed') return null;
     const { bid, ask } = quotes[side];
-    const windowOpen = useTradingView
-      ? secondsLeft <= 840 && secondsLeft >= 420 && Number(market.floor_strike) > 0
-      : secondsLeft >= 180;
+    // Match the original Pro Scalper round coverage: allow fresh, same-round
+    // TradingView direction throughout the round, but never open in the final 3m.
+    const windowOpen = secondsLeft >= 180 && (!useTradingView || Number(market.floor_strike) > 0);
     if (!windowOpen || ask < 35 || ask > 80 || Math.round((ask - bid) * 100) > 300) return null;
     return {
       position: { ticker, expiresAt, side, entry: ask, entryAt: now, exit: null },
