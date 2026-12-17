@@ -1162,7 +1162,7 @@ function mountManualPositionPanel(){
   forceStart.addEventListener('click',forceStartAutoTrading);
   start.addEventListener('click',()=>protectionAction('protect-start'));
   stop.addEventListener('click',()=>protectionAction('protect-stop'));
-  refreshProtectionButtons();setInterval(refreshProtectionButtons,15000);
+  refreshProtectionButtons();setInterval(refreshProtectionButtons,60000);
   return panel;
 }
 function renderManualPositionPanel(){
