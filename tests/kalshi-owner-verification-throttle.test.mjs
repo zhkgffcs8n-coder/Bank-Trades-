@@ -57,3 +57,24 @@ test('cooldown displays only the matching saved credential outcome and never reu
   assert.equal((await guardedVerification(store,'owner',noFetch,()=>1100,options)).locallyThrottled,true);
  }
 });
+
+
+test('production auth failures expose only allowlisted Kalshi error codes',async()=>{
+ const result=await verifyKalshi('test-key',pem,async()=>new Response(JSON.stringify({
+  error:{code:'header_timestamp_expired',message:'private response detail'}
+ }),{status:401,headers:{'content-type':'application/json'}}));
+ assert.deepEqual(result,{ok:false,status:401,retryAfterMs:null,exchangeCode:'header_timestamp_expired'});
+ assert.doesNotMatch(JSON.stringify(result),/private response detail|test-key|PRIVATE KEY/);
+ const unsafe=await verifyKalshi('test-key',pem,async()=>new Response(JSON.stringify({
+  error:{code:'SECRET_TOKEN_VALUE',message:'private body'}
+ }),{status:403,headers:{'content-type':'application/json'}}));
+ assert.equal(unsafe.exchangeCode,null);
+ assert.doesNotMatch(JSON.stringify(unsafe),/SECRET|private body/);
+});
+
+test('production auth verification accepts a valid zero balance',async()=>{
+ const result=await verifyKalshi('test-key',pem,async()=>new Response(JSON.stringify({balance:0}),{
+  status:200,headers:{'content-type':'application/json'}
+ }));
+ assert.deepEqual(result,{ok:true,status:200});
+});
