@@ -29,7 +29,7 @@ test('official entry is forwarded immediately without waiting for an exit bid',a
 test('both shared BTC and non-BTC strategy decisions call the execution bridge at entry creation',()=>{
  const shared=source.slice(source.indexOf('function applySharedBtcCall'),source.indexOf('async function refreshSharedBtcCall'));
  const regular=source.slice(source.indexOf('function scalp(market'),source.indexOf('// Each coin quote is delivered immediately'));
- assert.match(shared,/positions\.set\('BTC',position\);\s*if\(!sameRound\)\{\s*\/\/ Forward the official entry immediately[\s\S]*?forwardOfficialScalperSignal\(position,'entry','BUY'\)/);
+ assert.match(shared,/positions\.set\('BTC',position\);\s*persistScalpPosition\('BTC',position,[^;]+;\s*if\(!sameRound\)\{\s*\/\/ Forward the official entry immediately[\s\S]*?forwardOfficialScalperSignal\(position,'entry','BUY'\)/);
  assert.match(regular,/entered=true;[\s\S]*?forwardOfficialScalperSignal\(tracked,'entry','BUY'\)/);
 });
 
