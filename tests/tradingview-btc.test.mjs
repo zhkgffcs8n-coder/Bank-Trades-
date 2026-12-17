@@ -56,7 +56,7 @@ test('bridges only fresh server-generated BTC Pro Scalper entries to the live ev
   const position = { ticker: 'KXBTC15M-TEST', side: 'up', entry: 62.5, entryAt: at, exit: null };
   assert.deepEqual(liveScalperEvent(position, at + 100), {
     source: 'pro-scalper', ticker: position.ticker, side: 'up',
-    stage: 'entry', action: 'BUY', entry: 62.5, at
+    stage: 'entry', action: 'BUY', entry: 62.5, at, expiresAt: at + 900_000
   });
   assert.equal(liveScalperEvent(position, at - 1), null);
   assert.equal(liveScalperEvent(position, at + 10_001), null);
@@ -69,7 +69,7 @@ test('bridges fresh BTC Pro Scalper exits and rejects unknown or stale exit stat
     entryAt: close + 1000, exit: 'EXIT · MOMENTUM REVERSED', exitBid: 61, exitAt: at };
   assert.deepEqual(liveScalperEvent(position, at + 100), {
     source: 'pro-scalper', ticker: position.ticker, side: 'down',
-    stage: 'exit', action: 'EXIT', entry: 48, exitBid: 61, at
+    stage: 'exit', action: 'EXIT', entry: 48, exitBid: 61, at, expiresAt: at + 900_000
   });
   assert.equal(liveScalperEvent(position, at + 10_001), null);
   assert.equal(liveScalperEvent({ ...position, exit: 'UNRECOGNIZED' }, at + 100), null);
