@@ -38,8 +38,10 @@ export function recordScalperEvent(state, signal, now=Date.now()) {
  const prior=state.scalperEvents[exitKey];
  const terminal=action!=='HOLD';
  const priorTerminal=prior&&prior.action!=='HOLD '+side.toUpperCase();
- if(priorTerminal&&!terminal)return {status:'TERMINAL_EXIT_PRESERVED',ticker,action:prior.action};
- if(prior&&prior.at>=at)return {status:'DUPLICATE_OR_OLDER_SIGNAL',ticker};
+ if(priorTerminal)return prior.at===at&&prior.action===normalized
+  ?{status:'DUPLICATE_RETRY',ticker}:{status:'TERMINAL_EXIT_PRESERVED',ticker,action:prior.action};
+ if(prior&&prior.at>=at)return prior.at===at&&prior.action===normalized
+  ?{status:'DUPLICATE_RETRY',ticker}:{status:'DUPLICATE_OR_OLDER_SIGNAL',ticker};
  state.scalperEvents[exitKey]={ticker,side,stage,action:normalized,entryReference:entry,exitBid,at,receivedAt:now,source:'pro-scalper'};
  return {status:'RECORDED',ticker,side};
 }
