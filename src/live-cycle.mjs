@@ -8,16 +8,17 @@ async function safeQuote(quoteFor,ticker,waitForDependencies){
 }
 export async function runLiveCycle({repo,client,signals,quoteFor,canTrade,championMode=false,waitForDependencies=false,signalStatus=()=>null,now=Date.now()}){
  const session=await repo.acquire(),state=session.state,persist=session.persist;
+ const accountSnapshot=()=>client.snapshot({includeTickers:[...new Set((state.intents||[]).map(i=>i.ticker).filter(Boolean))]});
  try{
   // A stop blocks entries immediately, but does not claim cancellation while an order is unknown.
   if(await repo.stopped()||state.stopped||!(typeof canTrade==='function'?canTrade(state):canTrade)){
    state.enabled=false;state.stopped=true;await persist(state);
    if(!state.intents.length)return {status:'STOPPED',cancelled:true};
-   try{reconcile(state,await client.snapshot());await persist(state);}catch{}
+   try{reconcile(state,await accountSnapshot());await persist(state);}catch{}
    return {status:'STOPPED',...await emergencyStop({state,client,persist})};
   }
   let snap;
-  try{snap=await client.snapshot();}catch(error){
+  try{snap=await accountSnapshot();}catch(error){
    if(!waitForDependencies||!(temporaryQuoteError(error)||/^KALSHI_HTTP_(401|403)$/.test(error.message)||error instanceof TypeError))throw error;
    return {status:'ARMED_WAITING',reason:/^KALSHI_HTTP_/.test(error.message)?error.message:'KALSHI_SNAPSHOT_UNAVAILABLE'};
   }
@@ -70,8 +71,8 @@ export async function runLiveCycle({repo,client,signals,quoteFor,canTrade,champi
    const reason=championMode?(championExit||(hardStop?'HARD_STOP_LOSS':null)||
     (protectorExit?'POSITION_PROTECTOR_'+protectorExit:null)):exitAction({...p,bidCents:quote[p.side+'Bid'],peakCents:state.peaks[p.ticker],profitPct:state.limits.profitPct,stopPct:state.limits.stopPct,trailPct:state.limits.trailPct,trailActivationPct:state.limits.trailActivationPct});
    if(reason||!state.limits.unlimitedBudgets&&risk.dailyLossCents+risk.openCostCents>=Math.min(state.limits.lossCents,championMode?300:Infinity)||quote.expiresAt-Date.now()<30000){
-    const intent=await submitIntent({state,client,persist,checkStopped:repo.stopped,snapshot:await client.snapshot(),signal:{ticker:p.ticker,at:Date.now()},quote,action:'sell',position:p});
-    reconcile(state,await client.snapshot());await persist(state);return {status:'EXIT_SUBMITTED',reason:reason||'RISK_OR_EXPIRY',id:intent.id};
+    const intent=await submitIntent({state,client,persist,checkStopped:repo.stopped,snapshot:await accountSnapshot(),signal:{ticker:p.ticker,at:Date.now()},quote,action:'sell',position:p});
+    reconcile(state,await accountSnapshot());await persist(state);return {status:'EXIT_SUBMITTED',reason:reason||'RISK_OR_EXPIRY',id:intent.id};
    }
   }
   if(!state.limits.unlimitedBudgets&&risk.dailyLossCents+risk.openCostCents>=Math.min(state.limits.lossCents,championMode?300:Infinity))return {status:'RISK_LIMIT',risk};
@@ -94,7 +95,7 @@ export async function runLiveCycle({repo,client,signals,quoteFor,canTrade,champi
    try{
     // Reuse the reconciled account read when it is still fresh after quote retrieval.
     const snapshotAge=Date.now()-snap.at;
-    const entrySnapshot=snap.complete===true&&snapshotAge>=0&&snapshotAge<=1500?snap:await client.snapshot();
+    const entrySnapshot=snap.complete===true&&snapshotAge>=0&&snapshotAge<=1500?snap:await accountSnapshot();
     // A Pro Scalper call remains eligible for a short delivery/reconciliation
     // delay. Stamp execution freshness only after the current quote and complete
     // account snapshot are ready; retain the original signal time for audit.
@@ -105,12 +106,12 @@ export async function runLiveCycle({repo,client,signals,quoteFor,canTrade,champi
      'LATE_ENTRY','INVALID_SPREAD','STALE_OR_WRONG_MARKET','STALE_BEFORE_SUBMISSION'].includes(error.message))throw error;
     return {status:'ARMED_WAITING',reason:error.message,ticker:signal.ticker,risk};
    }
-   reconcile(state,await client.snapshot());await persist(state);return {status:'ENTRY_SUBMITTED',id:intent.id};
+   reconcile(state,await accountSnapshot());await persist(state);return {status:'ENTRY_SUBMITTED',id:intent.id};
   }
   return waitForDependencies?{status:'ARMED_WAITING',reason:waitingReason,risk}:{status:'MONITORING',risk};
  }catch(e){state.enabled=false;state.stopped=true;state.failure=e.message;await repo.stop();await persist(state);throw e;}
  finally{
   // STOP arriving during the exchange request is drained before releasing the lock.
-  try{if(await repo.stopped()&&state.intents.length){try{reconcile(state,await client.snapshot());await persist(state);}catch{}await emergencyStop({state,client,persist});}}finally{await session.release();}
+  try{if(await repo.stopped()&&state.intents.length){try{reconcile(state,await accountSnapshot());await persist(state);}catch{}await emergencyStop({state,client,persist});}}finally{await session.release();}
  }
 }
