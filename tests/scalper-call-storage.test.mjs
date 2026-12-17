@@ -18,8 +18,8 @@ test('expired and malformed stored calls do not restore',()=>{
  }
 });
 
-test('an unexpired browser-only BTC call cannot override the shared account call',()=>{
+test('an unexpired BTC call is restored as a display fallback for server reconciliation',()=>{
  const saved=JSON.stringify([{coin:'BTC',expiresAt:Date.now()+60000,position:{ticker:'KXBTC15M-TEST',side:'down',entry:53,exit:null}}]);
  const result=runInNewContext(code+'\npositions.size',{localStorage:{getItem:()=>saved}});
- assert.equal(result,0);
+ assert.equal(result,1);
 });

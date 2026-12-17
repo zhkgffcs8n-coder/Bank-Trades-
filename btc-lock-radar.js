@@ -918,7 +918,7 @@ function restoreScalpPositions(storage,now=Date.now()){
     if(!Array.isArray(rows))return restored;
     for(const row of rows.slice(0,8)){
       const p=row?.position;
-      if(!/^(ETH|SOL|XRP|DOGE|BNB|HYPE|ZEC)$/.test(row?.coin)||
+      if(!/^(BTC|ETH|SOL|XRP|DOGE|BNB|HYPE|ZEC)$/.test(row?.coin)||
          !p?.ticker?.startsWith('KX'+row.coin+'15M-')||!['up','down'].includes(p.side)||
          !Number.isFinite(p.entry)||p.entry<=0||p.entry>=100||
          !Number.isFinite(row.expiresAt)||row.expiresAt<=now||row.expiresAt>now+900000||
@@ -938,7 +938,7 @@ function persistScalpPosition(coin,position,market,left){
   try{
     const previous=JSON.parse(localStorage.getItem(scalpStorageKey)||'[]');
     const rows=Array.isArray(previous)?previous:[];
-    const saved=rows.filter(row=>row.coin!=='BTC'&&row.coin!==coin&&row.expiresAt>Date.now());
+    const saved=rows.filter(row=>row.coin!==coin&&row.expiresAt>Date.now());
     saved.push({coin,position:{...position},expiresAt});
     localStorage.setItem(scalpStorageKey,JSON.stringify(saved.slice(-8)));
   }catch{}
@@ -1123,8 +1123,12 @@ function applySharedBtcCall(position){
   const current=positions.get('BTC');
   const sameRound=current?.ticker===position.ticker;
   // A response already in flight can finish after a newer call or exit.
-  if(current&&(current.entryAt>position.entryAt||(sameRound&&(current.exit||!position.exit))))return;
+  if(current&&sameRound&&current.exit&&!position.exit)return;
+  if(current&&!sameRound&&current.entryAt>position.entryAt)return;
+  // For the same 15-minute ticker, the server's first accepted call is canonical.
+  // A fresh browser calculation after a deploy must never replace it with a later ask.
   positions.set('BTC',position);
+  persistScalpPosition('BTC',position,{close_time:new Date(position.expiresAt).toISOString()},0);
   if(!sameRound){
     // Forward the official entry immediately; entry execution must not wait
     // for the separate BTC order-book display/exit-bid refresh to finish.
@@ -1575,4 +1579,7 @@ window.addEventListener('pageshow',refreshBtcEntryInputs);
 window.addEventListener('online',refreshBtcEntryInputs);
 evaluate();setInterval(()=>{if(!document.hidden&&selectedCoin==='BTC')evaluate()},5000);
 setInterval(()=>{if(!document.hidden&&selectedCoin!=='BTC')evaluate()},30000);
+// Restore the server-locked BTC call on load and poll for server-confirmed exits.
+void refreshSharedBtcCall();
+setInterval(()=>{if(!document.hidden&&selectedCoin==='BTC')void refreshSharedBtcCall();},5000);
 })();

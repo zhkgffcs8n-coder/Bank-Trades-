@@ -89,7 +89,7 @@ test('late joins retain the locked entry and exit and ignore a stale response', 
     positions, btcEntryMarket: {ticker: 'KXBTC15M-STALE'}, reversalReadings: new Map(), selectedCoin: 'BTC',
     Date: class extends Date { static now() { return now + 400000; } },
     performance: { now: () => 1000 },
-    document: { hidden: false }, refreshBtcScalpBook() {}, refreshScalpExit() { return true; },
+    document: { hidden: false }, persistScalpPosition() {}, refreshBtcScalpBook() {}, refreshScalpExit() { return true; },
     showingScalpBuyAlert() { return false; }, btcScalpVoiceTarget() { return 61.2; }, AbortSignal,
     fetch: async () => ({ ok: true, json: async () => ({ position: response, serverTime: now }) }),
     window: { dispatchEvent: event => voice.push(event.detail) },
@@ -103,4 +103,9 @@ test('late joins retain the locked entry and exit and ignore a stale response', 
   assert.equal(voice[0].restored, true);
   browser.applySharedBtcCall(entry);
   assert.deepEqual(positions.get('BTC'), exit);
+  // A later browser-side BUY calculation for the same ticker cannot replace the server-locked call.
+  const laterEntry={...entry,entryAt:now-1000,entry:80};
+  positions.set('BTC',laterEntry);
+  browser.applySharedBtcCall(entry);
+  assert.deepEqual(positions.get('BTC'),entry);
 });
