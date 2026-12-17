@@ -36,6 +36,18 @@ legacyTitle.textContent='V5–V7 research details';
 legacyResearch.append(legacyTitle,researchReadouts);
 const predatorSlot=document.createElement('div');
 scalper.append(v8Readouts,predatorSlot,v8Scoreboard,legacyResearch);
+ // Replace the three visible A/B/C bot panels with the live one-second chart.
+ // The engines continue running in the background; only their UI readouts are hidden.
+ const proChartPanel=document.getElementById('proScalperOneSecondChart');
+ v8Readouts.hidden=true;
+ v8Readouts.setAttribute('aria-hidden','true');
+ v8Scoreboard.hidden=true;
+ v8Scoreboard.setAttribute('aria-hidden','true');
+ if(proChartPanel){
+  proChartPanel.classList.remove('card');
+  proChartPanel.style.cssText='box-sizing:border-box;margin:14px 0 8px;padding:14px;border:1px solid #294765;border-radius:14px;background:#081525;color:#f8fafc;width:100%';
+  scalper.insertBefore(proChartPanel,predatorSlot);
+ }
 const superTracker=document.createElement('details');
 superTracker.className='bt-command-research';
 const trackerTitle=document.createElement('summary');
