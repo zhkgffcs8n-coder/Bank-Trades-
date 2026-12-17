@@ -13,7 +13,7 @@ export function qualifiesLiveEntry(signal,mode='balanced'){
   ['BUY UP','BUY DOWN'].includes(signal.action)&&signal.entryGate?.finalAction===signal.action&&
   Number.isFinite(signal.score)&&signal.score>=ENTRY_MODES[mode];
 }
-export function initialState(){return {enabled:false,stopped:true,intents:[],limits:{orderCents:100,dailyCents:500,lossCents:200,maxPositions:5,profitPct:15,stopPct:8,trailPct:4,trailActivationPct:5},spent:{}};}
+export function initialState(){return {enabled:false,stopped:true,intents:[],limits:{orderCents:100,dailyCents:500,lossCents:300,maxPositions:5,profitPct:15,stopPct:8,trailPct:4,trailActivationPct:5},spent:{}};}
 export function validateLimits(l){
  for(const key of ['orderCents','maxPositions','profitPct','stopPct',...(l?.unlimitedBudgets===true?[]:['dailyCents','lossCents'])])if(!Number.isSafeInteger(l?.[key])||l[key]<=0)throw Error('INVALID_LIMIT_'+key);
  for(const key of ['trailPct','trailActivationPct'])if(l[key]!==undefined&&(!Number.isSafeInteger(l[key])||l[key]<1||l[key]>100))throw Error('INVALID_LIMIT_'+key);
