@@ -12,7 +12,7 @@ export default async req=>{try{
   const {state,lock}=await repo.read(),heartbeat=await db.get('heartbeat/'+user.id,{type:'json'}),schedulerHeartbeat=await db.get('scheduler-heartbeat',{type:'json'});
   let tradeView={status:'UNAVAILABLE',reason:'ACCOUNT_SNAPSHOT_NOT_CHECKED',positions:[],history:[]};
   try{
-   const exchange=await trader.client(false),snapshot=await exchange.snapshot(),viewState=structuredClone(state);
+   const exchange=await trader.client(false),viewState=structuredClone(state),snapshot=await exchange.snapshot({includeTickers:[...new Set((viewState.intents||[]).map(i=>i.ticker).filter(Boolean))]});
    reconcile(viewState,snapshot);
    const risk=accountRisk(viewState,snapshot);
    const positions=[];
@@ -70,7 +70,7 @@ export default async req=>{try{
   if(staleLock&&(beforeRecovery.state.enabled===true||(!beforeRecovery.state.protectionOnly&&unresolvedBefore))){
    try{
     const readClient=await trader.client(false);
-    exchangeSnapshot=await readClient.snapshot();
+    exchangeSnapshot=await readClient.snapshot({includeTickers:[...new Set((beforeRecovery.state.intents||[]).map(i=>i.ticker).filter(Boolean))]});
    }catch(error){
     return json({enabled:false,error:'STALE_LOCK_EXCHANGE_VERIFICATION_FAILED',
      reason:/^[A-Z0-9_:.-]{2,80}$/.test(error.message||'')?error.message:'KALSHI_SNAPSHOT_UNAVAILABLE'},409);
@@ -103,7 +103,7 @@ export default async req=>{try{
    // A force-flat check stops new entries first, then trusts only a fresh,
    // complete production Kalshi snapshot. It never closes or deletes exchange trades.
    if(action==='force-flat-check'&&state.enabled){state.enabled=false;state.stopped=true;}
-   const exchange=await trader.client(false),snapshot=await exchange.snapshot();
+   const exchange=await trader.client(false),snapshot=await exchange.snapshot({includeTickers:[...new Set((state.intents||[]).map(i=>i.ticker).filter(Boolean))]});
    if(action==='force-flat-check'){
     if(!snapshot?.complete||!Number.isFinite(snapshot.at)||Date.now()-snapshot.at<0||Date.now()-snapshot.at>10000)
      fail(409,'KALSHI_SNAPSHOT_NOT_FRESH_OR_COMPLETE');
