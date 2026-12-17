@@ -1186,11 +1186,9 @@ function scalp(market,left,side,strong,quotes,feed,evidence){
       return;
     }
     tracked={ticker,side:entrySide,entry:quotes[entrySide].ask,entryAt:Date.now(),exit:null,expiresAt:Date.parse(market.close_time)||Date.now()+left*1000};
-    if(selectedCoin==='BTC'){
-      showScalp('WAIT · Confirming shared BTC call');
-      void publishSharedBtcCall(tracked);
-      return;
-    }
+    // Restore the original browser Pro Scalper decision path for BTC.
+    // Do not wait for the separate server sampler to independently agree:
+    // the official decision below is forwarded directly to live execution.
     positions.set(selectedCoin,tracked);
     reversalReadings.delete(selectedCoin);
     entered=true;
@@ -1426,7 +1424,6 @@ async function refreshBtcDirection(){
 }
 function refreshBtcEntryInputs(){
   if(selectedCoin!=='BTC'||document.hidden)return;
-  void refreshSharedBtcCall();
   void refreshBtcDirection();
   if(btcListingPending||scalpNow()-Date.parse(btcEntryMarket?.quote_received_at)<1250)return;
   btcListingPending=true;
