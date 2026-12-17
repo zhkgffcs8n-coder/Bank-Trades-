@@ -918,7 +918,7 @@ function restoreScalpPositions(storage,now=Date.now()){
     if(!Array.isArray(rows))return restored;
     for(const row of rows.slice(0,8)){
       const p=row?.position;
-      if(!/^(ETH|SOL|XRP|DOGE|BNB|HYPE|ZEC)$/.test(row?.coin)||
+      if(!/^(BTC|ETH|SOL|XRP|DOGE|BNB|HYPE|ZEC)$/.test(row?.coin)||
          !p?.ticker?.startsWith('KX'+row.coin+'15M-')||!['up','down'].includes(p.side)||
          !Number.isFinite(p.entry)||p.entry<=0||p.entry>=100||
          !Number.isFinite(row.expiresAt)||row.expiresAt<=now||row.expiresAt>now+900000||
