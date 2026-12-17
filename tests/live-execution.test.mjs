@@ -261,3 +261,16 @@ test('reconcile automatically recognizes a fully filled manual Kalshi exit from 
  assert.equal(accountRisk(state,snap).open.length,0);
  assert.equal(result.positions.get(ticker),undefined);
 });
+
+test('Pro Scalper locks the first direction for a round and preserves terminal exits',async()=>{
+ const {recordScalperEvent}=await import('../src/live-execution.mjs');
+ const state={scalperEvents:{}},base={ticker:'KXBTC15M-ROUND-1',side:'down',stage:'entry',action:'BUY',entry:60,at:1000};
+ assert.equal(recordScalperEvent(state,base,1001).status,'RECORDED');
+ assert.equal(recordScalperEvent(state,{...base,side:'up',entry:43,at:1100},1101).status,'ROUND_DIRECTION_LOCKED');
+ assert.equal(state.scalperEvents['entry:'+base.ticker].side,'down');
+ assert.equal(recordScalperEvent(state,{...base,stage:'exit',action:'HOLD',exitBid:55,at:1200},1201).status,'RECORDED');
+ assert.equal(recordScalperEvent(state,{...base,stage:'exit',action:'TAKE PROFIT',exitBid:70,at:1300},1301).status,'RECORDED');
+ assert.equal(recordScalperEvent(state,{...base,stage:'exit',action:'HOLD',exitBid:69,at:1400},1401).status,'TERMINAL_EXIT_PRESERVED');
+ assert.equal(state.scalperEvents['exit:'+base.ticker].action,'TAKE PROFIT DOWN');
+ assert.equal(recordScalperEvent(state,{...base,side:'up',stage:'exit',action:'SELL FAST',exitBid:40,at:1500},1501).status,'EXIT_DOES_NOT_MATCH_LOCKED_ENTRY');
+});
