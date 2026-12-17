@@ -2,16 +2,17 @@ import { getUser } from '@netlify/identity';
 import { errorResponse, fail, json, member } from './lib/access.mjs';
 import { readBtcCall, sampleBtcCall } from './lib/btc-scalper-call.mjs';
 import { liveScalperEvent } from './lib/tradingview-btc.mjs';
-import { liveStore, runtime } from './lib/live-runtime.mjs';
+import { traderStore, createNetlifyTrader } from './lib/netlify-auto-trader.mjs';
 
 async function deliverOfficialCall(userId, position) {
   const signal = liveScalperEvent(position, Date.now());
   if (!signal) return null;
-  const owner = await liveStore().get('runner-owner', { type: 'json' });
+  const store = traderStore();
+  const owner = await store.get('runner-owner', { type: 'json' });
   if (!owner?.userId || owner.userId !== userId) return null;
-  const live = await runtime(userId);
-  const result = await live.acceptScalperEvent(signal);
-  await live.db.setJSON('official-scalper-delivery/' + userId, {
+  const trader = await createNetlifyTrader(userId);
+  const result = await trader.accept(signal);
+  await trader.db.setJSON('official-scalper-delivery/' + userId, {
     at: Date.now(), signalAt: signal.at, ticker: signal.ticker,
     stage: signal.stage, action: signal.action, outcome: result.status || 'UNKNOWN',
     reason: result.reason || null
