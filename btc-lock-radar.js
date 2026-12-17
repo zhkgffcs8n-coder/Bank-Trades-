@@ -938,7 +938,7 @@ function persistScalpPosition(coin,position,market,left){
   try{
     const previous=JSON.parse(localStorage.getItem(scalpStorageKey)||'[]');
     const rows=Array.isArray(previous)?previous:[];
-    const saved=rows.filter(row=>row.coin!=='BTC'&&row.coin!==coin&&row.expiresAt>Date.now());
+    const saved=rows.filter(row=>row.coin!==coin&&row.expiresAt>Date.now());
     saved.push({coin,position:{...position},expiresAt});
     localStorage.setItem(scalpStorageKey,JSON.stringify(saved.slice(-8)));
   }catch{}
@@ -1123,8 +1123,11 @@ function applySharedBtcCall(position){
   const current=positions.get('BTC');
   const sameRound=current?.ticker===position.ticker;
   // A response already in flight can finish after a newer call or exit.
-  if(current&&(current.entryAt>position.entryAt||(sameRound&&(current.exit||!position.exit))))return;
+  if(current&&sameRound&&current.exit&&!position.exit)return;
+  // The server's first accepted call is canonical for this 15-minute ticker;
+  // a browser recalculation after a deploy must not replace its entry/side.
   positions.set('BTC',position);
+  persistScalpPosition('BTC',position,{close_time:new Date(position.expiresAt).toISOString()},Math.max(0,(position.expiresAt-now)/1000));
   if(!sameRound){
     // Forward the official entry immediately; entry execution must not wait
     // for the separate BTC order-book display/exit-bid refresh to finish.
@@ -1151,7 +1154,7 @@ function applySharedBtcCall(position){
 }
 async function refreshSharedBtcCall(){
   const current=positions.get('BTC');
-  if(selectedCoin!=='BTC'||document.hidden||sharedBtcReadPending||(current?.exit&&current.expiresAt>scalpNow()))return;
+  if(selectedCoin!=='BTC'||document.hidden||sharedBtcReadPending)return;
   sharedBtcReadPending=true;
   const hasMonotonicClock=typeof performance!=='undefined';
   const requestedAt=hasMonotonicClock?performance.now():null;
@@ -1573,6 +1576,6 @@ setInterval(refreshBtcEntryInputs,1000);
 document.addEventListener('visibilitychange',refreshBtcEntryInputs);
 window.addEventListener('pageshow',refreshBtcEntryInputs);
 window.addEventListener('online',refreshBtcEntryInputs);
-evaluate();setInterval(()=>{if(!document.hidden&&selectedCoin==='BTC')evaluate()},5000);
+evaluate();\n// Restore the canonical server call after page load and keep it synchronized across deploys.\nvoid refreshSharedBtcCall();\nsetInterval(()=>{if(!document.hidden&&selectedCoin==='BTC'){evaluate();void refreshSharedBtcCall();}},5000);
 setInterval(()=>{if(!document.hidden&&selectedCoin!=='BTC')evaluate()},30000);
 })();
