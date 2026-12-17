@@ -55,7 +55,7 @@ export default async req=>{try{
  if(body.action==='scalper-event')return json(await trader.accept(body.signal));
  if(body.action==='tick')return json(await trader.tick());
  const action=body.action==='force-start'?'start':body.action;
- if(!['start','stop','emergency-stop','configure','reconcile'].includes(action))fail(400,'Invalid action');
+ if(!['start','stop','emergency-stop','configure','reconcile','force-flat-check'].includes(action))fail(400,'Invalid action');
  if(action==='start'&&!['START_REAL_MONEY_WITH_LIMITS','FORCE_START_REAL_MONEY_WITH_LIMITS'].includes(body.confirmation))
   return json({enabled:false,error:'EXPLICIT_LIVE_CONFIRMATION_REQUIRED'},409);
  if(action==='stop'||action==='emergency-stop')await repo.stop();
@@ -70,10 +70,35 @@ export default async req=>{try{
    if(body.entryMode!==undefined){if(!['easy','balanced','extreme'].includes(body.entryMode))fail(400,'Invalid entry mode');state.entryMode=body.entryMode;}
    await session.persist(state);return json({ok:true,limits:state.limits,entryMode:state.entryMode||'balanced'});
   }
-  if(action==='reconcile'){
+  if(action==='reconcile'||action==='force-flat-check'){
+   // A force-flat check stops new entries first, then trusts only a fresh,
+   // complete production Kalshi snapshot. It never closes or deletes exchange trades.
+   if(action==='force-flat-check'&&state.enabled){state.enabled=false;state.stopped=true;}
    const exchange=await trader.client(false),snapshot=await exchange.snapshot();
+   if(action==='force-flat-check'){
+    if(!snapshot?.complete||!Number.isFinite(snapshot.at)||Date.now()-snapshot.at<0||Date.now()-snapshot.at>10000)
+     fail(409,'KALSHI_SNAPSHOT_NOT_FRESH_OR_COMPLETE');
+    const open=(snapshot.positions||[]).filter(p=>Math.abs(Number(p.position_fp??p.position))>1e-7);
+    const resting=(snapshot.orders||[]).filter(o=>o.status==='resting');
+    if(open.length||resting.length)return json({verifiedFlat:false,reason:open.length?'KALSHI_OPEN_POSITIONS':'KALSHI_RESTING_ORDERS',
+      openPositions:open.map(p=>({ticker:p.ticker,quantity:p.position_fp??p.position})),
+      restingOrders:resting.map(o=>({ticker:o.ticker,orderId:o.order_id}))},409);
+    // PREPARED means no order receipt was persisted. Mark it aborted only after
+    // the complete exchange order list confirms its client id is absent.
+    const orderClientIds=new Set((snapshot.orders||[]).map(o=>o.client_order_id));
+    for(const intent of state.intents||[]){
+     if(intent.status==='PREPARED'&&!orderClientIds.has(intent.id))intent.status='ABORTED';
+    }
+   }
    reconcile(state,snapshot);state.risk=accountRisk(state,snapshot);state.lastReconciledAt=Date.now();
-   await session.persist(state);return json({reconciled:true,risk:state.risk,checkedAt:state.lastReconciledAt});
+   if(action==='force-flat-check'){
+    if(state.risk.open?.length)return json({verifiedFlat:false,reason:'BOT_LEDGER_NOT_FLAT',risk:state.risk},409);
+    state.enabled=false;state.stopped=true;state.scalperEvents={};
+   }
+   await session.persist(state);
+   return json(action==='force-flat-check'
+    ?{verifiedFlat:true,status:'ACCOUNT_VERIFIED_FLAT',risk:state.risk,checkedAt:state.lastReconciledAt,historyPreserved:true}
+    :{reconciled:true,risk:state.risk,checkedAt:state.lastReconciledAt});
   }
   if(action==='start'){
    // Require a fresh, complete authenticated production snapshot before arming.
