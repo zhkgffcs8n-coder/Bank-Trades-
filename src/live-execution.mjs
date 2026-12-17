@@ -8,6 +8,42 @@ export function releaseFailures(evidence,commit,now=Date.now()){
 export const ENTRY_MODES=Object.freeze({easy:70,balanced:60,extreme:0});
 // Absolute server-side ceilings. Persisted owner settings may be stricter, never looser.
 export const HARD_RISK_CAPS=Object.freeze({orderCents:100,dailyCents:500,lossCents:300,maxPositions:5,exposureCents:500});
+
+// Record one immutable Pro Scalper entry direction per 15-minute ticker.
+// Terminal exits may follow only for that same locked side; HOLD is telemetry,
+// never an exit instruction, and cannot overwrite a terminal exit.
+export function recordScalperEvent(state, signal, now=Date.now()) {
+ const {ticker,side,stage,action,entry,exitBid,at}=signal??{};
+ if(typeof ticker!=='string'||!['up','down'].includes(side)||
+    !['entry','exit'].includes(stage)||!Number.isFinite(at)||at>now||
+    !(Number.isFinite(entry)&&entry>0&&entry<100))return {status:'REJECTED_INVALID_OR_STALE_SIGNAL'};
+ const normalized=stage==='entry'?'BUY '+side.toUpperCase():action+' '+side.toUpperCase();
+ const entryKey='entry:'+ticker, exitKey='exit:'+ticker;
+ state.scalperEvents??={};
+ const locked=state.scalperEvents[entryKey];
+ if(stage==='entry'){
+  if(locked){
+   if(locked.side!==side||locked.action!=='BUY '+side.toUpperCase())
+    return {status:'ROUND_DIRECTION_LOCKED',ticker,lockedSide:locked.side};
+   if(locked.at===at)return {status:'DUPLICATE_RETRY',ticker};
+   return {status:'ROUND_ENTRY_ALREADY_RECORDED',ticker,lockedSide:locked.side};
+  }
+  state.scalperEvents[entryKey]={ticker,side,stage,action:normalized,entryReference:entry,at,receivedAt:now,source:'pro-scalper'};
+  return {status:'RECORDED',ticker,side};
+ }
+ if(!locked||locked.side!==side)return {status:'EXIT_DOES_NOT_MATCH_LOCKED_ENTRY',ticker};
+ if(!['HOLD','TAKE PROFIT','SELL FAST','TIME EXIT','EXIT'].includes(action)||
+    action!=='HOLD'&&(!Number.isFinite(exitBid)||exitBid<=0||exitBid>100))
+  return {status:'REJECTED_INVALID_EXIT',ticker};
+ const prior=state.scalperEvents[exitKey];
+ const terminal=action!=='HOLD';
+ const priorTerminal=prior&&prior.action!=='HOLD '+side.toUpperCase();
+ if(priorTerminal&&!terminal)return {status:'TERMINAL_EXIT_PRESERVED',ticker,action:prior.action};
+ if(prior&&prior.at>=at)return {status:'DUPLICATE_OR_OLDER_SIGNAL',ticker};
+ state.scalperEvents[exitKey]={ticker,side,stage,action:normalized,entryReference:entry,exitBid,at,receivedAt:now,source:'pro-scalper'};
+ return {status:'RECORDED',ticker,side};
+}
+
 export function qualifiesLiveEntry(signal,mode='balanced'){
  return Object.hasOwn(ENTRY_MODES,mode)&&signal.roundAssessment?.entryQualified===true&&
   ['BUY UP','BUY DOWN'].includes(signal.action)&&signal.entryGate?.finalAction===signal.action&&
