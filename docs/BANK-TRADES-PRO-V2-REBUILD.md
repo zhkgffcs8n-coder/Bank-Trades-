@@ -23,3 +23,9 @@ The initial V2 core and tests establish isolated empty state, fail-closed flat v
 - No stale local lock, old round identifier, or previous-round state may block the next round after verified flat reconciliation. Round state is keyed by exchange ticker/round ID and expires when that round is settled/closed.
 - Continuous scanning does not mean unconditional order placement. A new entry still requires fresh market data, verified Kalshi authentication/account snapshot, confirmed flat exposure, available risk budget, valid market, and idempotent order handling. Failed external dependencies cause a visible, actionable pause and automatic retry with backoff; they must never be bypassed.
 - A position or resting order in the exchange blocks a second entry. Daily spend/loss and maximum exposure limits remain hard stops.
+
+## Open-position continuity
+- An open position MUST NOT stop, pause, or disarm the continuous session. The worker continues market monitoring, position protection, round discovery, and round evaluation across rollover.
+- Preserve the one-open-position limit: while exposure exists, the bot must not stack another entry. It may evaluate and record the next round's signals, but entries remain gated until the existing position is closed/settled and a fresh Kalshi snapshot verifies flatness.
+- If an open position is held across multiple rounds, continue managing the actual held contract by its original ticker while independently monitoring the current round. Never confuse the new round ticker with the existing position ticker.
+- Account/auth/data failures pause new entries and surface an actionable error; they do not silently mark the position flat or erase the running session.
