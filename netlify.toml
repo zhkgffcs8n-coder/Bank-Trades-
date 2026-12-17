@@ -48,3 +48,9 @@
   to = "/.netlify/functions/market-history"
   status = 200
   force = true
+
+[[redirects]]
+  from = "/v2"
+  to = "/.netlify/functions/btp-v2-dashboard"
+  status = 200
+  force = true

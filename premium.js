@@ -677,6 +677,16 @@ async function refreshSharedSignalTable(){
   if(!Array.isArray(payload.results)||!Number.isFinite(ts)||Math.abs(Date.now()-ts)>90000)throw Error('Shared signals response invalid or stale');
   engineSignals=assets.map(asset=>payload.results.find(x=>x.asset===asset)||{asset,action:'WAIT',reason:'No signal returned for '+asset});
   rememberEntryCalls(engineSignals);
+  // Forward the existing server-authored Pro Scalper call into V2. V2 records
+  // it for paper evaluation only; this relay never submits a Kalshi order.
+  for(const signal of engineSignals){
+   if(!signal||!['BUY UP','BUY DOWN','HOLD UP','HOLD DOWN','TAKE PROFIT UP','TAKE PROFIT DOWN','SELL FAST UP','SELL FAST DOWN','TIME EXIT UP','TIME EXIT DOWN','EXIT UP','EXIT DOWN'].includes(signal.action)||typeof signal.ticker!=='string')continue;
+   const marketRow=latestPositionQuotes.find(x=>x.asset===signal.asset&&x.market?.ticker===signal.ticker);
+   const side=signal.action.endsWith('UP')?'up':'down';
+   const entryCents=signal.action.startsWith('BUY ')?price(marketRow?.market,side==='up'?'yes_ask':'no_ask'):null;
+   const at=Number(signal.timing?.decisionAt)||Number(signal.at)||Date.parse(payload.fetched_at);
+   fetch('/.netlify/functions/btp-v2-signal',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({asset:signal.asset,ticker:signal.ticker,action:signal.action,at,entryCents,engine:'PRO_SCALPER'})}).catch(()=>{});
+  }
   // Notify Learning Lab from the actual server response, not the unrelated quote UI event.
   window.dispatchEvent(new CustomEvent('banktrades:shared-signals',{detail:engineSignals}));
   window.__BANK_TRADES_SHARED_ERROR__=null;
