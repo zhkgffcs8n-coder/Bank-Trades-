@@ -166,7 +166,7 @@ export function reconcileManualExit(state,snapshot,mismatch,now=Date.now()){
  if(filledIntents.length!==1||buy.action!=='buy'||buy.filled!==Math.abs(botQuantity))return false;
  const side=botQuantity>0?'yes':'no';
  if(buy.side!==(side==='yes'?'up':'down'))return false;
- const settlement=snapshot.settlements.find(item=>item.ticker===ticker);
+ const settlement=(snapshot.settlements||[]).find(item=>item.ticker===ticker);
  const settledAt=settlement?Date.parse(settlement.settled_time):now;
  const fills=snapshot.fills.filter(fill=>(fill.ticker||fill.market_ticker)===ticker);
  const entryFills=fills.filter(fill=>fill.order_id===buy.orderId);
