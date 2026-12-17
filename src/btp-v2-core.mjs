@@ -80,3 +80,22 @@ export function evaluateRoundEntry({state,round,marketData,accountVerified,flat,
  if(!risk||risk.allowed!==true)return {scan:true,enter:false,reason:risk?.reason||'RISK_LIMIT_BLOCK'};
  return {scan:true,enter:true,reason:'ROUND_ENTRY_ALLOWED',ticker:round.ticker};
 }
+
+/**
+ * An open position never stops the continuous session or market/round scan.
+ * It only prevents another entry while the one-position limit is active.
+ * Position management (monitor, protect, exit, reconcile) remains enabled.
+ */
+export function evaluateContinuousCycle({state,round,marketData,accountVerified,openPositions,risk,now=Date.now()}){
+ if(!shouldScanRounds(state))return {sessionRunning:false,scan:false,managePositions:false,enter:false,reason:'SESSION_STOPPED'};
+ const positions=Array.isArray(openPositions)?openPositions:[];
+ const scan=Boolean(round&&typeof round.ticker==='string'&&round.ticker);
+ const marketFresh=Boolean(marketData&&marketData.complete===true&&Number.isFinite(marketData.at)&&now-marketData.at>=0&&now-marketData.at<=3000);
+ const canManage=accountVerified===true&&marketFresh;
+ if(!scan)return {sessionRunning:true,scan:false,managePositions:canManage,enter:false,reason:'ROUND_UNAVAILABLE'};
+ if(!marketFresh)return {sessionRunning:true,scan:true,managePositions:false,enter:false,reason:'FRESH_MARKET_DATA_REQUIRED'};
+ if(accountVerified!==true)return {sessionRunning:true,scan:true,managePositions:false,enter:false,reason:'KALSHI_ACCOUNT_NOT_VERIFIED'};
+ if(positions.length>0)return {sessionRunning:true,scan:true,managePositions:true,enter:false,reason:'POSITION_OPEN_MONITOR_AND_PROTECT'};
+ if(!risk||risk.allowed!==true)return {sessionRunning:true,scan:true,managePositions:true,enter:false,reason:risk?.reason||'RISK_LIMIT_BLOCK'};
+ return {sessionRunning:true,scan:true,managePositions:true,enter:true,reason:'ROUND_ENTRY_ALLOWED',ticker:round.ticker};
+}
