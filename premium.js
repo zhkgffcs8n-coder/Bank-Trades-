@@ -1088,8 +1088,10 @@ function mountManualPositionPanel(){
         const total=document.createElement('p');total.textContent='TOTAL OPEN P&L '+(valued?(totalCents>=0?'+':'−')+'$'+(Math.abs(totalCents)/100).toFixed(2):'WAITING FOR LIVE BIDS')+' · '+totalQty+' contracts';accountList.append(total);
       }
     }catch(error){
-      start.disabled=true;stop.disabled=true;liveState.textContent='● AUTO TRADING STATUS UNAVAILABLE';liveState.style.borderColor='#f59e0b';liveState.style.background='#78350f';
-      actionStatus.textContent='STATUS UNAVAILABLE · '+error.message+' · START is validated by Netlify when pressed.';
+      // A failed status read must not permanently disable START. The POST
+      // endpoint performs its own owner, snapshot, risk and lock validation.
+      start.disabled=false;stop.disabled=true;liveState.textContent='● AUTO TRADING STATUS UNAVAILABLE';liveState.style.borderColor='#f59e0b';liveState.style.background='#78350f';
+      actionStatus.textContent='STATUS UNAVAILABLE · '+error.message+' · You can still press START; Netlify will validate the account before arming.';
       actionStatus.style.color='#fbbf24';
     }
   }
