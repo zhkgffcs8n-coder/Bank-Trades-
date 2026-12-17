@@ -264,7 +264,7 @@ test('reconcile automatically recognizes a fully filled manual Kalshi exit from 
 
 test('Pro Scalper locks the first direction for a round and preserves terminal exits',async()=>{
  const {recordScalperEvent}=await import('../src/live-execution.mjs');
- const state={scalperEvents:{}},base={ticker:'KXBTC15M-ROUND-1',side:'down',stage:'entry',action:'BUY',entry:60,at:1000};
+ const state={scalperEvents:{}},base={ticker:'KXBTC15M-ROUND-1',side:'down',stage:'entry',action:'BUY',entry:60,at:1000,expiresAt:901000};
  assert.equal(recordScalperEvent(state,base,1001).status,'RECORDED');
  assert.equal(recordScalperEvent(state,{...base,side:'up',entry:43,at:1100},1101).status,'ROUND_DIRECTION_LOCKED');
  assert.equal(state.scalperEvents['entry:'+base.ticker].side,'down');
