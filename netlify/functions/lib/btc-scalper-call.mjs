@@ -147,7 +147,7 @@ async function sampleLatestCall(alert) {
   const open = Date.parse(market.open_time), close = Date.parse(market.close_time);
   const feed = assessAlert(candle, open, close, now);
   const freshDirection = feed.status === 'FRESH' && ['UP', 'DOWN'].includes(feed.direction);
-  if (!current && useTradingView && (!freshDirection || close - now > 840000 || close - now < 420000)) return null;
+  if (!current && useTradingView && (!freshDirection || close - now < 180000)) return null;
   const spot = (!current && !useTradingView) || (current && !freshDirection) ? await readSpot() : null;
   const requestedAt = Date.now();
   const result = await marketData({ mode: 'orderbook', live: '1', ticker: market.ticker });
