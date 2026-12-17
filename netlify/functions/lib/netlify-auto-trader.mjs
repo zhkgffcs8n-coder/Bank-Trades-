@@ -61,6 +61,7 @@ export async function createNetlifyTrader(userId) {
               live.intents=[];
               live.risk={day:new Date().toISOString().slice(0,10),dailyLossCents:live.risk?.dailyLossCents??0,openCostCents:0,open:[]};
               live.lastReconciledAt=snapshot.at;
+              live.riskArchiveCutoffAt=snapshot.at;
               await session.persist(live);
               state=live;
             }
