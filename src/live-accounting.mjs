@@ -41,7 +41,9 @@ function calculateAccount(state,snapshot,now,history){
   }
  }
  for(const t of trades.values()){
-  const settlement=settlementFor(snapshot,t.ticker,t.side==='up'?t.qty:-t.qty,{manualExit:t.manualExit});
+  // A fully exited trade has no remaining settlement exposure. Historical
+  // settlement rows must not reopen or invalidate its closed-fill accounting.
+  const settlement=t.qty>1e-7?settlementFor(snapshot,t.ticker,t.side==='up'?t.qty:-t.qty,{manualExit:t.manualExit}):null;
   if(settlement){const pnl=(t.manualExit&&Number(settlement.yes_count_fp)===0&&Number(settlement.no_count_fp)===0?0:Number(settlement.revenue))-t.cost-numeric(settlement.fee_cost,'SETTLEMENT_FEES')*100;t.net+=pnl;t.lastAt=Date.parse(settlement.settled_time);if(dayOf(t.lastAt)===today)dailyLossCents+=Math.max(0,-pnl);t.qty=0;t.cost=0;}
  }
  if(history)return [...trades.values()].filter(t=>t.bought>0).sort((a,b)=>b.lastAt-a.lastAt).slice(0,8)
@@ -58,6 +60,6 @@ export function accountRisk(state,snapshot,now=Date.now()){
 export function confirmedTradeHistory(state,now=Date.now()){
  const evidence=state.evidence;
  if(!evidence?.fills?.length)return [];
- const intents=state.intents.filter(intent=>intent.status==='RECONCILED');
+ const intents=[...(state.archivedIntents||[]),...state.intents].filter(intent=>intent.status==='RECONCILED');
  return calculateAccount({intents},evidence,now,true);
 }
