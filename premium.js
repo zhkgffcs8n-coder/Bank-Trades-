@@ -1066,7 +1066,7 @@ function mountManualPositionPanel(){
         ?'🟢 LIVE · NETLIFY AUTO TRADER ARMED · '+(live.heartbeat?.status||'WAITING FOR SIGNAL').replaceAll('_',' ')
         :protectionOnly?'🟢 EXIT-ONLY PROTECTION ARMED · no new entries · '+(d.heartbeat?.result?.status||'WAITING FOR NEXT CHECK').replaceAll('_',' ')
         :live.schedulerHeartbeat?.status==='FAILED'?'NETLIFY SCHEDULER ERROR · '+String(live.schedulerHeartbeat.reason||'UNKNOWN').replaceAll('_',' ')
-        :protectionOnly?'Exit-only protection is armed. Press START PROTECTION to upgrade to full Pro Scalper auto trading.':'Live auto-trading is off. FORCE START arms the Netlify auto trader; STOP PROTECTION turns it off.';
+        :protectionOnly?'Exit-only protection is armed. Press FORCE START to upgrade to full Pro Scalper auto trading.':'Live auto-trading is off. FORCE START arms the Netlify auto trader; STOP PROTECTION turns it off.';
       actionStatus.style.color=fullLive||protectionOnly?'#4ade80':'#cbd5e1';
       accountList.replaceChildren();
       if(d.manualPositionsError){
