@@ -76,7 +76,7 @@ export default async req=>{try{
      reason:/^[A-Z0-9_:.-]{2,80}$/.test(error.message||'')?error.message:'KALSHI_SNAPSHOT_UNAVAILABLE'},409);
    }
   }
-  const recovery=await repo.recoverStaleLock({maxAgeMs:300000,exchangeSnapshot});
+  const recovery=await repo.recoverStaleLock({maxAgeMs:300000,exchangeSnapshot,allowVerifiedFlatReset:action==='force-flat-check'});
   if(!recovery.recovered&&!['NO_LOCK','LOCK_NOT_STALE'].includes(recovery.reason))
    return json({enabled:false,error:recovery.reason,reason:recovery.reason},409);
  }
