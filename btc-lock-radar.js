@@ -1166,8 +1166,8 @@ function scalp(market,left,side,strong,quotes,feed,evidence){
     let entrySide=side;
     if(feed?.enabled){
       const age=scalpNow(selectedCoin)-feed.candleCloseAt;
-      if(left<180){
-        showScalp('NO ENTRY · Kalshi round is inside the final 3 minutes');
+      if(left>840||left<420){
+        showScalp('NO ENTRY · TradingView BTC entry window: 14:00–7:00 left');
         return;
       }
       if(feed.ticker!==ticker||feed.status!=='FRESH'||!(age>=0&&age<=20000)||
