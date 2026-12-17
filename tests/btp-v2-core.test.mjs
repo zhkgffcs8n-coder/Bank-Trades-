@@ -50,3 +50,18 @@ test('continuous session scans but does not bypass safety gates for entries',asy
  assert.equal(evaluateRoundEntry({...base,flat:false}).reason,'POSITION_NOT_FLAT');
  assert.equal(evaluateRoundEntry({...base,risk:{allowed:false,reason:'DAILY_LOSS_LIMIT'}}).reason,'DAILY_LOSS_LIMIT');
 });
+
+test('open position does not stop continuous round scanning or position management, but blocks stacking',async()=>{
+ const {startContinuousSession,evaluateContinuousCycle}=await import('../src/btp-v2-core.mjs');
+ const state=startContinuousSession(initialV2State());
+ const result=evaluateContinuousCycle({state,round:{ticker:'BTC-ROUND-3'},marketData:{complete:true,at:Date.now()},accountVerified:true,openPositions:[{ticker:'BTC-ROUND-2',quantity:1}],risk:{allowed:true}});
+ assert.equal(result.sessionRunning,true);assert.equal(result.scan,true);assert.equal(result.managePositions,true);assert.equal(result.enter,false);assert.equal(result.reason,'POSITION_OPEN_MONITOR_AND_PROTECT');
+});
+test('open position may continue across round rollover without re-arming session',async()=>{
+ const {startContinuousSession,evaluateContinuousCycle}=await import('../src/btp-v2-core.mjs');
+ const state=startContinuousSession(initialV2State());
+ for(const ticker of ['BTC-ROUND-4','BTC-ROUND-5']){
+  const result=evaluateContinuousCycle({state,round:{ticker},marketData:{complete:true,at:Date.now()},accountVerified:true,openPositions:[{ticker:'BTC-ROUND-3',quantity:1}],risk:{allowed:true}});
+  assert.equal(result.scan,true);assert.equal(result.managePositions,true);assert.equal(result.enter,false);
+ }
+});
