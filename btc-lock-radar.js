@@ -39,11 +39,12 @@ scalper.append(v8Readouts,predatorSlot,v8Scoreboard,legacyResearch);
  // Replace the three visible A/B/C bot panels with the live one-second chart.
  // The engines continue running in the background; only their UI readouts are hidden.
  const proChartPanel=document.getElementById('proScalperOneSecondChart');
- // Keep the original A/B/C Pro Scalper call panels visible above the 1-second chart.
- v8Readouts.hidden=false;
- v8Readouts.removeAttribute('aria-hidden');
- v8Scoreboard.hidden=false;
- v8Scoreboard.removeAttribute('aria-hidden');
+ // Hide the internal A/B/C engine readouts while keeping all three engines running.
+ // The official Pro Scalper call at the top is rendered separately and remains untouched.
+ v8Readouts.hidden=true;
+ v8Readouts.setAttribute('aria-hidden','true');
+ v8Scoreboard.hidden=true;
+ v8Scoreboard.setAttribute('aria-hidden','true');
  if(proChartPanel){
   proChartPanel.classList.remove('card');
   proChartPanel.style.cssText='box-sizing:border-box;margin:14px 0 8px;padding:14px;border:1px solid #294765;border-radius:14px;background:#081525;color:#f8fafc;width:100%';
