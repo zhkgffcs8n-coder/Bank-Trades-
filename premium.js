@@ -1005,7 +1005,8 @@ function mountManualPositionPanel(){
   const liveStart=document.createElement('button');liveStart.type='button';liveStart.id='btLiveAutoMoneyStart';liveStart.textContent='⚡ FORCE START LIVE AUTO TRADING';liveStart.style.cssText='flex:1 1 100%;min-width:220px;padding:12px;border:2px solid #facc15;border-radius:12px;background:linear-gradient(120deg,#713f12,#854d0e);color:#fef3c7;font-weight:1000;font-size:14px';
   const start=document.createElement('button');start.type='button';start.id='btPositionProtectionStart';start.textContent='▶ START PROTECTION';start.style.cssText='flex:1;min-width:140px;padding:10px;border:2px solid #4ade80;border-radius:12px;background:#14532d;color:#dcfce7;font-weight:1000;font-size:13px';
   const stop=document.createElement('button');stop.type='button';stop.id='btPositionProtectionStop';stop.textContent='■ STOP PROTECTION';stop.style.cssText='flex:1;min-width:140px;padding:10px;border:2px solid #fb7185;border-radius:12px;background:#4c0519;color:#ffe4e6;font-weight:1000;font-size:13px';
-  controls.append(liveStart,start,stop);
+  const forceFlat=document.createElement('button');forceFlat.type='button';forceFlat.id='btForceKalshiFlatCheck';forceFlat.textContent='✓ FORCE RECHECK — ACCOUNT FLAT';forceFlat.style.cssText='flex:1 1 100%;min-width:220px;padding:12px;border:2px solid #4ade80;border-radius:12px;background:linear-gradient(120deg,#14532d,#166534);color:#dcfce7;font-weight:1000;font-size:14px';
+  controls.append(liveStart,start,stop,forceFlat);
   const actionStatus=document.createElement('small');actionStatus.id='btPositionProtectionActionStatus';actionStatus.style.cssText='display:block;margin:5px 0 10px;font-size:11px;color:#cbd5e1';
   const accountHeading=document.createElement('strong');accountHeading.textContent='KALSHI ACCOUNT POSITIONS';accountHeading.style.cssText='display:block;margin:12px 0 6px;font-size:12px;color:#a7f3d0';
   const botPositions=document.createElement('div');botPositions.id='btNetlifyTradePositions';
@@ -1121,7 +1122,34 @@ function mountManualPositionPanel(){
       await refreshProtectionButtons();
     }catch(error){actionStatus.textContent='NOT STARTED: '+error.message;actionStatus.style.color='#fda4af';await refreshProtectionButtons();}
   }
+  async function forceFlatCheck(){
+    if(forceFlat.disabled)return;
+    if(!window.confirm('Stop new entries and verify your actual Kalshi account is flat? This will not close positions or delete trade history.'))return;
+    forceFlat.disabled=true;forceFlat.textContent='VERIFYING KALSHI ACCOUNT…';
+    actionStatus.textContent='Checking fresh Kalshi positions, orders and fills. No local position will be cleared unless the exchange confirms flat.';
+    actionStatus.style.color='#fbbf24';
+    try{
+      const response=await fetch('/.netlify/functions/netlify-auto-trader-control',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'force-flat-check'})});
+      const data=await response.json();
+      if(!response.ok){
+        const details=data.openPositions?.length?' · OPEN: '+data.openPositions.map(p=>p.ticker+' ('+p.quantity+')').join(', '):data.restingOrders?.length?' · RESTING ORDERS: '+data.restingOrders.map(o=>o.ticker).join(', '):'';
+        throw Error((data.error||data.reason||'Kalshi could not verify flat')+details);
+      }
+      if(data.verifiedFlat!==true)throw Error(data.reason||'ACCOUNT_NOT_VERIFIED_FLAT');
+      actionStatus.textContent='🟢 ACCOUNT VERIFIED FLAT · Kalshi snapshot refreshed · stale signals cleared · trade history preserved.';
+      actionStatus.style.color='#4ade80';
+      forceFlat.textContent='🟢 ACCOUNT VERIFIED FLAT · RECHECK';
+      await refreshProtectionButtons();
+      actionStatus.textContent='🟢 ACCOUNT VERIFIED FLAT · Kalshi snapshot refreshed · stale signals cleared · trade history preserved.';
+      actionStatus.style.color='#4ade80';
+    }catch(error){
+      actionStatus.textContent='🔴 FLAT NOT VERIFIED · '+error.message+' · No exchange positions or trade records were deleted.';
+      actionStatus.style.color='#fda4af';
+      forceFlat.textContent='↻ RETRY FORCE FLAT CHECK';
+    }finally{forceFlat.disabled=false;}
+  }
   liveStart.addEventListener('click',()=>protectionAction('force-start'));
+  forceFlat.addEventListener('click',forceFlatCheck);
   start.addEventListener('click',()=>protectionAction('protect-start'));
   stop.addEventListener('click',()=>protectionAction('protect-stop'));
   refreshProtectionButtons();setInterval(refreshProtectionButtons,15000);
