@@ -55,6 +55,7 @@ export default async req=>{try{
  if(body.action==='scalper-event')return json(await trader.accept(body.signal));
  if(body.action==='tick')return json(await trader.tick());
  const action=body.action==='force-start'?'start':body.action;
+ if(action==='force-flat-check')await repo.stop();
  if(!['start','stop','emergency-stop','configure','reconcile','force-flat-check'].includes(action))fail(400,'Invalid action');
  if(action==='start'&&!['START_REAL_MONEY_WITH_LIMITS','FORCE_START_REAL_MONEY_WITH_LIMITS'].includes(body.confirmation))
   return json({enabled:false,error:'EXPLICIT_LIVE_CONFIRMATION_REQUIRED'},409);
