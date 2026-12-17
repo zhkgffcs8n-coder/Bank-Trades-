@@ -66,7 +66,8 @@ export function reconcile(state,snapshot,now=Date.now()){
  for(const [ticker,qty] of positions)if(Math.abs(qty-(quantities.get(ticker)||0))>1e-7)throw Object.assign(Error('POSITION_MISMATCH_'+ticker),{positionMismatch:{ticker,botQuantity:quantities.get(ticker)||0,exchangeQuantity:qty}});
  for(const [ticker,qty] of quantities)if(Math.abs(qty-(positions.get(ticker)||0))>1e-7)throw Object.assign(Error('POSITION_MISSING_'+ticker),{positionMismatch:{ticker,botQuantity:qty,exchangeQuantity:positions.get(ticker)||0}});
  if(snapshot.orders.some(o=>o.status==='resting'&&!state.intents.some(i=>i.id===o.client_order_id)))throw Error('UNMANAGED_RESTING_ORDER');
- const ids=new Set(state.intents.map(i=>i.id)),orderIds=new Set(state.intents.map(i=>i.orderId)),tickers=new Set(state.intents.map(i=>i.ticker));
+ const evidenceIntents=[...(state.archivedIntents||[]),...state.intents];
+ const ids=new Set(evidenceIntents.map(i=>i.id)),orderIds=new Set(evidenceIntents.map(i=>i.orderId)),tickers=new Set(evidenceIntents.map(i=>i.ticker));
  state.evidence=structuredClone({orders:[...orders.values()].filter(o=>(ids.has(o.client_order_id)||orderIds.has(o.order_id))&&['executed','canceled'].includes(o.status)),fills:[...fills.values()].filter(f=>orderIds.has(f.order_id)),settlements:(snapshot.settlements||[]).filter(s=>tickers.has(s.ticker))});
  return {positions,orders,fills};
 }
