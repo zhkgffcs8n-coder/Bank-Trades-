@@ -997,9 +997,11 @@ function mountManualPositionPanel(){
   const status=document.createElement('div');status.id='btManualPositionStatus';status.style.cssText='font-size:12px;margin-bottom:8px';
   const liveState=document.createElement('div');liveState.id='btAutoTradeState';liveState.style.cssText='margin:8px 0;padding:9px 10px;border:2px solid #22c55e;border-radius:12px;background:#14532d;color:#dcfce7;text-align:center;font-weight:1000;font-size:13px';
   const controls=document.createElement('div');controls.id='btPositionProtectionControls';controls.style.cssText='display:flex;gap:8px;flex-wrap:nowrap;margin:10px 0';
+  const forceStart=document.createElement('button');forceStart.type='button';forceStart.id='btForceStartAutoTrading';forceStart.textContent='⚡ FORCE START AUTO TRADING';forceStart.style.cssText='flex:1.2;min-width:0;padding:10px 6px;border:2px solid #facc15;border-radius:12px;background:#854d0e;color:#fef3c7;font-weight:1000;font-size:13px';
   const start=document.createElement('button');start.type='button';start.id='btPositionProtectionStart';start.textContent='▶ START PROTECTION';start.style.cssText='flex:1;min-width:0;padding:10px 6px;border:2px solid #4ade80;border-radius:12px;background:#14532d;color:#dcfce7;font-weight:1000;font-size:13px';
   const stop=document.createElement('button');stop.type='button';stop.id='btPositionProtectionStop';stop.textContent='■ STOP PROTECTION';stop.style.cssText='flex:1;min-width:0;padding:10px 6px;border:2px solid #fb7185;border-radius:12px;background:#4c0519;color:#ffe4e6;font-weight:1000;font-size:13px';
-  controls.append(start,stop);
+  controls.style.flexWrap='wrap';
+  controls.append(forceStart,start,stop);
   const actionStatus=document.createElement('small');actionStatus.id='btPositionProtectionActionStatus';actionStatus.style.cssText='display:block;margin:5px 0 10px;font-size:11px;color:#cbd5e1';
   const accountHeading=document.createElement('strong');accountHeading.textContent='KALSHI ACCOUNT POSITIONS';accountHeading.style.cssText='display:block;margin:12px 0 6px;font-size:12px;color:#a7f3d0';
   const botPositions=document.createElement('div');botPositions.id='btNetlifyTradePositions';
@@ -1058,15 +1060,15 @@ function mountManualPositionPanel(){
       netlifyBotTradeView=live.tradeView||null;repaintNetlifyBotTradeView();
       const fullLive=live.enabled===true,protectionOnly=d.enabled===true&&d.protectionOnly===true;
       liveTraderEnabled=fullLive;
-      start.disabled=false;stop.disabled=!fullLive&&!protectionOnly&&!d.busy;
+      forceStart.disabled=false;start.disabled=false;stop.disabled=!fullLive&&!protectionOnly&&!d.busy;
       liveState.textContent=fullLive?'● LIVE · AUTO TRADING ARMED':protectionOnly?'● EXIT-ONLY PROTECTION ARMED':'● AUTO TRADING NOT ARMED';
       liveState.style.borderColor=fullLive||protectionOnly?'#22c55e':'#f59e0b';liveState.style.background=fullLive||protectionOnly?'#14532d':'#78350f';liveState.style.animation=fullLive?'bt-live-pulse 1.1s ease-in-out infinite':'none';
-      start.textContent=fullLive?'▶ FORCE START (ALREADY ARMED)':protectionOnly?'▶ FORCE START':'▶ FORCE START';
+      forceStart.textContent=fullLive?'⚡ AUTO TRADING ARMED':'⚡ FORCE START AUTO TRADING';
+      forceStart.style.opacity=fullLive?'.85':'1';
       actionStatus.textContent=fullLive
         ?'🟢 LIVE · NETLIFY AUTO TRADER ARMED · '+(live.heartbeat?.status||'WAITING FOR SIGNAL').replaceAll('_',' ')
-        :protectionOnly?'🟢 EXIT-ONLY PROTECTION ARMED · no new entries · '+(d.heartbeat?.result?.status||'WAITING FOR NEXT CHECK').replaceAll('_',' ')
         :live.schedulerHeartbeat?.status==='FAILED'?'NETLIFY SCHEDULER ERROR · '+String(live.schedulerHeartbeat.reason||'UNKNOWN').replaceAll('_',' ')
-        :protectionOnly?'Exit-only protection is armed. Press FORCE START to upgrade to full Pro Scalper auto trading.':'Live auto-trading is off. FORCE START arms the Netlify auto trader; STOP PROTECTION turns it off.';
+        :protectionOnly?'EXIT-ONLY PROTECTION IS ARMED · use yellow FORCE START AUTO TRADING to enable Pro Scalper entries.':'Yellow FORCE START AUTO TRADING arms Pro Scalper. Green START PROTECTION only protects existing positions.';
       actionStatus.style.color=fullLive||protectionOnly?'#4ade80':'#cbd5e1';
       accountList.replaceChildren();
       if(d.manualPositionsError){
@@ -1090,32 +1092,46 @@ function mountManualPositionPanel(){
     }catch(error){
       // A failed status read must not permanently disable START. The POST
       // endpoint performs its own owner, snapshot, risk and lock validation.
-      start.disabled=false;stop.disabled=true;liveState.textContent='● AUTO TRADING STATUS UNAVAILABLE';liveState.style.borderColor='#f59e0b';liveState.style.background='#78350f';
-      actionStatus.textContent='STATUS UNAVAILABLE · '+error.message+' · You can still press START; Netlify will validate the account before arming.';
+      forceStart.disabled=false;start.disabled=false;stop.disabled=true;liveState.textContent='● AUTO TRADING STATUS UNAVAILABLE';liveState.style.borderColor='#f59e0b';liveState.style.background='#78350f';
+      actionStatus.textContent='STATUS UNAVAILABLE · '+error.message+' · Yellow FORCE START remains available; Netlify will validate the account before arming.';
       actionStatus.style.color='#fbbf24';
     }
   }
   async function protectionAction(action){
     const isStart=action==='protect-start',stopLive=action==='protect-stop'&&liveTraderEnabled;
     if((stop.disabled&&action==='protect-stop'&&!stopLive))return;
-    if(isStart&&liveTraderEnabled){actionStatus.textContent='LIVE AUTO TRADING IS ALREADY ARMED · waiting for Pro Scalper signals.';actionStatus.style.color='#4ade80';return;}
-    if(isStart&&!window.confirm('FORCE START LIVE AUTO TRADING? It will follow qualified Pro Scalper signals until you press STOP PROTECTION. Limits: $1 per order, $5 daily spend, $3 daily loss, one open position, $5 max exposure.'))return;
+    if(isStart&&!window.confirm('START EXIT-ONLY PROTECTION? This manages verified existing positions; it does not open new trades.'))return;
     if(stopLive&&!window.confirm('STOP LIVE AUTO TRADING? New entries stop. Existing Kalshi positions are not automatically liquidated.'))return;
     if(!isStart&&!stopLive&&!window.confirm('STOP EXIT PROTECTION? Existing positions are not automatically liquidated.'))return;
     start.disabled=true;stop.disabled=true;
-    actionStatus.textContent=isStart?'Verifying Kalshi account and arming live auto trading…':'Stopping live execution…';
+    actionStatus.textContent=isStart?'Starting exit-only position protection…':'Stopping live execution…';
     try{
-      const endpoint=(isStart||stopLive)?'/.netlify/functions/netlify-auto-trader-control':'/.netlify/functions/kalshi-live-control';
-      const serverAction=isStart?'force-start':stopLive?'stop':action;
-      const confirmation=isStart?'START_REAL_MONEY_WITH_LIMITS':undefined;
+      const endpoint=stopLive?'/.netlify/functions/netlify-auto-trader-control':'/.netlify/functions/kalshi-live-control';
+      const serverAction=stopLive?'stop':action;
+      const confirmation=isStart?'START_POSITION_PROTECTION':undefined;
       const response=await fetch(endpoint,{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:serverAction,confirmation})});
       const data=await response.json();
       if(!response.ok)throw Error((data.error||'HTTP '+response.status)+(data.reason?' · '+data.reason:''));
-      actionStatus.textContent=isStart?'🟢 LIVE AUTO TRADING ARMED · '+(data.status||'WAITING FOR PRO SCALPER SIGNAL')+'. It stays armed until STOP PROTECTION.':'Live execution stopped. Existing positions were not liquidated.';
+      actionStatus.textContent=isStart?'🟢 EXIT-ONLY PROTECTION STARTED. Auto entries remain off.':'Live execution stopped. Existing positions were not liquidated.';
       actionStatus.style.color=isStart||stopLive?'#4ade80':'#fbbf24';
       await refreshProtectionButtons();
-    }catch(error){actionStatus.textContent='NOT STARTED: '+error.message;actionStatus.style.color='#fda4af';await refreshProtectionButtons();}
+    }catch(error){actionStatus.textContent='ACTION FAILED: '+error.message;actionStatus.style.color='#fda4af';await refreshProtectionButtons();}
   }
+  async function forceStartAutoTrading(){
+    if(liveTraderEnabled){actionStatus.textContent='LIVE AUTO TRADING IS ALREADY ARMED · waiting for Pro Scalper signals.';actionStatus.style.color='#4ade80';return;}
+    if(!window.confirm('FORCE START LIVE AUTO TRADING? It follows qualified Pro Scalper signals until STOP PROTECTION. Limits remain $1/order, $5 daily spend, $3 daily loss, one open position, $5 maximum exposure.'))return;
+    forceStart.disabled=true;start.disabled=true;stop.disabled=true;
+    actionStatus.textContent='VERIFYING KALSHI ACCOUNT · checking positions, risk limits and execution lock…';
+    try{
+      const response=await fetch('/.netlify/functions/netlify-auto-trader-control',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'force-start',confirmation:'START_REAL_MONEY_WITH_LIMITS'})});
+      const data=await response.json();
+      if(!response.ok)throw Error((data.error||'HTTP '+response.status)+(data.reason?' · '+data.reason:''));
+      actionStatus.textContent='🟢 LIVE AUTO TRADING ARMED · '+(data.status||'ARMED_WAITING')+' · stays on until STOP PROTECTION.';
+      actionStatus.style.color='#4ade80';
+    }catch(error){actionStatus.textContent='FORCE START FAILED · '+error.message;actionStatus.style.color='#fda4af';}
+    await refreshProtectionButtons();
+  }
+  forceStart.addEventListener('click',forceStartAutoTrading);
   start.addEventListener('click',()=>protectionAction('protect-start'));
   stop.addEventListener('click',()=>protectionAction('protect-stop'));
   refreshProtectionButtons();setInterval(refreshProtectionButtons,15000);
