@@ -39,7 +39,7 @@ export default async req=>{try{
     return {...t,exitPriceCents:soldQty>0?exitGross/soldQty:null};
    });
    const events=Object.values(state.scalperEvents||{}).filter(e=>Date.now()-e.at>=0&&Date.now()-e.at<=15000).sort((a,b)=>b.at-a.at);
-   tradeView={status:'VERIFIED',checkedAt:Date.now(),positions,history:history.slice(0,5),
+   tradeView={status:'VERIFIED',checkedAt:Date.now(),positions,history:history.slice(0,50),
     proScalperAction:events[0]?.action||null,proScalperTicker:events[0]?.ticker||null,
     heartbeatStatus:heartbeat?.status||null};
   }catch(error){tradeView={status:'UNAVAILABLE',reason:/^[A-Z0-9_:.-]{2,80}$/.test(error.message||'')?error.message:'ACCOUNT_SNAPSHOT_UNAVAILABLE',positions:[],history:[]};}
