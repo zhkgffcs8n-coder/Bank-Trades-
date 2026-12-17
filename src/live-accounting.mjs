@@ -55,7 +55,8 @@ function calculateAccount(state,snapshot,now,history){
 }
 
 export function accountRisk(state,snapshot,now=Date.now()){
- return calculateAccount(state,snapshot,now,false);
+ const intents=[...(state.archivedIntents||[]),...(state.intents||[])];
+ return calculateAccount({...state,intents},snapshot,now,false);
 }
 export function confirmedTradeHistory(state,now=Date.now()){
  const evidence=state.evidence;
