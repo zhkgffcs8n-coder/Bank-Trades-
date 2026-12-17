@@ -30,3 +30,23 @@ test('manual close requires fresh complete exchange evidence',async()=>{
  const state=initialV2State();state.positions=[{ticker:'BTC-ROUND',status:'open',quantity:2}];
  assert.throws(()=>reconcileV2ManualCloses(state,{...snap(),complete:false}),/FRESH_COMPLETE_SNAPSHOT_REQUIRED/);
 });
+
+test('continuous session scans rounds until explicit stop; rollover does not require re-arm',async()=>{
+ const {startContinuousSession,shouldScanRounds,stopContinuousSession}=await import('../src/btp-v2-core.mjs');
+ const running=startContinuousSession(initialV2State(),{now:100});
+ assert.equal(shouldScanRounds(running),true);
+ running.lastProcessedRound='BTC-ROUND-1';
+ assert.equal(shouldScanRounds(running),true);
+ const stopped=stopContinuousSession(running,{now:200});
+ assert.equal(shouldScanRounds(stopped),false);
+});
+test('continuous session scans but does not bypass safety gates for entries',async()=>{
+ const {startContinuousSession,evaluateRoundEntry}=await import('../src/btp-v2-core.mjs');
+ const state=startContinuousSession(initialV2State());
+ const marketData={complete:true,at:Date.now()};
+ const base={state,round:{ticker:'BTC-ROUND-2'},marketData,accountVerified:true,flat:true,risk:{allowed:true}};
+ assert.equal(evaluateRoundEntry(base).enter,true);
+ assert.equal(evaluateRoundEntry({...base,accountVerified:false}).reason,'KALSHI_ACCOUNT_NOT_VERIFIED');
+ assert.equal(evaluateRoundEntry({...base,flat:false}).reason,'POSITION_NOT_FLAT');
+ assert.equal(evaluateRoundEntry({...base,risk:{allowed:false,reason:'DAILY_LOSS_LIMIT'}}).reason,'DAILY_LOSS_LIMIT');
+});
