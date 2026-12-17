@@ -170,7 +170,7 @@ test('live execution enforces five-position cap even with higher persisted limit
  x.state.limits.dailyCents=10000;
  for(let n=0;n<5;n++)x.state.intents.push({id:'prior-'+n,ticker:'OLD-ROUND-'+n,side:'up',action:'buy',qty:1,status:'RECONCILED',orderId:'prior-order-'+n});
  for(let n=0;n<5;n++)x.snapshot.orders.push({order_id:'prior-order-'+n,client_order_id:'prior-'+n,ticker:'OLD-ROUND-'+n,fill_count_fp:'1.00',status:'executed'});
- for(let n=0;n<5;n++)x.snapshot.fills.push({fill_id:'prior-fill-'+n,order_id:'prior-order-'+n,ticker:'OLD-ROUND-'+n,count_fp:'1.00',yes_price_dollars:'0.50',fee_cost:'0',created_time:new Date(Date.now()-1000).toISOString()});
+ for(let n=0;n<5;n++)x.snapshot.fills.push({fill_id:'prior-fill-'+n,order_id:'prior-order-'+n,ticker:'OLD-ROUND-'+n,count_fp:'1.00',yes_price_dollars:'0.40',fee_cost:'0',created_time:new Date(Date.now()-1000).toISOString()});
  for(let n=0;n<5;n++)x.snapshot.positions.push({ticker:'OLD-ROUND-'+n,position_fp:'1.00'});
  await assert.rejects(submitIntent(x),/POSITION_LIMIT/);
  assert.equal(x.stats().calls,0);
