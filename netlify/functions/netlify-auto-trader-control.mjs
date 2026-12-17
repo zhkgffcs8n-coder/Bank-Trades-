@@ -139,7 +139,7 @@ export default async req=>{try{
   }
   if(action==='start'){
    // Require a fresh, complete authenticated production snapshot before arming.
-   const exchange=await trader.client(false),snapshot=await exchange.snapshot();
+   const exchange=await trader.client(false),snapshot=await exchange.snapshot({includeTickers:[...new Set((state.intents||[]).map(i=>i.ticker).filter(Boolean))]});
    reconcile(state,snapshot);
    state.risk=accountRisk(state,snapshot);
    state.lastReconciledAt=Date.now();
