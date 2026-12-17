@@ -1149,13 +1149,28 @@ function mountManualPositionPanel(){
     if(!window.confirm('FORCE START LIVE AUTO TRADING? It follows qualified Pro Scalper signals until STOP PROTECTION. Limits remain $1/order, $5 daily spend, $3 daily loss, one open position, $5 maximum exposure.'))return;
     forceStart.disabled=true;start.disabled=true;stop.disabled=true;
     actionStatus.textContent='VERIFYING KALSHI ACCOUNT · checking positions, risk limits and execution lock…';
-    try{
-      const response=await fetch('/.netlify/functions/netlify-auto-trader-control',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'force-start',confirmation:'START_REAL_MONEY_WITH_LIMITS'})});
+    const postControl=async(action,extra={})=>{
+      const response=await fetch('/.netlify/functions/netlify-auto-trader-control',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...extra})});
       const data=await response.json();
-      if(!response.ok)throw Error((data.error||'HTTP '+response.status)+(data.reason?' · '+data.reason:''));
+      if(!response.ok){const error=new Error(data.error||'HTTP '+response.status);error.code=data.error||'HTTP_'+response.status;error.detail=data.reason||null;throw error;}
+      return data;
+    };
+    try{
+      let data;
+      try{
+        data=await postControl('force-start',{confirmation:'START_REAL_MONEY_WITH_LIMITS'});
+      }catch(firstError){
+        const recoverable=['STALE_LOCK_EXCHANGE_RECONCILIATION_REQUIRED','SETTLEMENT_MISMATCH','SETTLEMENT_REVENUE_MISMATCH'].includes(firstError.code);
+        if(!recoverable)throw firstError;
+        actionStatus.textContent='SAFE RECOVERY · checking Kalshi positions and resting orders before clearing stale bot history…';
+        const flat=await postControl('force-flat-check');
+        if(flat.verifiedFlat!==true)throw firstError;
+        actionStatus.textContent='ACCOUNT VERIFIED FLAT · retrying FORCE START…';
+        data=await postControl('force-start',{confirmation:'START_REAL_MONEY_WITH_LIMITS'});
+      }
       actionStatus.textContent='🟢 LIVE AUTO TRADING ARMED · '+(data.status||'ARMED_WAITING')+' · stays on until STOP PROTECTION.';
       actionStatus.style.color='#4ade80';
-    }catch(error){actionStatus.textContent='FORCE START FAILED · '+error.message;actionStatus.style.color='#fda4af';}
+    }catch(error){actionStatus.textContent='FORCE START FAILED · '+error.code+(error.detail?' · '+error.detail:'')+(error.message!==error.code?' · '+error.message:'');actionStatus.style.color='#fda4af';}
     await refreshProtectionButtons();
   }
   authenticate.addEventListener('click',authenticateKalshi);
