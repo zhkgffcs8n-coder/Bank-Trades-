@@ -1237,6 +1237,13 @@ function scalp(market,left,side,strong,quotes,feed,evidence){
     setTimeout(()=>{
       if(selectedCoin===coin&&positions.get(coin)===tracked)refreshScalpExit();
     },1000);
+    // Keep the original BUY call visible for the full 3-second entry window.
+    // At the deadline, repaint from the stored exit so a later live bid cannot
+    // replace the bid that actually triggered the cash-out.
+    setTimeout(()=>{
+      if(selectedCoin===coin&&positions.get(coin)===tracked&&!refreshScalpExit())
+        showScalp('Waiting for the latest Kalshi bid');
+    },Math.max(0,tracked.entryAt+3000-Date.now()));
   }
 }
 // Each coin quote is delivered immediately, without waiting for slower peers or spot candles.
