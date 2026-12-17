@@ -55,8 +55,18 @@ function calculateAccount(state,snapshot,now,history){
 }
 
 export function accountRisk(state,snapshot,now=Date.now()){
- const intents=[...(state.archivedIntents||[]),...(state.intents||[])];
- return calculateAccount({...state,intents},snapshot,now,false);
+ // A verified-flat recovery establishes an exchange-authoritative boundary:
+ // archived bot intents remain available for audit/history, but cannot be
+ // replayed as live exposure or re-validated against a stale settlement row.
+ const recoveredFlat=Number.isFinite(state.riskArchiveCutoffAt);
+ const intents=[...(recoveredFlat?[]:(state.archivedIntents||[])),...(state.intents||[])];
+ const risk=calculateAccount({...state,intents},snapshot,now,false);
+ // Keep the already-recorded daily loss budget conservative after archiving.
+ if(recoveredFlat&&state.risk?.day===risk.day){
+  const prior=Number(state.risk.dailyLossCents);
+  if(Number.isFinite(prior)&&prior>=0)risk.dailyLossCents=Math.max(risk.dailyLossCents,prior);
+ }
+ return risk;
 }
 export function confirmedTradeHistory(state,now=Date.now()){
  const evidence=state.evidence;
