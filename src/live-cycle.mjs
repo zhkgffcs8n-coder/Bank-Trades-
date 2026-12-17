@@ -45,8 +45,13 @@ export async function runLiveCycle({repo,client,signals,quoteFor,canTrade,champi
    state.peaks??={};state.peaks[p.ticker]=Math.max(state.peaks[p.ticker]||p.entryCents,quote[p.side+'Bid']);await persist(state);
    const side=p.side.toUpperCase();
    const source=state.intents.find(intent=>intent.ticker===p.ticker&&intent.action==='buy')?.source??'pro-scalper';
-   const decision=decisions?.find(signal=>signal.ticker===p.ticker&&(signal.source??'pro-scalper')===source&&
+   const eligibleDecision=decisions?.filter(signal=>signal.ticker===p.ticker&&(signal.source??'pro-scalper')===source&&
     Number.isFinite(signal.at)&&Date.now()-signal.at>=0&&Date.now()-signal.at<=10000&&signal.action.endsWith(' '+side));
+   // If entry and exit events coexist for this round, the terminal exit must
+   // win selection; an earlier BUY/HOLD event must never mask TAKE PROFIT/SELL.
+   const decision=eligibleDecision?.find(signal=>signal.stage==='exit'&&
+    ['TAKE PROFIT','SELL FAST','TIME EXIT','EXIT'].some(action=>signal.action===action+' '+side))||
+    eligibleDecision?.find(signal=>signal.stage==='exit'&&signal.action==='HOLD '+side);
    const bid=quote[p.side+'Bid'];
    // A TAKE PROFIT call is an exit instruction, not a request to wait for
    // the signal's old quote to be revisited. Confirm the current executable bid
