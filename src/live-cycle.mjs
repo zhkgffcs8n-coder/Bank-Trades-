@@ -76,8 +76,20 @@ export async function runLiveCycle({repo,client,signals,quoteFor,canTrade,champi
    const reason=championMode?(championExit||(hardStop?'HARD_STOP_LOSS':null)||
     (protectorExit?'POSITION_PROTECTOR_'+protectorExit:null)):exitAction({...p,bidCents:quote[p.side+'Bid'],peakCents:state.peaks[p.ticker],profitPct:state.limits.profitPct,stopPct:state.limits.stopPct,trailPct:state.limits.trailPct,trailActivationPct:state.limits.trailActivationPct});
    if(reason||!state.limits.unlimitedBudgets&&risk.dailyLossCents+risk.openCostCents>=Math.min(state.limits.lossCents,championMode?300:Infinity)||quote.expiresAt-Date.now()<30000){
-    const intent=await submitIntent({state,client,persist,checkStopped:repo.stopped,snapshot:await accountSnapshot(),signal:{ticker:p.ticker,at:Date.now()},quote,action:'sell',position:p});
-    reconcile(state,await accountSnapshot());await persist(state);return {status:'EXIT_SUBMITTED',reason:reason||'RISK_OR_EXPIRY',id:intent.id};
+    let intent;
+    try{
+     const exitSnapshot=await accountSnapshot();
+     intent=await submitIntent({state,client,persist,checkStopped:repo.stopped,snapshot:exitSnapshot,signal:{ticker:p.ticker,at:Date.now()},quote,action:'sell',position:p});
+    }catch(error){
+     if(waitForDependencies&&temporaryQuoteError(error))return {status:'ARMED_WAITING',reason:error.message,ticker:p.ticker,retryRequired:true};
+     throw error;
+    }
+    try{reconcile(state,await accountSnapshot());await persist(state);}
+    catch(error){
+     if(waitForDependencies&&temporaryQuoteError(error))return {status:'ARMED_WAITING',reason:'EXIT_ORDER_RECONCILIATION_PENDING',ticker:p.ticker,orderId:intent.orderId||intent.id,retryRequired:true};
+     throw error;
+    }
+    return {status:'EXIT_SUBMITTED',reason:reason||'RISK_OR_EXPIRY',id:intent.id};
    }
   }
   if(!state.limits.unlimitedBudgets&&risk.dailyLossCents+risk.openCostCents>=Math.min(state.limits.lossCents,championMode?300:Infinity))return {status:'RISK_LIMIT',risk};
@@ -107,11 +119,19 @@ export async function runLiveCycle({repo,client,signals,quoteFor,canTrade,champi
     const executionSignal={...signal,proScalperAt:signal.proScalperAt??signal.at,at:Date.now()};
     intent=await submitIntent({state,client,persist,checkStopped:repo.stopped,snapshot:entrySnapshot,signal:executionSignal,quote,trialCaps:championMode});
    }catch(error){
+    if(waitForDependencies&&temporaryQuoteError(error))
+     return {status:'ARMED_WAITING',reason:error.message,ticker:signal.ticker,retryRequired:true,risk};
     if(!waitForDependencies||!['POSITION_LIMIT','DAILY_LOSS_LIMIT','EXPOSURE_LIMIT','SPENDING_LIMIT',
      'LATE_ENTRY','INVALID_SPREAD','STALE_OR_WRONG_MARKET','STALE_BEFORE_SUBMISSION'].includes(error.message))throw error;
     return {status:'ARMED_WAITING',reason:error.message,ticker:signal.ticker,risk};
    }
-   reconcile(state,await accountSnapshot());await persist(state);return {status:'ENTRY_SUBMITTED',id:intent.id};
+   try{reconcile(state,await accountSnapshot());await persist(state);}
+   catch(error){
+    if(waitForDependencies&&temporaryQuoteError(error))
+     return {status:'ARMED_WAITING',reason:'ENTRY_ORDER_RECONCILIATION_PENDING',ticker:signal.ticker,orderId:intent.orderId||intent.id,retryRequired:true};
+    throw error;
+   }
+   return {status:'ENTRY_SUBMITTED',id:intent.id};
   }
   return waitForDependencies?{status:'ARMED_WAITING',reason:waitingReason,risk}:{status:'MONITORING',risk};
  }catch(e){state.enabled=false;state.stopped=true;state.failure=e.message;await repo.stop();await persist(state);throw e;}
