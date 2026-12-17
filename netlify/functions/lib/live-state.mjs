@@ -27,7 +27,7 @@ export function liveRepository(db,userId,{recoverDemoLock}={}){
   async stopped(){return (await db.get(stopKey,{type:'json'}))?.stopped!==false;},
   async startFence(expected){const current=await db.getWithMetadata(stopKey,{type:'json'});if((current?.etag||null)!==expected)throw Error('STOP_CHANGED_DURING_START');const r=await db.setJSON(stopKey,{stopped:false,token:randomUUID(),at:Date.now()},current?{onlyIfMatch:current.etag}:{onlyIfNew:true});if(!r.modified)throw Error('STOP_CHANGED_DURING_START');},
   async fence(){return (await db.getWithMetadata(stopKey,{type:'json'}))?.etag||null;},
-  async recoverStaleLock({maxAgeMs=300000,now=Date.now(),protectionOnly=false,manualExitVerification=null,exchangeSnapshot=null}={}){
+  async recoverStaleLock({maxAgeMs=300000,now=Date.now(),protectionOnly=false,manualExitVerification=null,exchangeSnapshot=null,allowVerifiedFlatReset=false}={}){
    const current=await read(),lock=current?.data?.lock;
    let state=structuredClone(current?.data?.state||initialState());
    if(!lock)return {recovered:false,reason:'NO_LOCK'};
@@ -51,6 +51,24 @@ export function liveRepository(db,userId,{recoverDemoLock}={}){
    if(Number.isFinite(heartbeat?.at)&&now-heartbeat.at<maxAgeMs)
     return {recovered:false,reason:'WORKER_HEARTBEAT_STILL_FRESH'};
    const unresolved=(state.intents||[]).some(i=>!['RECONCILED','ABORTED'].includes(i.status));
+   // A stopped owner may explicitly request a flat-account recovery. This path
+   // bypasses historical settlement accounting only when a fresh complete
+   // exchange snapshot proves there are no positions and no resting orders.
+   if(allowVerifiedFlatReset&&exchangeSnapshot?.complete&&Number.isFinite(exchangeSnapshot.at)&&
+      now-exchangeSnapshot.at>=0&&now-exchangeSnapshot.at<=10000&&
+      Array.isArray(exchangeSnapshot.positions)&&Array.isArray(exchangeSnapshot.orders)){
+    const open=(exchangeSnapshot.positions||[]).filter(p=>Math.abs(Number(p.position_fp??p.position))>1e-7);
+    const resting=(exchangeSnapshot.orders||[]).filter(o=>o.status==='resting');
+    if(open.length||resting.length)return {recovered:false,reason:open.length?'KALSHI_OPEN_POSITIONS':'KALSHI_RESTING_ORDERS'};
+    const prior=Array.isArray(state.intents)?state.intents:[];
+    state.archivedIntents=[...(state.archivedIntents||[]),...prior];
+    state.evidence=structuredClone({orders:exchangeSnapshot.orders||[],fills:exchangeSnapshot.fills||[],settlements:exchangeSnapshot.settlements||[]});
+    state.intents=[];state.risk={day:new Date(now).toISOString().slice(0,10),
+     dailyLossCents:state.risk?.dailyLossCents??0,openCostCents:0,open:[]};
+    state.enabled=false;state.stopped=true;state.scalperEvents={};state.lastReconciledAt=now;
+    const reset=await db.setJSON(key,{state,lock:null},{onlyIfMatch:current.etag});
+    return reset.modified?{recovered:true,reason:'VERIFIED_FLAT_LOCK_RECOVERED'}:{recovered:false,reason:'STATE_CHANGED_DURING_RECOVERY'};
+   }
    // A crashed worker may leave enabled=true forever. Recover only after a fresh,
    // complete exchange snapshot proves every bot order/fill/position is reconciled.
    if(state.enabled===true||(!protectionOnly&&unresolved)){
