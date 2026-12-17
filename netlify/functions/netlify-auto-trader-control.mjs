@@ -164,7 +164,8 @@ export default async req=>{try{
    const exchange=await trader.client(false),snapshot=await exchange.snapshot({includeTickers:[...new Set((state.intents||[]).map(i=>i.ticker).filter(Boolean))]});
    try{reconcile(state,snapshot);}
    catch(error){
-    if(!['SETTLEMENT_REVENUE_MISMATCH','SETTLEMENT_MISMATCH'].includes(error.message)||!resetSettlementBlockerWhenFlat(state,snapshot))throw error;
+    // FORCE START may archive stale bot-side blockers only when a fresh, complete Kalshi snapshot proves flat and has no resting orders. The helper preserves historical evidence.
+    if(!resetSettlementBlockerWhenFlat(state,snapshot))throw error;
    }
    state.risk=accountRisk(state,snapshot);
    state.lastReconciledAt=Date.now();
