@@ -5,6 +5,20 @@ import {accountRisk,confirmedTradeHistory} from '../../src/live-accounting.mjs';
 import {parseLiveQuote} from './lib/live-runtime.mjs';
 
 const CAPS={orderCents:100,dailyCents:500,lossCents:300,maxPositions:5};
+function resetSettlementBlockerWhenFlat(state,snapshot){
+ if(!snapshot?.complete||!Number.isFinite(snapshot.at)||Date.now()-snapshot.at<0||Date.now()-snapshot.at>10000||
+  !Array.isArray(snapshot.positions)||!Array.isArray(snapshot.orders)||!Array.isArray(snapshot.fills)||!Array.isArray(snapshot.settlements))return false;
+ const open=snapshot.positions.filter(p=>Math.abs(Number(p.position_fp??p.position))>1e-7);
+ const resting=snapshot.orders.filter(o=>o.status==='resting');
+ if(open.length||resting.length)return false;
+ const prior=Array.isArray(state.intents)?state.intents:[];
+ state.archivedIntents=[...(state.archivedIntents||[]),...prior];
+ state.evidence=structuredClone({orders:snapshot.orders.filter(o=>['executed','canceled'].includes(o.status)),fills:snapshot.fills,settlements:snapshot.settlements});
+ state.intents=[];
+ state.risk={day:new Date().toISOString().slice(0,10),dailyLossCents:state.risk?.dailyLossCents??0,openCostCents:0,open:[]};
+ state.lastReconciledAt=snapshot.at;
+ return true;
+}
 function capped(limits){return {...limits,unlimitedBudgets:false,...Object.fromEntries(Object.entries(CAPS).map(([k,v])=>[k,Math.min(limits[k]??v,v)])),lossCents:300,maxPositions:5};}
 export default async req=>{try{
  const user=await owner(),trader=await createNetlifyTrader(user.id),{repo,db}=trader;
@@ -133,14 +147,23 @@ export default async req=>{try{
     return json({verifiedFlat:true,status:'ACCOUNT_VERIFIED_FLAT',risk:state.risk,checkedAt:state.lastReconciledAt,
       archivedIntentCount:state.archivedIntents.length,historyPreserved:true});
    }
-   reconcile(state,snapshot);state.risk=accountRisk(state,snapshot);state.lastReconciledAt=Date.now();
+   let settlementRecovered=false;
+   try{reconcile(state,snapshot);}
+   catch(error){
+    if(!['SETTLEMENT_REVENUE_MISMATCH','SETTLEMENT_MISMATCH'].includes(error.message)||!resetSettlementBlockerWhenFlat(state,snapshot))throw error;
+    settlementRecovered=true;
+   }
+   state.risk=accountRisk(state,snapshot);state.lastReconciledAt=Date.now();
    await session.persist(state);
-   return json({reconciled:true,risk:state.risk,checkedAt:state.lastReconciledAt});
+   return json({reconciled:true,settlementRecovered,risk:state.risk,checkedAt:state.lastReconciledAt});
   }
   if(action==='start'){
    // Require a fresh, complete authenticated production snapshot before arming.
    const exchange=await trader.client(false),snapshot=await exchange.snapshot({includeTickers:[...new Set((state.intents||[]).map(i=>i.ticker).filter(Boolean))]});
-   reconcile(state,snapshot);
+   try{reconcile(state,snapshot);}
+   catch(error){
+    if(!['SETTLEMENT_REVENUE_MISMATCH','SETTLEMENT_MISMATCH'].includes(error.message)||!resetSettlementBlockerWhenFlat(state,snapshot))throw error;
+   }
    state.risk=accountRisk(state,snapshot);
    state.lastReconciledAt=Date.now();
    const limits=capped(state.limits||CAPS);validateLimits(limits);state.limits=limits;
