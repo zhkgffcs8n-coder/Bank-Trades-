@@ -61,7 +61,9 @@ export function reconcile(state,snapshot,now=Date.now()){
   quantities.set(intent.ticker,(quantities.get(intent.ticker)||0)+count*(intent.side==='up'?1:-1)*(intent.action==='buy'?1:-1));
  }
  const manualExitTickers=new Set(state.intents.filter(intent=>intent.manualExit===true&&intent.status==='RECONCILED').map(intent=>intent.ticker));
- for(const [ticker,qty] of quantities){if(settlementFor(snapshot,ticker,qty,{manualExit:manualExitTickers.has(ticker)}))quantities.set(ticker,0);}
+ // A settlement only closes a non-zero bot position. Old settlement rows for a ticker
+ // whose fills already net to flat are historical evidence, not a new trade or exposure.
+ for(const [ticker,qty] of quantities){if(Math.abs(qty)>1e-7&&settlementFor(snapshot,ticker,qty,{manualExit:manualExitTickers.has(ticker)}))quantities.set(ticker,0);}
  // An isolated account is required: unknown positions/orders block new trading.
  for(const [ticker,qty] of positions)if(Math.abs(qty-(quantities.get(ticker)||0))>1e-7)throw Object.assign(Error('POSITION_MISMATCH_'+ticker),{positionMismatch:{ticker,botQuantity:quantities.get(ticker)||0,exchangeQuantity:qty}});
  for(const [ticker,qty] of quantities)if(Math.abs(qty-(positions.get(ticker)||0))>1e-7)throw Object.assign(Error('POSITION_MISSING_'+ticker),{positionMismatch:{ticker,botQuantity:qty,exchangeQuantity:positions.get(ticker)||0}});
