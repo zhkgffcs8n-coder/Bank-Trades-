@@ -83,7 +83,7 @@ export async function createNetlifyTrader(userId) {
         // re-anchor the execution freshness clock here while retaining the
         // original Pro Scalper timestamp for audit and duplicate protection.
         const events=Object.values(s.scalperEvents||{}).filter(e=>
-          Number.isFinite(e.receivedAt)&&now>=e.receivedAt&&now-e.receivedAt<=30000&&
+          Number.isFinite(e.receivedAt)&&now>=e.receivedAt&&now-e.receivedAt<=900000&&
           Number.isFinite(e.at)&&e.at<=e.receivedAt&&Number.isFinite(e.expiresAt)&&now<e.expiresAt);
         // Keep the original Pro Scalper timestamp intact until a fresh market
         // quote and account snapshot are ready. The execution clock is stamped
