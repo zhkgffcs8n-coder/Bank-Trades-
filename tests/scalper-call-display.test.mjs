@@ -93,3 +93,9 @@ test('spoken BTC targets include the price rule and fee gate',()=>{
  assert.equal(voiceTarget(78),83.01);
  assert.equal(voiceTarget(99),null);
 });
+
+
+test('BTC official HOLD and TAKE PROFIT rendering keeps the original BUY IN ask visible',()=>{
+ const branch=source.slice(source.indexOf('function scalp(market'),source.indexOf('// Each coin quote'));
+ assert.match(branch,/paintScalpPrices\(official,official\.exit\)/);
+});
