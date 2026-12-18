@@ -115,8 +115,8 @@ test('BTC position is restored only from the server-authoritative call, never st
   const storage={getItem:key=>key==='btOfficialScalpCallsV1'?JSON.stringify([saved]):null};
   const restored=runInNewContext(restoreSource+';restoreScalpPositions', {Date,Map})(storage,now);
   assert.equal(restored.get('BTC').side,'up');
-  assert.match(source,/const positions=restoreScalpPositions\\(localStorage\\);positions\\.delete\\('BTC'\\)/);
-  assert.match(source,/void refreshSharedBtcCall\\(\\)/);
+  assert.match(source,/const positions=restoreScalpPositions\(localStorage\);positions\.delete\('BTC'\)/);
+  assert.match(source,/void refreshSharedBtcCall\(\)/);
 });
 
 test('BTC calls are excluded from browser storage and restored from the server', () => {
@@ -126,7 +126,7 @@ test('BTC calls are excluded from browser storage and restored from the server',
   assert.match(restoreSource,/restored\.set\(row\.coin,position\)/);
   assert.doesNotMatch(restoreSource,/row\.coin!=='BTC'/);
   assert.match(source,/void refreshSharedBtcCall\(\)/);
-  assert.match(source,/const positions=restoreScalpPositions\\(localStorage\\);positions\\.delete\\('BTC'\\)/);
+  assert.match(source,/const positions=restoreScalpPositions\(localStorage\);positions\.delete\('BTC'\)/);
 });
 
 
