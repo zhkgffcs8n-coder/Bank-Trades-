@@ -113,70 +113,31 @@ test('silent quote stream reconnects automatically while REST refresh stays acti
  assert.equal(JSON.stringify(quoteEvents[1].detail),JSON.stringify(quote));
 });
 
-test('BTC BUY is readable before a fast cash-out without moving the recorded exit',async()=>{
- let now=Date.now();
- const ticker='KXBTC15M-TEST',close=new Date(now+600000).toISOString();
- const market={ticker,close_time:close,expires_at:close,quote_received_at:new Date(now).toISOString(),
-  floor_strike:95000,yes_ask:21,yes_bid:20,no_ask:80,no_bid:79};
- const feed={enabled:true,ticker:'KXBTC15M-PREVIOUS',status:'FRESH',direction:'DOWN',candleCloseAt:now-1000};
- const positions=new Map(),statuses=[],events=[],cashouts=[],timers=[];
- const display=source.slice(source.indexOf('const scalpEntryVisibleUntil='),source.indexOf('function scalpQuoteStatus('));
- const strategy=source.slice(source.indexOf('let sharedBtcReadPending='),source.indexOf('// Each coin quote is delivered'));
- const assess=source.slice(source.indexOf('function assess('),source.indexOf("waitForData('Checking '+selectedCoin+' market and spot feed');"));
- const price=source.match(/^const price=.*;$/m)[0];
- const {evaluate,scalp}=runInNewContext([price,display,strategy,assess,'({evaluate:assess,scalp})'].join('\n'),{
-  Date:class extends Date {static now(){return now;}},
-  selectedCoin:'BTC',positions,btcEntryMarket:market,scalpQuotes:new Map(),latestScalpEvidence:new Map(),
-  directions:new Map(),reversalReadings:new Map(),
-  sharedV8:[{asset:'BTC',tradingView:feed}],scalpExitEvidence:()=>null,
-  confirmedScalpReversal:()=>({confirmed:false,reading:null}),estimatedCost:()=>0.01,
-  showScalp:status=>statuses.push(status),paintScalpPrices:(position,exit)=>cashouts.push(exit?position.exitBid:undefined),
-  persistScalpPosition(){},setTimeout:(callback,delay)=>timers.push({callback,delay}),AbortSignal,
-  async fetch(_url,{body}){
-   const {ticker,side,entry,expiresAt,exitBid}=JSON.parse(body);
-   const position=exitBid===undefined?{ticker,side,entry,expiresAt,entryAt:now,exit:null}
-    :{...positions.get('BTC'),exit:'TAKE PROFIT',exitBid,exitAt:now};
-   return {ok:true,json:async()=>({position})};
-  },
-  waitForData:status=>assert.fail(status),state:{},facts:{},
-  refreshBtcScalpBook(){},refreshScalpExit:()=>{checkExit();return true;},window:{dispatchEvent:event=>events.push(event)},
-  CustomEvent:class {constructor(type,{detail}){Object.assign(this,{type,detail});}}
+test('BTC browser execution never creates a competing local entry or exit',()=>{
+ const start=source.indexOf('function scalp(market');
+ const end=source.indexOf('function showScalp(',start);
+ const scalp=source.slice(start,end);
+ const now=Date.now(),positions=new Map(),shown=[],forwarded=[];
+ const browser=runInNewContext(scalp+'\\nscalp',{
+  selectedCoin:'BTC',positions,scalpNow:()=>now,
+  showScalp:(message,side,ticker)=>shown.push({message,side,ticker}),
+  forwardOfficialScalperSignal:(...args)=>forwarded.push(args)
  });
- let bid=87;
- const checkExit=()=>scalp(market,598,'mixed',false,{up:{ask:100-bid,bid:99-bid},down:{ask:bid+1,bid}});
- const options={feed,entryOnly:true};
- evaluate('BTC',market,undefined,true,options);
- assert.match(statuses.at(-1),/Awaiting fresh TradingView BTC 1s/);
+ const market={ticker:'KXBTC15M-TEST',close_time:new Date(now+600000).toISOString()};
+ browser(market,600,'down',true,{up:{ask:21,bid:20},down:{ask:80,bid:79}});
+ assert.match(shown.at(-1).message,/Official Pro Scalper is evaluating/);
  assert.equal(positions.size,0);
- feed.ticker=ticker;
- evaluate('BTC',market,undefined,true,options);
- await new Promise(setImmediate);
- assert.equal(positions.get('BTC').side,'down');
- assert.equal(positions.get('BTC').entry,80);
- assert.equal(positions.get('BTC').entryAt,now);
- assert.match(statuses.at(-1),/^BUY DOWN/);
- assert.deepEqual(events.map(event=>event.detail.stage),['entry']);
- now+=999;
- checkExit();
- assert.equal(positions.get('BTC').exit,null);
- now+=1;
- checkExit();
- await new Promise(setImmediate);
- assert.match(statuses.at(-1),/^BUY DOWN/);
- assert.equal(cashouts.at(-1),undefined);
- assert.equal(positions.get('BTC').exitBid,87);
- assert.equal(positions.get('BTC').exitAt,now);
- assert.deepEqual(events.map(event=>event.detail.stage),['entry','exit']);
- bid=89;
- now+=1999;
- checkExit();
- assert.match(statuses.at(-1),/^BUY DOWN/);
- assert.equal(cashouts.at(-1),undefined);
- now+=1;
- timers.find(timer=>timer.delay===3000).callback();
- assert.match(statuses.at(-1),/^TAKE PROFIT/);
- assert.equal(cashouts.at(-1),87);
- assert.deepEqual(events.map(event=>event.detail.stage),['entry','exit']);
+ assert.equal(forwarded.length,0);
+ const official={ticker:market.ticker,side:'down',entry:80,entryAt:now,expiresAt:now+600000,exit:null};
+ positions.set('BTC',official);
+ browser(market,600,'up',true,{up:{ask:21,bid:20},down:{ask:80,bid:79}});
+ assert.match(shown.at(-1).message,/HOLD DOWN · Following the official Pro Scalper call/);
+ assert.equal(forwarded.length,0);
+ positions.set('BTC',{...official,exit:'TAKE PROFIT',exitBid:87,exitAt:now+1000});
+ browser(market,599,'up',true,{up:{ask:21,bid:20},down:{ask:80,bid:79}});
+ assert.match(shown.at(-1).message,/TAKE PROFIT · Following the official Pro Scalper call/);
+ assert.equal(shown.at(-1).side,'down');
+ assert.equal(forwarded.length,0);
 });
 
 test('BTC entry rejects the 45% listing and evaluates the fresh 62% ask immediately',()=>{
