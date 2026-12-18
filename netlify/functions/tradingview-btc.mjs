@@ -1,7 +1,8 @@
 import { timingSafeEqual } from 'node:crypto';
 import { getStore } from '@netlify/blobs';
-import { feedStore, liveScalperEvent, parseAlert, recordAlert } from './lib/tradingview-btc.mjs';
+import { feedStore, parseAlert, recordAlert } from './lib/tradingview-btc.mjs';
 import { sampleBtcCall } from './lib/btc-scalper-call.mjs';
+import { deliverOfficialCall } from './lib/official-scalper-delivery.mjs';
 import { traderStore, createNetlifyTrader } from './lib/netlify-auto-trader.mjs';
 
 async function sampleAndDeliverLiveSignal(alert) {
@@ -9,16 +10,13 @@ async function sampleAndDeliverLiveSignal(alert) {
   // Live delivery is opt-in and reuses the existing BTC Pro Scalper decision.
   // No browser session is needed; the authenticated owner is registered by START.
   if (process.env.TRADINGVIEW_BTC_ENTRIES !== 'true') return;
-  const signal = liveScalperEvent(position, Date.now());
-  if (!signal) return;
   const store = traderStore();
   const owner = await store.get('runner-owner', { type: 'json' });
   if (!owner?.userId) return;
-  const trader = await createNetlifyTrader(owner.userId);
-  const result = await trader.accept(signal);
-  await trader.db.setJSON('tradingview-live-delivery/' + owner.userId, {
-    at: Date.now(), signalAt: signal.at, ticker: signal.ticker,
-    stage: signal.stage, outcome: result.status || 'UNKNOWN'
+  // Fresh alerts retry any already-recorded Pro Scalper event while Kalshi
+  // recovers, even after the original signal timestamp is no longer re-emitted.
+  await deliverOfficialCall(owner.userId, position, {
+    store, traderFactory: createNetlifyTrader
   });
 }
 

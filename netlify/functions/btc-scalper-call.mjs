@@ -1,24 +1,8 @@
 import { getUser } from '@netlify/identity';
 import { errorResponse, fail, json, member } from './lib/access.mjs';
 import { readBtcCall, sampleBtcCall } from './lib/btc-scalper-call.mjs';
-import { liveScalperEvent } from './lib/tradingview-btc.mjs';
+import { deliverOfficialCall } from './lib/official-scalper-delivery.mjs';
 import { traderStore, createNetlifyTrader } from './lib/netlify-auto-trader.mjs';
-
-async function deliverOfficialCall(userId, position) {
-  const signal = liveScalperEvent(position, Date.now());
-  if (!signal) return null;
-  const store = traderStore();
-  const owner = await store.get('runner-owner', { type: 'json' });
-  if (!owner?.userId || owner.userId !== userId) return null;
-  const trader = await createNetlifyTrader(userId);
-  const result = await trader.accept(signal);
-  await trader.db.setJSON('official-scalper-delivery/' + userId, {
-    at: Date.now(), signalAt: signal.at, ticker: signal.ticker,
-    stage: signal.stage, action: signal.action, outcome: result.status || 'UNKNOWN',
-    reason: result.reason || null
-  });
-  return result;
-}
 
 const memberChecks = new Map();
 
@@ -49,7 +33,9 @@ export default async function handler(request) {
     // Deliver the server-authored call directly to live execution. This does
     // not depend on the browser painting BUY/HOLD within a short UI window.
     // acceptScalperEvent is idempotent for duplicate/older event timestamps.
-    const delivery = await deliverOfficialCall(user.id, position).catch(error => ({
+    const delivery = await deliverOfficialCall(user.id, position, {
+      store: traderStore(), traderFactory: createNetlifyTrader
+    }).catch(error => ({
       status: 'DELIVERY_ERROR', reason: /^[A-Z0-9_]+$/.test(error?.message || '')
         ? error.message : 'OFFICIAL_SCALPER_DELIVERY_FAILED'
     }));
