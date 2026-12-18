@@ -75,3 +75,53 @@ test('bridges fresh BTC Pro Scalper exits and rejects unknown or stale exit stat
   assert.equal(liveScalperEvent({ ...position, exit: 'UNRECOGNIZED' }, at + 100), null);
   assert.equal(liveScalperEvent({ ...position, exitBid: 0 }, at + 100), null);
 });
+
+
+import { readFileSync } from 'node:fs';
+import { deliverOfficialCall } from '../netlify/functions/lib/official-scalper-delivery.mjs';
+
+test('official BTC call delivery polls retry pending trader work after the call ages out', async () => {
+  const writes = [];
+  const store = { async get() { return { userId: 'owner-1' }; } };
+  const calls = [];
+  const traderFactory = async () => ({
+    db: { async setJSON(key, value) { writes.push({ key, value }); } },
+    async accept(signal) { calls.push({ method: 'accept', signal }); return { status: 'ENTRY_SUBMITTED' }; },
+    async tick() { calls.push({ method: 'tick' }); return { status: 'ARMED_WAITING', reason: 'KALSHI_HTTP_503' }; }
+  });
+  const expiredPosition = { ticker: 'KXBTC15M-TEST', side: 'up', entry: 62,
+    entryAt: close + 1000, expiresAt: close + 901000, exit: null };
+  const retry = await deliverOfficialCall('owner-1', expiredPosition, {
+    store, traderFactory, now: () => close + 12000
+  });
+  assert.deepEqual(retry, { status: 'ARMED_WAITING', reason: 'KALSHI_HTTP_503' });
+  assert.deepEqual(calls, [{ method: 'tick' }]);
+  assert.equal(writes[0].value.stage, 'retry');
+  assert.equal(writes[0].value.outcome, 'ARMED_WAITING');
+});
+
+test('official BTC entry call is accepted immediately when it is fresh', async () => {
+  const store = { async get() { return { userId: 'owner-1' }; } };
+  const calls = [];
+  const traderFactory = async () => ({
+    db: { async setJSON() {} },
+    async accept(signal) { calls.push(signal); return { status: 'ENTRY_SUBMITTED' }; },
+    async tick() { assert.fail('fresh official call must be accepted, not merely ticked'); }
+  });
+  const at = close + 1000;
+  const position = { ticker: 'KXBTC15M-TEST', side: 'down', entry: 58,
+    entryAt: at, expiresAt: at + 900000, exit: null };
+  const result = await deliverOfficialCall('owner-1', position, {
+    store, traderFactory, now: () => at + 100
+  });
+  assert.equal(result.status, 'ENTRY_SUBMITTED');
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].action, 'BUY');
+  assert.equal(calls[0].side, 'down');
+});
+
+test('the live BTC endpoint uses the retry-capable official delivery helper', () => {
+  const endpoint = readFileSync(new URL('../netlify/functions/btc-scalper-call.mjs', import.meta.url), 'utf8');
+  assert.match(endpoint, /deliverOfficialCall\(user\.id, position/);
+  assert.match(endpoint, /traderFactory: createNetlifyTrader/);
+});
