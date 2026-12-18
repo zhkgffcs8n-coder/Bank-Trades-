@@ -133,3 +133,11 @@ test('TradingView webhook retries pending official execution on each fresh alert
   assert.match(webhook, /traderFactory: createNetlifyTrader/);
   assert.doesNotMatch(webhook, /if \(!signal\) return/);
 });
+
+
+test('accepted Pro Scalper entries remain retryable until round expiry, not only 30 seconds', () => {
+  const trader = readFileSync(new URL('../netlify/functions/lib/netlify-auto-trader.mjs', import.meta.url), 'utf8');
+  assert.match(trader, /now-e\.receivedAt<=900000/);
+  assert.match(trader, /Number\.isFinite\(e\.expiresAt\)&&now<e\.expiresAt/);
+  assert.doesNotMatch(trader, /now-e\.receivedAt<=30000/);
+});
