@@ -932,7 +932,7 @@ function restoreScalpPositions(storage,now=Date.now()){
   }catch{}
   return restored;
 }
-const positions=restoreScalpPositions(localStorage);positions.delete('BTC');if(positions.has('BTC'))positions.delete('BTC');
+const positions=restoreScalpPositions(localStorage);positions.delete('BTC');
 function persistScalpPosition(coin,position,market,left){
   const expiresAt=position.expiresAt??(Date.parse(market.close_time)||Date.now()+left*1000);
   try{
