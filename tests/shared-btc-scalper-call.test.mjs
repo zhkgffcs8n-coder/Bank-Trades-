@@ -119,13 +119,14 @@ test('BTC position is restored only from the server-authoritative call, never st
   assert.match(source,/void refreshSharedBtcCall\\(\\)/);
 });
 
-test('BTC calls are included in browser persistence instead of being discarded', () => {
+test('BTC calls are excluded from browser storage and restored from the server', () => {
   const restoreStart=source.indexOf('function restoreScalpPositions(');
   const restoreEnd=source.indexOf('const positions=restoreScalpPositions',restoreStart);
   const restoreSource=source.slice(restoreStart,restoreEnd);
   assert.match(restoreSource,/restored\.set\(row\.coin,position\)/);
   assert.doesNotMatch(restoreSource,/row\.coin!=='BTC'/);
   assert.match(source,/void refreshSharedBtcCall\(\)/);
+  assert.match(source,/const positions=restoreScalpPositions\\(localStorage\\);positions\\.delete\\('BTC'\\)/);
 });
 
 
