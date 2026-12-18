@@ -115,7 +115,7 @@ test('silent quote stream reconnects automatically while REST refresh stays acti
 
 test('BTC browser execution never creates a competing local entry or exit',()=>{
  const start=source.indexOf('function scalp(market');
- const end=source.indexOf('function receiveScalpListing(',start);
+ const end=source.indexOf('// Each coin quote is delivered immediately',start);
  const scalp=source.slice(start,end);
  const now=Date.now(),positions=new Map(),shown=[],forwarded=[];
  const browser=runInNewContext(scalp+'\\nscalp',{
