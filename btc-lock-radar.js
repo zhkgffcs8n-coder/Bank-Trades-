@@ -1163,7 +1163,8 @@ async function refreshSharedBtcCall(){
   const hasMonotonicClock=typeof performance!=='undefined';
   const requestedAt=hasMonotonicClock?performance.now():null;
   try{
-    const response=await fetch(sharedBtcCallUrl,{cache:'no-store',signal:AbortSignal.timeout(2500)});
+    const response=await fetch(sharedBtcCallUrl,{method:'POST',cache:'no-store',
+      headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(2500)});
     if(response.ok){
       const {position,serverTime}=await response.json();
       if(Number.isFinite(serverTime))btcServerClockOffset=serverTime-(requestedAt+performance.now())/2;
@@ -1182,6 +1183,18 @@ async function publishSharedBtcCall(proposal){
 }
 function scalp(market,left,side,strong,quotes,feed,evidence){
   const ticker=market.ticker;
+  // BTC display and execution must follow only the server-authored Pro Scalper call.
+  // Never create a browser-local BTC entry or exit from a separate quote snapshot.
+  if(selectedCoin==='BTC'){
+    const official=positions.get('BTC');
+    if(!official||official.ticker!==ticker||official.expiresAt<=scalpNow('BTC')){
+      showScalp('WAITING · Official Pro Scalper is evaluating this round');
+      return;
+    }
+    showScalp((official.exit||('HOLD '+official.side.toUpperCase()))+' · Following the official Pro Scalper call',
+      official.exit?official.side:null,official.ticker);
+    return;
+  }
   let entered=false;
   let tracked=positions.get(selectedCoin);
   if(tracked?.ticker!==ticker)tracked=null;
