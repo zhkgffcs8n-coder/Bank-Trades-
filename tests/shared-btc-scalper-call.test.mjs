@@ -84,14 +84,14 @@ test('late joins retain the locked entry and exit and ignore a stale response', 
   const now = Date.now(), positions = new Map(), voice = [];
   const entry = { ticker, entryAt: now - 60000, expiresAt: now + 30000, side: 'up', entry: 51, exit: null };
   const exit = { ...entry, exit: 'TAKE PROFIT', exitAt: now - 30000, exitBid: 63 };
-  let response = exit;
+  let response = exit, requestOptions;
   const context = {
     positions, btcEntryMarket: {ticker: 'KXBTC15M-STALE'}, reversalReadings: new Map(), selectedCoin: 'BTC',
     Date: class extends Date { static now() { return now + 400000; } },
     performance: { now: () => 1000 },
     document: { hidden: false }, persistScalpPosition() {}, refreshBtcScalpBook() {}, refreshScalpExit() { return true; },
     showingScalpBuyAlert() { return false; }, btcScalpVoiceTarget() { return 61.2; }, AbortSignal,
-    fetch: async () => ({ ok: true, json: async () => ({ position: response, serverTime: now }) }),
+    fetch: async (_url, options) => { requestOptions=options; return { ok: true, json: async () => ({ position: response, serverTime: now, delivery: {status:'RECORDED'} }) }; },
     window: { dispatchEvent: event => voice.push(event.detail) },
     CustomEvent: class { constructor(name, { detail }) { this.detail = detail; } }
   };
@@ -99,6 +99,7 @@ test('late joins retain the locked entry and exit and ignore a stale response', 
   await browser.refreshSharedBtcCall();
   assert.deepEqual(positions.get('BTC'), exit);
   assert.equal(voice.length, 1);
+  assert.equal(requestOptions.method, 'POST');
   assert.equal(voice[0].side, 'up');
   assert.equal(voice[0].restored, true);
   browser.applySharedBtcCall(entry);
@@ -126,4 +127,13 @@ test('BTC calls are included in browser persistence instead of being discarded',
   assert.match(restoreSource,/restored\.set\(row\.coin,position\)/);
   assert.doesNotMatch(restoreSource,/row\.coin!=='BTC'/);
   assert.match(source,/void refreshSharedBtcCall\(\)/);
+});
+
+
+test('BTC UI cannot create a competing browser-local direction', () => {
+  const start=source.indexOf('function scalp(market');
+  const end=source.indexOf('function showScalp(',start);
+  const body=source.slice(start,end);
+  assert.match(body,/if\(selectedCoin==='BTC'\)[\s\S]*?Official Pro Scalper is evaluating this round[\s\S]*?Following the official Pro Scalper call[\s\S]*?return;/);
+  assert.match(body,/Never create a browser-local BTC entry or exit/);
 });
