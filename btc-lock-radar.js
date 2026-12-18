@@ -1193,6 +1193,10 @@ function scalp(market,left,side,strong,quotes,feed,evidence){
         :'WAITING · Official Pro Scalper is evaluating this round');
       return;
     }
+    // Keep the original official entry ask visible during HOLD and exit calls.
+    // The BTC-only rendering branch previously updated the call label but skipped
+    // the shared BUY IN · ASK / CASH OUT panel, leaving the entry price blank.
+    paintScalpPrices(official,official.exit);
     showScalp((official.exit||('HOLD '+official.side.toUpperCase()))+' · Following the official Pro Scalper call',
       official.exit?official.side:null,official.ticker);
     return;
