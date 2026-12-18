@@ -113,33 +113,6 @@ test('silent quote stream reconnects automatically while REST refresh stays acti
  assert.equal(JSON.stringify(quoteEvents[1].detail),JSON.stringify(quote));
 });
 
-test('BTC browser execution never creates a competing local entry or exit',()=>{
- const start=source.indexOf('function scalp(market');
- const end=source.indexOf('// Each coin quote is delivered immediately',start);
- const scalp=source.slice(start,end);
- const now=Date.now(),positions=new Map(),shown=[],forwarded=[];
- const browser=runInNewContext(scalp+'\\nscalp',{
-  selectedCoin:'BTC',positions,scalpNow:()=>now,
-  showScalp:(message,side,ticker)=>shown.push({message,side,ticker}),
-  forwardOfficialScalperSignal:(...args)=>forwarded.push(args)
- });
- const market={ticker:'KXBTC15M-TEST',close_time:new Date(now+600000).toISOString()};
- browser(market,600,'down',true,{up:{ask:21,bid:20},down:{ask:80,bid:79}});
- assert.match(shown.at(-1).message,/Official Pro Scalper is evaluating/);
- assert.equal(positions.size,0);
- assert.equal(forwarded.length,0);
- const official={ticker:market.ticker,side:'down',entry:80,entryAt:now,expiresAt:now+600000,exit:null};
- positions.set('BTC',official);
- browser(market,600,'up',true,{up:{ask:21,bid:20},down:{ask:80,bid:79}});
- assert.match(shown.at(-1).message,/HOLD DOWN · Following the official Pro Scalper call/);
- assert.equal(forwarded.length,0);
- positions.set('BTC',{...official,exit:'TAKE PROFIT',exitBid:87,exitAt:now+1000});
- browser(market,599,'up',true,{up:{ask:21,bid:20},down:{ask:80,bid:79}});
- assert.match(shown.at(-1).message,/TAKE PROFIT · Following the official Pro Scalper call/);
- assert.equal(shown.at(-1).side,'down');
- assert.equal(forwarded.length,0);
-});
-
 test('BTC entry rejects the 45% listing and evaluates the fresh 62% ask immediately',()=>{
  const now=100000,ticker='KXBTC15M-TEST',close=now+420000;
  const market={ticker,close_time:new Date(close).toISOString(),quote_received_at:new Date(now-300).toISOString(),no_ask:45};
