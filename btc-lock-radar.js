@@ -1188,7 +1188,9 @@ function scalp(market,left,side,strong,quotes,feed,evidence){
   if(selectedCoin==='BTC'){
     const official=positions.get('BTC');
     if(!official||official.ticker!==ticker||official.expiresAt<=scalpNow('BTC')){
-      showScalp('WAITING · Official Pro Scalper is evaluating this round');
+      showScalp(feed?.enabled
+        ?'WAITING · Awaiting fresh TradingView BTC 1s server-authored Pro Scalper call'
+        :'WAITING · Official Pro Scalper is evaluating this round');
       return;
     }
     showScalp((official.exit||('HOLD '+official.side.toUpperCase()))+' · Following the official Pro Scalper call',
