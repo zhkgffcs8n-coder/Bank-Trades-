@@ -84,14 +84,14 @@ test('late joins retain the locked entry and exit and ignore a stale response', 
   const now = Date.now(), positions = new Map(), voice = [];
   const entry = { ticker, entryAt: now - 60000, expiresAt: now + 30000, side: 'up', entry: 51, exit: null };
   const exit = { ...entry, exit: 'TAKE PROFIT', exitAt: now - 30000, exitBid: 63 };
-  let response = exit;
+  let response = exit, requestOptions;
   const context = {
     positions, btcEntryMarket: {ticker: 'KXBTC15M-STALE'}, reversalReadings: new Map(), selectedCoin: 'BTC',
     Date: class extends Date { static now() { return now + 400000; } },
     performance: { now: () => 1000 },
     document: { hidden: false }, persistScalpPosition() {}, refreshBtcScalpBook() {}, refreshScalpExit() { return true; },
     showingScalpBuyAlert() { return false; }, btcScalpVoiceTarget() { return 61.2; }, AbortSignal,
-    fetch: async () => ({ ok: true, json: async () => ({ position: response, serverTime: now }) }),
+    fetch: async (_url, options) => { requestOptions=options; return { ok: true, json: async () => ({ position: response, serverTime: now, delivery: {status:'RECORDED'} }) }; },
     window: { dispatchEvent: event => voice.push(event.detail) },
     CustomEvent: class { constructor(name, { detail }) { this.detail = detail; } }
   };
@@ -99,31 +99,41 @@ test('late joins retain the locked entry and exit and ignore a stale response', 
   await browser.refreshSharedBtcCall();
   assert.deepEqual(positions.get('BTC'), exit);
   assert.equal(voice.length, 1);
+  assert.equal(requestOptions.method, 'POST');
   assert.equal(voice[0].side, 'up');
   assert.equal(voice[0].restored, true);
   browser.applySharedBtcCall(entry);
   assert.deepEqual(positions.get('BTC'), exit);
 });
 
-test('BTC entry call restores from local storage after a dashboard reload', () => {
+test('BTC position is restored only from the server-authoritative call, never stale browser storage', () => {
   const restoreStart=source.indexOf('function restoreScalpPositions(');
   const restoreEnd=source.indexOf('const positions=restoreScalpPositions',restoreStart);
   const restoreSource=source.slice(restoreStart,restoreEnd);
   const now=Date.now();
   const saved={coin:'BTC',expiresAt:now+120000,position:{ticker:'KXBTC15M-26DEC170230-00',side:'up',entry:42,entryAt:now-30000,exit:null}};
   const storage={getItem:key=>key==='btOfficialScalpCallsV1'?JSON.stringify([saved]):null};
-  const restore=runInNewContext(restoreSource+';restoreScalpPositions', {Date,Map});
-  const restored=restore(storage,now);
+  const restored=runInNewContext(restoreSource+';restoreScalpPositions', {Date,Map})(storage,now);
   assert.equal(restored.get('BTC').side,'up');
-  assert.equal(restored.get('BTC').entry,42);
-  assert.equal(restored.get('BTC').ticker,saved.position.ticker);
+  assert.match(source,/const positions=restoreScalpPositions\(localStorage\);positions\.delete\('BTC'\)/);
+  assert.match(source,/void refreshSharedBtcCall\(\)/);
 });
 
-test('BTC calls are included in browser persistence instead of being discarded', () => {
+test('BTC calls are excluded from browser storage and restored from the server', () => {
   const restoreStart=source.indexOf('function restoreScalpPositions(');
   const restoreEnd=source.indexOf('const positions=restoreScalpPositions',restoreStart);
   const restoreSource=source.slice(restoreStart,restoreEnd);
   assert.match(restoreSource,/restored\.set\(row\.coin,position\)/);
   assert.doesNotMatch(restoreSource,/row\.coin!=='BTC'/);
   assert.match(source,/void refreshSharedBtcCall\(\)/);
+  assert.match(source,/const positions=restoreScalpPositions\(localStorage\);positions\.delete\('BTC'\)/);
+});
+
+
+test('BTC UI cannot create a competing browser-local direction', () => {
+  const start=source.indexOf('function scalp(market');
+  const end=source.indexOf('function showScalp(',start);
+  const body=source.slice(start,end);
+  assert.match(body,/if\(selectedCoin==='BTC'\)[\s\S]*?Official Pro Scalper is evaluating this round[\s\S]*?Following the official Pro Scalper call[\s\S]*?return;/);
+  assert.match(body,/Never create a browser-local BTC entry or exit/);
 });
