@@ -125,3 +125,11 @@ test('the live BTC endpoint uses the retry-capable official delivery helper', ()
   assert.match(endpoint, /deliverOfficialCall\(user\.id, position/);
   assert.match(endpoint, /traderFactory: createNetlifyTrader/);
 });
+
+
+test('TradingView webhook retries pending official execution on each fresh alert', () => {
+  const webhook = readFileSync(new URL('../netlify/functions/tradingview-btc.mjs', import.meta.url), 'utf8');
+  assert.match(webhook, /deliverOfficialCall\(owner\.userId, position/);
+  assert.match(webhook, /traderFactory: createNetlifyTrader/);
+  assert.doesNotMatch(webhook, /if \(!signal\) return/);
+});
