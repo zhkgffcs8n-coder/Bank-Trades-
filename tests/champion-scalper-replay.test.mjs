@@ -8,7 +8,7 @@ const source=readFileSync(new URL('../btc-lock-radar.js',import.meta.url),'utf8'
 
 test('BTC dashboard displays only the server-authoritative Pro Scalper call',()=>{
  const start=source.indexOf('function scalp(market');
- const end=source.indexOf('function receiveScalpListing(',start);
+ const end=source.indexOf('// Each coin quote is delivered immediately',start);
  const scalp=source.slice(start,end);
  const now=Date.now(),positions=new Map(),shown=[],forwarded=[];
  const browser=runInNewContext(scalp+'\nscalp',{
