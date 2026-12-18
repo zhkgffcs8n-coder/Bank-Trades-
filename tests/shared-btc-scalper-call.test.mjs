@@ -106,18 +106,17 @@ test('late joins retain the locked entry and exit and ignore a stale response', 
   assert.deepEqual(positions.get('BTC'), exit);
 });
 
-test('BTC entry call restores from local storage after a dashboard reload', () => {
+test('BTC position is restored only from the server-authoritative call, never stale browser storage', () => {
   const restoreStart=source.indexOf('function restoreScalpPositions(');
   const restoreEnd=source.indexOf('const positions=restoreScalpPositions',restoreStart);
   const restoreSource=source.slice(restoreStart,restoreEnd);
   const now=Date.now();
   const saved={coin:'BTC',expiresAt:now+120000,position:{ticker:'KXBTC15M-26DEC170230-00',side:'up',entry:42,entryAt:now-30000,exit:null}};
   const storage={getItem:key=>key==='btOfficialScalpCallsV1'?JSON.stringify([saved]):null};
-  const restore=runInNewContext(restoreSource+';restoreScalpPositions', {Date,Map});
-  const restored=restore(storage,now);
+  const restored=runInNewContext(restoreSource+';restoreScalpPositions', {Date,Map})(storage,now);
   assert.equal(restored.get('BTC').side,'up');
-  assert.equal(restored.get('BTC').entry,42);
-  assert.equal(restored.get('BTC').ticker,saved.position.ticker);
+  assert.match(source,/const positions=restoreScalpPositions\\(localStorage\\);positions\\.delete\\('BTC'\\)/);
+  assert.match(source,/void refreshSharedBtcCall\\(\\)/);
 });
 
 test('BTC calls are included in browser persistence instead of being discarded', () => {
