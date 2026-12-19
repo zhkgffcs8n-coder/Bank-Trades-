@@ -93,6 +93,38 @@ function mergeCandles(rows){
  if(added||candlesData.length){candles.setData(candlesData);renderIndicators();calculateLevels();chart.timeScale().scrollToRealTime();}
  return added;
 }
+let coinbaseSocket=null,coinbaseActive=false,coinbaseRetry=null,coinbaseBar=null;
+function startCoinbaseFallback(){
+ if(coinbaseSocket&&[WebSocket.OPEN,WebSocket.CONNECTING].includes(coinbaseSocket.readyState))return;
+ try{
+  coinbaseSocket=new WebSocket('wss://ws-feed.exchange.coinbase.com');
+  coinbaseSocket.onopen=()=>{
+   coinbaseSocket.send(JSON.stringify({type:'subscribe',product_ids:['BTC-USD'],channels:['ticker']}));
+   coinbaseActive=true;
+   setStatus('COINBASE LIVE · 1S CHART FALLBACK',true);
+   note.textContent='Live BTC-USD trades aggregated into 1-second chart candles from Coinbase. Pro Scalper strategy and execution are not driven by this fallback feed.';
+  };
+  coinbaseSocket.onmessage=(event)=>{
+   let message;try{message=JSON.parse(event.data);}catch{return;}
+   if(message.type!=='ticker'||message.product_id!=='BTC-USD')return;
+   const price=Number(message.price),stamp=Date.parse(message.time);
+   if(!Number.isFinite(price)||price<=0||!Number.isFinite(stamp))return;
+   const time=Math.floor(stamp/1000),size=Number(message.last_size)||0;
+   if(!coinbaseBar||coinbaseBar.time!==time){
+    if(coinbaseBar){const i=candlesData.findIndex(x=>x.time===coinbaseBar.time);if(i>=0)candlesData[i]=coinbaseBar;else candlesData.push(coinbaseBar);}
+    coinbaseBar={time,open:price,high:price,low:price,close:price,volume:size};
+   }else{coinbaseBar.high=Math.max(coinbaseBar.high,price);coinbaseBar.low=Math.min(coinbaseBar.low,price);coinbaseBar.close=price;coinbaseBar.volume+=size;}
+   const rows=candlesData.filter(x=>x.time!==time);rows.push(coinbaseBar);rows.sort((a,b)=>a.time-b.time);candlesData=rows.slice(-1800);
+   candles.update(coinbaseBar);renderIndicators();
+   if(candlesData.length%5===0)calculateLevels();
+   chart.timeScale().scrollToRealTime();
+   const now=Date.now();
+   if(now-(window.__bfrCoinbaseUiAt||0)>250){window.__bfrCoinbaseUiAt=now;setStatus('COINBASE LIVE · 1S BTCUSD',true);note.textContent='Coinbase BTC-USD ticker · live trades aggregated to 1-second candles · visual fallback only; Pro Scalper signals remain unchanged.';}
+  };
+  coinbaseSocket.onerror=()=>{coinbaseActive=false;};
+  coinbaseSocket.onclose=()=>{coinbaseActive=false;clearTimeout(coinbaseRetry);coinbaseRetry=setTimeout(startCoinbaseFallback,2500);};
+ }catch{coinbaseActive=false;coinbaseRetry=setTimeout(startCoinbaseFallback,5000);}
+}
 async function poll(){
  if(pollBusy||document.hidden)return;pollBusy=true;
  try{
@@ -114,12 +146,12 @@ async function poll(){
     setStatus('TRADINGVIEW LIVE · '+age+'ms OLD',true);
     note.textContent='CRYPTO:BTCUSD · 1-second candles · webhook delay '+delivery+'ms · '+candlesData.length+' candles cached · '+added+' new candle(s) this refresh.';
    }else{
-    setStatus('TRADINGVIEW FEED STALE · '+age+'ms');
-    note.textContent='Last confirmed TradingView candle is '+age+'ms old. Waiting for the next 1-second alert.';
+    if(!coinbaseActive)startCoinbaseFallback();
+    if(!coinbaseActive){setStatus('TRADINGVIEW STALE · CONNECTING COINBASE');note.textContent='TradingView alert is stale. Connecting Coinbase BTC-USD for chart display only.';}
    }
   }else{
-   setStatus('WAITING FOR TRADINGVIEW 1S ALERT');
-   note.textContent='Authenticated feed is reachable. Waiting for the first TradingView OHLC candle; no substitute price feed is used.';
+   if(!coinbaseActive)startCoinbaseFallback();
+   if(!coinbaseActive){setStatus('CONNECTING COINBASE LIVE FALLBACK');note.textContent='TradingView candles are not arriving. Connecting to Coinbase BTC-USD for the chart only.';}
   }
   if(Object.prototype.hasOwnProperty.call(data,'position'))position=data.position;updateMarkers();
   alerts.replaceChildren();
@@ -151,7 +183,8 @@ function mount(){
   if(typeof ResizeObserver!=='undefined'){
    new ResizeObserver(()=>{const w=root.clientWidth;if(w>0)chart.applyOptions({width:w});const iw=indicatorRoot.clientWidth;if(iw>0)rsiChart.applyOptions({width:iw});}).observe(root);
   }
-  setStatus('CHART READY · AUTHENTICATING TRADINGVIEW FEED',true);
+  setStatus('CHART READY · CHECKING LIVE FEEDS',true);
+  startCoinbaseFallback();
   document.addEventListener('visibilitychange',()=>{if(!document.hidden){clearTimeout(pollTimer);poll();}else clearTimeout(pollTimer);});
   poll();
  }catch(error){setStatus('CHART ERROR · '+(error?.message||String(error)));note.textContent='Chart initialization failed: '+String(error?.message||error);}
