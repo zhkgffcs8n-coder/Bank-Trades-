@@ -62,10 +62,14 @@ export async function recordAlert(store, alert) {
   for (let attempt = 0; attempt < 4; attempt++) {
     const prior = await store.getWithMetadata(feedKey, { type: 'json' });
     if (prior?.data.candleCloseAt >= alert.candleCloseAt) return false;
-    await appendCandle(store, alert);
     const write = await store.setJSON(feedKey, alert,
       prior ? { onlyIfMatch: prior.etag } : { onlyIfNew: true });
-    if (write.modified) return true;
+    if (write.modified) {
+      // Chart-history persistence is best-effort and must never block the
+      // existing Pro Scalper signal or delivery path.
+      await appendCandle(store, alert).catch(() => {});
+      return true;
+    }
   }
   throw new Error('Concurrent alert update');
 }
