@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { assessAlert, feedHistoryKey, liveScalperEvent, parseAlert, readAlertHistory, recordAlert, tradingViewEntryCheck } from '../netlify/functions/lib/tradingview-btc.mjs';
+import { assessAlert, claimStrategySample, feedHistoryKey, liveScalperEvent, parseAlert, readAlertHistory, recordAlert, tradingViewEntryCheck } from '../netlify/functions/lib/tradingview-btc.mjs';
 
 const close = 1_800_000_000_000;
 const payload = { symbol: 'CRYPTO:BTCUSD', interval: '1S', candleCloseAt: close, direction: 'UP', bullScore: 6, bearScore: 3, open: 95000, high: 95010, low: 94990, close: 95005, volume: 1.25 };
@@ -46,6 +46,23 @@ test('concurrent writes cannot replace a newer alert with stale or duplicate dat
   assert.equal(feedHistoryKey, 'btc/candles');
   assert.equal(await recordAlert(store, later), false);
   assert.equal(await recordAlert(store, earlier), false);
+});
+
+test('one-second chart alerts do not increase the existing Pro Scalper sampling cadence', async () => {
+  const states = new Map();
+  const store = {
+    async getWithMetadata(key) { return states.get(key) ?? null; },
+    async setJSON(key, data, options) {
+      const prior = states.get(key) ?? null;
+      if (prior ? prior.etag !== options.onlyIfMatch : !options.onlyIfNew) return { modified: false };
+      states.set(key, { etag: String(data), data });
+      return { modified: true };
+    }
+  };
+  assert.equal(await claimStrategySample(store, close), true);
+  assert.equal(await claimStrategySample(store, close + 1000), false);
+  assert.equal(await claimStrategySample(store, close + 13_999), false);
+  assert.equal(await claimStrategySample(store, close + 14_000), true);
 });
 
 test('enabled entry check requires a fresh, same-round, agreeing signal and a Kalshi target', () => {
