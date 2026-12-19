@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { assessAlert, liveScalperEvent, parseAlert, recordAlert, tradingViewEntryCheck } from '../netlify/functions/lib/tradingview-btc.mjs';
+import { assessAlert, claimStrategySample, feedHistoryKey, liveScalperEvent, parseAlert, readAlertHistory, recordAlert, tradingViewEntryCheck } from '../netlify/functions/lib/tradingview-btc.mjs';
 
 const close = 1_800_000_000_000;
-const payload = { symbol: 'CRYPTO:BTCUSD', interval: '1S', candleCloseAt: close, direction: 'UP', bullScore: 6, bearScore: 3 };
+const payload = { symbol: 'CRYPTO:BTCUSD', interval: '1S', candleCloseAt: close, direction: 'UP', bullScore: 6, bearScore: 3, open: 95000, high: 95010, low: 94990, close: 95005, volume: 1.25 };
 
 test('accepts timestamped closed BTCUSD 1S alerts and rejects invalid inputs', () => {
   assert.equal(parseAlert(payload, close + 100).receivedAt, close + 100);
+  assert.equal(parseAlert(payload, close + 100).high, 95010);
+  assert.equal(parseAlert({ ...payload, high: 94900 }, close + 100), null);
+  assert.equal(parseAlert({ ...payload, volume: -1 }, close + 100), null);
   assert.equal(parseAlert({ ...payload, interval: '5S' }, close), null);
   assert.equal(parseAlert({ ...payload, direction: 'DOWN' }, close), null);
   assert.equal(parseAlert(payload, close - 1), null);
@@ -24,21 +27,42 @@ test('checks round boundaries and distinguishes delivery delay from decision age
 });
 
 test('concurrent writes cannot replace a newer alert with stale or duplicate data', async () => {
-  let state = null;
+  const states = new Map();
   const store = {
-    async getWithMetadata() { return state; },
+    async getWithMetadata(key) { return states.get(key) ?? null; },
+    async get(key) { return states.get(key)?.data ?? null; },
     async setJSON(key, data, options) {
-      if (state ? state.etag !== options.onlyIfMatch : !options.onlyIfNew) return { modified: false };
-      state = { etag: String(data.candleCloseAt), data };
+      const prior = states.get(key) ?? null;
+      if (prior ? prior.etag !== options.onlyIfMatch : !options.onlyIfNew) return { modified: false };
+      states.set(key, { etag: String(Array.isArray(data) ? data.at(-1)?.candleCloseAt : data.candleCloseAt), data });
       return { modified: true };
     }
   };
   const earlier = parseAlert(payload, close);
   const later = parseAlert({ ...payload, candleCloseAt: close + 1000 }, close + 1000);
   await Promise.all([recordAlert(store, later), recordAlert(store, earlier)]);
-  assert.deepEqual(state.data, later);
+  assert.equal(states.get('btc/latest').data.candleCloseAt, close + 1000);
+  assert.ok((await readAlertHistory(store, close - 1)).length >= 1);
+  assert.equal(feedHistoryKey, 'btc/candles');
   assert.equal(await recordAlert(store, later), false);
   assert.equal(await recordAlert(store, earlier), false);
+});
+
+test('one-second chart alerts do not increase the existing Pro Scalper sampling cadence', async () => {
+  const states = new Map();
+  const store = {
+    async getWithMetadata(key) { return states.get(key) ?? null; },
+    async setJSON(key, data, options) {
+      const prior = states.get(key) ?? null;
+      if (prior ? prior.etag !== options.onlyIfMatch : !options.onlyIfNew) return { modified: false };
+      states.set(key, { etag: String(data), data });
+      return { modified: true };
+    }
+  };
+  assert.equal(await claimStrategySample(store, close), true);
+  assert.equal(await claimStrategySample(store, close + 1000), false);
+  assert.equal(await claimStrategySample(store, close + 13_999), false);
+  assert.equal(await claimStrategySample(store, close + 14_000), true);
 });
 
 test('enabled entry check requires a fresh, same-round, agreeing signal and a Kalshi target', () => {

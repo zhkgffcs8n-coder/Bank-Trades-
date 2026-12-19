@@ -1,6 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
 import { getStore } from '@netlify/blobs';
-import { feedStore, parseAlert, recordAlert } from './lib/tradingview-btc.mjs';
+import { claimStrategySample, feedStore, parseAlert, recordAlert } from './lib/tradingview-btc.mjs';
 import { sampleBtcCall } from './lib/btc-scalper-call.mjs';
 import { deliverOfficialCall } from './lib/official-scalper-delivery.mjs';
 import { traderStore, createNetlifyTrader } from './lib/netlify-auto-trader.mjs';
@@ -57,7 +57,8 @@ export default async function handler(request, context) {
   try {
     const store = getStore({ name: feedStore, consistency: 'strong' });
     const recorded = await recordAlert(store, alert);
-    if (recorded) {
+    const shouldSample = recorded && await claimStrategySample(store, alert.candleCloseAt).catch(() => true);
+    if (shouldSample) {
       const sample = sampleAndDeliverLiveSignal(alert).catch(error => {
         console.error('BTC Pro Scalper server delivery failed', error.name);
       });
