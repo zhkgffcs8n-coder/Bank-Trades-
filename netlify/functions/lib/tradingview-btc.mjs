@@ -29,7 +29,7 @@ async function appendCandle(store, alert) {
     const prior = await store.getWithMetadata(feedHistoryKey, { type: 'json' });
     const rows = Array.isArray(prior?.data) ? prior.data : [];
     if (rows.some(row => row.candleCloseAt === alert.candleCloseAt)) return;
-    const next = [...rows, alert].slice(-1800);
+    const next = [...rows, alert].sort((a, b) => a.candleCloseAt - b.candleCloseAt).slice(-1800);
     const write = await store.setJSON(feedHistoryKey, next,
       prior ? { onlyIfMatch: prior.etag } : { onlyIfNew: true });
     if (write.modified) return;
