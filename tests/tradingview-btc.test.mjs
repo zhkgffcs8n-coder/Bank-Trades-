@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { assessAlert, liveScalperEvent, parseAlert, recordAlert, tradingViewEntryCheck } from '../netlify/functions/lib/tradingview-btc.mjs';
+import { assessAlert, feedHistoryKey, liveScalperEvent, parseAlert, readAlertHistory, recordAlert, tradingViewEntryCheck } from '../netlify/functions/lib/tradingview-btc.mjs';
 
 const close = 1_800_000_000_000;
-const payload = { symbol: 'CRYPTO:BTCUSD', interval: '1S', candleCloseAt: close, direction: 'UP', bullScore: 6, bearScore: 3 };
+const payload = { symbol: 'CRYPTO:BTCUSD', interval: '1S', candleCloseAt: close, direction: 'UP', bullScore: 6, bearScore: 3, open: 95000, high: 95010, low: 94990, close: 95005, volume: 1.25 };
 
 test('accepts timestamped closed BTCUSD 1S alerts and rejects invalid inputs', () => {
-  assert.equal(parseAlert(payload, close + 100).receivedAt, close + 100);
+  assert.equal(parseAlert(payload, close + 100).receivedAt, close + 100);\n  assert.equal(parseAlert(payload, close + 100).high, 95010);\n  assert.equal(parseAlert({ ...payload, high: 94900 }, close + 100), null);\n  assert.equal(parseAlert({ ...payload, volume: -1 }, close + 100), null);
   assert.equal(parseAlert({ ...payload, interval: '5S' }, close), null);
   assert.equal(parseAlert({ ...payload, direction: 'DOWN' }, close), null);
   assert.equal(parseAlert(payload, close - 1), null);
