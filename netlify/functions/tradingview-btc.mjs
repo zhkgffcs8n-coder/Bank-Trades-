@@ -1,6 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
 import { getStore } from '@netlify/blobs';
-import { feedStore, parseAlert, recordAlert } from './lib/tradingview-btc.mjs';
+import { claimStrategySample, feedStore, parseAlert, recordAlert } from './lib/tradingview-btc.mjs';
 import { sampleBtcCall } from './lib/btc-scalper-call.mjs';
 import { deliverOfficialCall } from './lib/official-scalper-delivery.mjs';
 import { traderStore, createNetlifyTrader } from './lib/netlify-auto-trader.mjs';
