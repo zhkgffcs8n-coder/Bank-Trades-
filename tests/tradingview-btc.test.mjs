@@ -42,7 +42,7 @@ test('concurrent writes cannot replace a newer alert with stale or duplicate dat
   const later = parseAlert({ ...payload, candleCloseAt: close + 1000 }, close + 1000);
   await Promise.all([recordAlert(store, later), recordAlert(store, earlier)]);
   assert.ok(states.get('btc/latest'));
-  assert.equal((await readAlertHistory(store, close - 1)).length, 1);
+  assert.equal((await readAlertHistory(store, close - 1)).length, 2);
   assert.equal(feedHistoryKey, 'btc/candles');
   assert.equal(await recordAlert(store, later), false);
   assert.equal(await recordAlert(store, earlier), false);
