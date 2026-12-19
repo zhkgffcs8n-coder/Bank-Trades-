@@ -44,6 +44,20 @@ export async function readAlertHistory(store, since = 0, limit = 300) {
     .slice(-Math.max(1, Math.min(1800, limit)));
 }
 
+export const strategySampleKey = 'btc/strategy-last-sampled-at';
+
+export async function claimStrategySample(store, candleCloseAt) {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const prior = await store.getWithMetadata(strategySampleKey, { type: 'json' });
+    const last = Number(prior?.data);
+    if (Number.isFinite(last) && candleCloseAt - last < 14_000) return false;
+    const write = await store.setJSON(strategySampleKey, candleCloseAt,
+      prior ? { onlyIfMatch: prior.etag } : { onlyIfNew: true });
+    if (write.modified) return true;
+  }
+  return false;
+}
+
 export async function recordAlert(store, alert) {
   for (let attempt = 0; attempt < 4; attempt++) {
     const prior = await store.getWithMetadata(feedKey, { type: 'json' });
