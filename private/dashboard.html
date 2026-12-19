@@ -80,11 +80,12 @@ pre{white-space:pre-wrap;word-break:break-word;color:#d5e4ff;font-size:12px}
 #crossCoinPrices strong{font-size:16px}
 #crossCoinPrices .cross-coin-symbol{color:#fff;font-size:20px;text-shadow:0 0 9px currentColor}
 #crossCoinPrices .cross-coin-quotes{font-variant-numeric:tabular-nums;line-height:1.5}
-#crossCoinPrices .cross-coin-price-boxes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin:4px 0 2px}
+#crossCoinPrices .cross-coin-price-boxes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:4px 0 2px}
 #crossCoinPrices .cross-coin-price{min-width:0;padding:3px 2px;border:1px solid #4ade80;border-radius:6px;background:#09271e;color:#86efac;text-align:center}
 #crossCoinPrices .cross-coin-price span{display:block;font-size:9px;line-height:1.2;font-weight:800;white-space:nowrap}
 #crossCoinPrices .cross-coin-price b{display:block;font-size:clamp(18px,1.8vw,25px);line-height:1.15;font-weight:900;white-space:nowrap;letter-spacing:-.04em}
 #crossCoinPrices .cross-coin-price.cash{border-color:#22d3ee;background:#082b38;color:#67e8f9}
+#crossCoinPrices .cross-coin-price.live-bid{border-color:#22d3ee;background:#082b38;color:#67e8f9;box-shadow:0 0 10px #22d3ee33}
 #crossCoinPrices [data-side="down"] .entry{border-color:#fb7185;background:#350f21;color:#fda4af}
 #crossCoinPrices .cross-coin-live-percent{box-sizing:border-box;display:table;max-width:100%;margin:4px auto;padding:3px 10px;border:1px solid #22d3ee;border-radius:6px;background:#082b38;color:#67e8f9;font-variant-numeric:tabular-nums;text-align:center;line-height:1.15}
 #crossCoinPrices .cross-coin-live-percent span{display:block;font-size:9px;font-weight:800;letter-spacing:.04em}
@@ -209,21 +210,18 @@ pre{white-space:pre-wrap;word-break:break-word;color:#d5e4ff;font-size:12px}
         box.append(caption, percent);
         return box;
       };
-      quotes.append(priceBox('BUY IN · ASK', position.ask, 'entry'), priceBox(position.exitBid == null ? 'CASH OUT · WAIT' : 'CASH OUT · SELL CALL', position.exitBid, 'cash'));
+      const live = priceBox('LIVE '+(position.direction > 0 ? 'UP' : 'DOWN')+' BID', NaN, 'live-bid');
+      const liveLabel = live.querySelector('span');
+      const liveValue = live.querySelector('b');
+      live.title = 'Executable Kalshi sell bid; refreshed from the live order-book stream when available.';
+      quotes.append(priceBox('BUY IN · ASK', position.ask, 'entry'), live,
+        priceBox(position.exitBid == null ? 'CASH OUT · WAIT' : 'CASH OUT · SELL CALL', position.exitBid, 'cash'));
       const context = document.createElement('small');
       context.className = 'cross-coin-price-context';
-      const live = document.createElement('div');
-      live.className = 'cross-coin-live-percent';
-      const liveLabel = document.createElement('span');
-      liveLabel.textContent = 'LIVE '+(position.direction > 0 ? 'UP' : 'DOWN')+' BID';
-      const liveValue = document.createElement('b');
-      liveValue.textContent = Number.isFinite(exitBid) ? exitBid.toFixed(1)+'%' : '—%';
-      if (!Number.isFinite(exitBid)) live.title = 'Waiting for fresh Kalshi quotes';
-      live.append(liveLabel, liveValue);
       liveRows.set(position.ticker,{position,label:liveLabel,value:liveValue});
       paintBid(position.ticker);
       context.textContent = 'Entry bid ' + position.bid.toFixed(1) + '% · Live ask ' + (Number.isFinite(liveAsk) ? liveAsk.toFixed(1) + '%' : '—');
-      row.append(heading, quotes, live, context);
+      row.append(heading, quotes, context);
       return row;
     });
     prices.replaceChildren(...rows);
