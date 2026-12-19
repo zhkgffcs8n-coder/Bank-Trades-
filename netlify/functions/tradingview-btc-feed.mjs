@@ -1,7 +1,7 @@
 import { getUser } from '@netlify/identity';
 import { getStore } from '@netlify/blobs';
 import { errorResponse, fail, json, member } from './lib/access.mjs';
-import { feedHistoryKey, feedKey, feedStore, readAlertHistory } from './lib/tradingview-btc.mjs';
+import { feedHistoryKey, feedKey, feedStore, readAlertHistory } from './lib/tradingview-btc.mjs';\nimport { readBtcCall } from './lib/btc-scalper-call.mjs';
 
 export default async function handler(request) {
   try {
@@ -15,7 +15,7 @@ export default async function handler(request) {
     const rawLimit = Number(url.searchParams.get('limit') || 300);
     const limit = Number.isSafeInteger(rawLimit) ? Math.max(1, Math.min(300, rawLimit)) : 300;
     const store = getStore({ name: feedStore, consistency: 'strong' });
-    const [latest, candles] = await Promise.all([
+    const [latest, candles, position] = await Promise.all([
       store.get(feedKey, { type: 'json' }).catch(() => null),
       readAlertHistory(store, since, limit)
     ]);
