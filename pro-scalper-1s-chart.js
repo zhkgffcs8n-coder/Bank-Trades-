@@ -121,7 +121,7 @@ async function poll(){
    setStatus('WAITING FOR TRADINGVIEW 1S ALERT');
    note.textContent='Authenticated feed is reachable. Waiting for the first TradingView OHLC candle; no substitute price feed is used.';
   }
-  position=data.position||position;updateMarkers();
+  if(Object.prototype.hasOwnProperty.call(data,'position'))position=data.position;updateMarkers();
   alerts.replaceChildren();
   const last=candlesData.at(-1);
   if(last)pill('BTCUSD '+last.close.toLocaleString('en-US',{maximumFractionDigits:2}),'#dcecff');
