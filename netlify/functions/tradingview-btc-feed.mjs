@@ -1,7 +1,8 @@
 import { getUser } from '@netlify/identity';
 import { getStore } from '@netlify/blobs';
 import { errorResponse, fail, json, member } from './lib/access.mjs';
-import { feedHistoryKey, feedKey, feedStore, readAlertHistory } from './lib/tradingview-btc.mjs';\nimport { readBtcCall } from './lib/btc-scalper-call.mjs';
+import { feedHistoryKey, feedKey, feedStore, readAlertHistory } from './lib/tradingview-btc.mjs';
+import { readBtcCall } from './lib/btc-scalper-call.mjs';
 
 export default async function handler(request) {
   try {
@@ -17,13 +18,14 @@ export default async function handler(request) {
     const store = getStore({ name: feedStore, consistency: 'strong' });
     const [latest, candles, position] = await Promise.all([
       store.get(feedKey, { type: 'json' }).catch(() => null),
-      readAlertHistory(store, since, limit)
+      readAlertHistory(store, since, limit),
+      readBtcCall().catch(() => null)
     ]);
     return json({
       source: 'TradingView CRYPTO:BTCUSD 1S webhook',
       latest,
       candles,
-      historyKey: feedHistoryKey,
+      position,
       serverTime: Date.now()
     });
   } catch (error) {
