@@ -57,7 +57,8 @@ export default async function handler(request, context) {
   try {
     const store = getStore({ name: feedStore, consistency: 'strong' });
     const recorded = await recordAlert(store, alert);
-    if (recorded && await claimStrategySample(store, alert.candleCloseAt)) {
+    const shouldSample = recorded && await claimStrategySample(store, alert.candleCloseAt).catch(() => true);
+    if (shouldSample) {
       const sample = sampleAndDeliverLiveSignal(alert).catch(error => {
         console.error('BTC Pro Scalper server delivery failed', error.name);
       });
