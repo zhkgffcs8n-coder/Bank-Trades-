@@ -158,7 +158,10 @@ pre{white-space:pre-wrap;word-break:break-word;color:#d5e4ff;font-size:12px}
   const bookQuotes = new Map();
   const freshBook = (ticker, now) => {
     const q = bookQuotes.get(ticker);
-    return q && q.expiresAt > now && now - q.receivedAt <= 1800 ? q : null;
+    // Kalshi order-book streams are change-driven: an unchanged best bid does not
+    // generate another delta. Keep the last validated book while its contract is
+    // open; the worker emits `unavailable` when its upstream stream is reset.
+    return q && q.expiresAt > now && now - q.receivedAt <= 18000 ? q : null;
   };
   function paintBid(ticker) {
     const cell = liveRows.get(ticker);
