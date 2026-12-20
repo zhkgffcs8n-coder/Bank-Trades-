@@ -332,6 +332,20 @@ pre{white-space:pre-wrap;word-break:break-word;color:#d5e4ff;font-size:12px}
     const now = Date.now();
     const { contracts, fetched } = snapshot;
     if (fetched <= lastSnapshot || now - fetched > 5000 || fetched > now + 2000) return;
+    // premium.js already publishes a fresh, validated Kalshi bid/ask snapshot for
+    // every open coin. Feed it directly into the Cross-Coin display fallback;
+    // banktrades:kalshi-quote is not emitted by the dashboard market poller.
+    for (const row of contracts) {
+      if (!assets.includes(row.asset) || typeof row.ticker !== 'string' ||
+          !Number.isFinite(row.close) || row.close <= now ||
+          ![row.yesBid,row.yesAsk,row.noBid,row.noAsk].every(v => Number.isFinite(v) && v >= 0 && v <= 100) ||
+          row.yesAsk < row.yesBid || row.noAsk < row.noBid) continue;
+      const prior = fastQuotes.get(row.asset);
+      if (!prior || fetched > prior.received) {
+        fastQuotes.set(row.asset, {...row, received:fetched});
+      }
+    }
+    paintCrossBookCards();
     const recent = fetched - lastSnapshot <= 10000 ? previousQuotes : new Map();
     previousQuotes = new Map(contracts.map(row => [row.ticker, row]));
     lastSnapshot = fetched;
