@@ -52,7 +52,7 @@ export function createBtcQuoteRelay({origins=['https://neon-gecko-046bff.netlify
    crossClients.add(response);
    response.on('close',()=>crossClients.delete(response));
    response.write(': connected\n\n');
-   for(const q of crossQuotes.values())if(q.expiresAt>now()&&now()-q.receivedAt<=1800)send(response,'quote',q);
+   for(const q of crossQuotes.values())if(q.expiresAt>now()&&now()-q.receivedAt<=18000)send(response,'quote',q);
    return;
   }
   clients.add(response);
