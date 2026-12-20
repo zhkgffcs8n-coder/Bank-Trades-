@@ -206,8 +206,9 @@ pre{white-space:pre-wrap;word-break:break-word;color:#d5e4ff;font-size:12px}
       }
       cell.up.textContent = quote.yesBid.toFixed(2).replace(/0$/,'') + '%';
       cell.down.textContent = quote.noBid.toFixed(2).replace(/0$/,'') + '%';
+      const quoteAt = streamQuote ? quote.receivedAt : quote.received;
       cell.stamp.textContent = (streamQuote ? 'LIVE KALSHI STREAM' : 'KALSHI POLLING FALLBACK') +
-        ' · ' + Math.max(0,Math.floor((now-quote.receivedAt)/1000)) + 's';
+        ' · ' + Math.max(0,Math.floor((now-quoteAt)/1000)) + 's';
     }
   }
   let lastSnapshot = 0;
@@ -479,6 +480,7 @@ pre{white-space:pre-wrap;word-break:break-word;color:#d5e4ff;font-size:12px}
     const now = Date.now();
     for (const [ticker,q] of bookQuotes) if (q.expiresAt <= now) bookQuotes.delete(ticker);
     for (const ticker of liveRows.keys()) paintBid(ticker);
+    paintCrossBookCards();
     if (!validUntil || now < validUntil) return;
     validUntil = 0;
     coins.textContent = '';
