@@ -91,6 +91,15 @@ pre{white-space:pre-wrap;word-break:break-word;color:#d5e4ff;font-size:12px}
 #crossCoinPrices .cross-coin-live-percent span{display:block;font-size:9px;font-weight:800;letter-spacing:.04em}
 #crossCoinPrices .cross-coin-live-percent b{display:block;font-size:18px;font-weight:900;white-space:nowrap}
 #crossCoinPrices .cross-coin-price-context{display:block;font-size:10px;line-height:1.2;color:#cbd5e1}
+#crossCoinLiveBooks{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:7px;margin:8px 0;text-align:left}
+#crossCoinLiveBooks .cross-live-card{min-width:0;padding:8px;border:1px solid #40587b;border-radius:8px;background:#172640}
+#crossCoinLiveBooks .cross-live-card strong{display:block;margin-bottom:5px;font-size:13px;color:#e2e8f0}
+#crossCoinLiveBooks .cross-live-prices{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+#crossCoinLiveBooks .cross-live-side{min-width:0;padding:5px 3px;border:1px solid #22d3ee;border-radius:6px;background:#082b38;color:#67e8f9;text-align:center}
+#crossCoinLiveBooks .cross-live-side.down{border-color:#fb7185;background:#350f21;color:#fda4af}
+#crossCoinLiveBooks .cross-live-side span{display:block;font-size:9px;font-weight:800;white-space:nowrap}
+#crossCoinLiveBooks .cross-live-side b{display:block;font-size:clamp(15px,2vw,21px);font-variant-numeric:tabular-nums;white-space:nowrap}
+#crossCoinLiveBooks .cross-live-stamp{display:block;margin-top:4px;font-size:9px;color:#aabbd0}
 #crossCoinDetail{margin:2px 0;font-size:12px;color:#d5e4ff}
 #crossCoinMarkets{display:block;color:#a7b9d2;font-size:10px}
 </style><link rel="stylesheet" href="/premium.css?v=reference-three-column-2"><link rel="stylesheet" href="/arcade-theme.css?v=neon-polish"><script defer src="/push-client.js"></script><link rel="stylesheet" href="/kaibot-command.css?v=live-state-4"><link rel="stylesheet" href="/polymarket.css"><link rel="stylesheet" href="/btc-market-intel.css?v=1"></head><body class="bt-command-v9"><main>
@@ -143,6 +152,7 @@ pre{white-space:pre-wrap;word-break:break-word;color:#d5e4ff;font-size:12px}
 <p id="crossCoinDetail">Collecting live 15-minute quotes from the cards below.</p>
 <div id="crossCoinPrices" hidden></div>
 <small id="crossCoinMarkets"></small>
+<div id="crossCoinLiveBooks" aria-label="Live Kalshi UP and DOWN bids for all coins"></div>
 </section><section class="premium-market-strip" id="premiumStrip"><div class="premium-tile">Connecting to Kalshi…</div></section><script>
 (() => {
   const call = document.getElementById('crossCoinCall');
@@ -150,6 +160,56 @@ pre{white-space:pre-wrap;word-break:break-word;color:#d5e4ff;font-size:12px}
   const coins = document.getElementById('crossCoinMarkets');
   const prices = document.getElementById('crossCoinPrices');
   const assets = ['BTC', 'ETH', 'SOL', 'XRP', 'DOGE', 'BNB', 'HYPE', 'ZEC'];
+  const liveBookHost = document.getElementById('crossCoinLiveBooks');
+  const crossBookCells = new Map();
+  for (const asset of assets) {
+    const card = document.createElement('div');
+    card.className = 'cross-live-card';
+    const heading = document.createElement('strong');
+    heading.textContent = asset + ' · KALSHI LIVE BIDS';
+    const sides = document.createElement('div');
+    sides.className = 'cross-live-prices';
+    const makeSide = (name, kind) => {
+      const box = document.createElement('div');
+      box.className = 'cross-live-side ' + kind;
+      const caption = document.createElement('span');
+      caption.textContent = name + ' BID';
+      const value = document.createElement('b');
+      value.textContent = '—%';
+      box.append(caption, value);
+      return {box, value};
+    };
+    const up = makeSide('UP', 'up'), down = makeSide('DOWN', 'down');
+    sides.append(up.box, down.box);
+    const stamp = document.createElement('small');
+    stamp.className = 'cross-live-stamp';
+    stamp.textContent = 'WAITING FOR KALSHI BOOK';
+    card.append(heading, sides, stamp);
+    liveBookHost.append(card);
+    crossBookCells.set(asset, {up:up.value, down:down.value, stamp});
+  }
+  function paintCrossBookCards() {
+    const now = Date.now();
+    for (const asset of assets) {
+      const cell = crossBookCells.get(asset);
+      const streamQuote = [...bookQuotes.values()]
+        .filter(q => q.ticker.startsWith('KX' + asset + '15M-') && q.expiresAt > now && now-q.receivedAt <= 18000)
+        .sort((a,b) => b.receivedAt-a.receivedAt)[0];
+      const polled = fastQuotes.get(asset);
+      const fallback = polled && polled.close > now && now-polled.received <= 5000 ? polled : null;
+      const quote = streamQuote || fallback;
+      if (!quote) {
+        cell.up.textContent = '—%';
+        cell.down.textContent = '—%';
+        cell.stamp.textContent = 'BID STALE · WAITING FOR UPDATE';
+        continue;
+      }
+      cell.up.textContent = quote.yesBid.toFixed(2).replace(/0$/,'') + '%';
+      cell.down.textContent = quote.noBid.toFixed(2).replace(/0$/,'') + '%';
+      cell.stamp.textContent = (streamQuote ? 'LIVE KALSHI STREAM' : 'KALSHI POLLING FALLBACK') +
+        ' · ' + Math.max(0,Math.floor((now-quote.receivedAt)/1000)) + 's';
+    }
+  }
   let lastSnapshot = 0;
   let validUntil = 0;
   const positions = new Map();
@@ -389,24 +449,28 @@ pre{white-space:pre-wrap;word-break:break-word;color:#d5e4ff;font-size:12px}
       try { q = JSON.parse(event.data); } catch { return; }
       const now = Date.now();
       if (!q || !/^KX(BTC|ETH|SOL|XRP|DOGE|BNB|HYPE|ZEC)15M-/.test(q.ticker) ||
-          !Number.isFinite(q.receivedAt) || q.receivedAt > now+2000 || now-q.receivedAt > 1800 ||
+          !Number.isFinite(q.receivedAt) || q.receivedAt > now+2000 || now-q.receivedAt > 18000 ||
           !Number.isFinite(q.expiresAt) || q.expiresAt <= now || q.expiresAt > now+900000 ||
           ![q.yesBid,q.noBid].every(v => Number.isFinite(v) && v>0 && v<100) ||
           q.yesBid+q.noBid>100 || q.receivedAt < (bookQuotes.get(q.ticker)?.receivedAt ?? 0)) return;
       window.dispatchEvent(new CustomEvent('banktrades:kalshi-stream-quote',{detail:q}));
       bookQuotes.set(q.ticker,q);
       paintBid(q.ticker);
+      paintCrossBookCards();
     });
     stream.addEventListener('unavailable', event => {
       let q;
       try { q = JSON.parse(event.data); } catch { return; }
       if (q && typeof q.ticker === 'string') window.dispatchEvent(new CustomEvent('banktrades:kalshi-stream-unavailable',{detail:q.ticker}));
       if (q && bookQuotes.delete(q.ticker)) paintBid(q.ticker);
+      paintCrossBookCards();
     });
     stream.addEventListener('error', () => {
       window.dispatchEvent(new CustomEvent('banktrades:kalshi-stream-unavailable'));
       bookQuotes.clear();
       for (const ticker of liveRows.keys()) paintBid(ticker);
+    paintCrossBookCards();
+      paintCrossBookCards();
     });
   }
 
