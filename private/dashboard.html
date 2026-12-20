@@ -94,7 +94,7 @@ pre{white-space:pre-wrap;word-break:break-word;color:#d5e4ff;font-size:12px}
 #crossCoinLiveBooks{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:7px;margin:8px 0;text-align:left}
 #crossCoinLiveBooks .cross-live-card{min-width:0;padding:8px;border:1px solid #40587b;border-radius:8px;background:#172640}
 #crossCoinLiveBooks .cross-live-card strong{display:block;margin-bottom:5px;font-size:13px;color:#e2e8f0}
-#crossCoinLiveBooks .cross-live-prices{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+#crossCoinLiveBooks .cross-live-prices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
 #crossCoinLiveBooks .cross-live-side{min-width:0;padding:5px 3px;border:1px solid #22d3ee;border-radius:6px;background:#082b38;color:#67e8f9;text-align:center}
 #crossCoinLiveBooks .cross-live-side.down{border-color:#fb7185;background:#350f21;color:#fda4af}
 #crossCoinLiveBooks .cross-live-side span{display:block;font-size:9px;font-weight:800;white-space:nowrap}
@@ -166,27 +166,29 @@ pre{white-space:pre-wrap;word-break:break-word;color:#d5e4ff;font-size:12px}
     const card = document.createElement('div');
     card.className = 'cross-live-card';
     const heading = document.createElement('strong');
-    heading.textContent = asset + ' · KALSHI LIVE BIDS';
+    heading.textContent = asset + ' · KALSHI LIVE BID / ASK';
     const sides = document.createElement('div');
     sides.className = 'cross-live-prices';
     const makeSide = (name, kind) => {
       const box = document.createElement('div');
       box.className = 'cross-live-side ' + kind;
       const caption = document.createElement('span');
-      caption.textContent = name + ' BID';
+      caption.textContent = name;
       const value = document.createElement('b');
       value.textContent = '—%';
       box.append(caption, value);
       return {box, value};
     };
-    const up = makeSide('UP', 'up'), down = makeSide('DOWN', 'down');
-    sides.append(up.box, down.box);
+    const upBid = makeSide('UP BID', 'up'), upAsk = makeSide('UP ASK', 'up');
+    const downBid = makeSide('DOWN BID', 'down'), downAsk = makeSide('DOWN ASK', 'down');
+    sides.append(upBid.box, upAsk.box, downBid.box, downAsk.box);
     const stamp = document.createElement('small');
     stamp.className = 'cross-live-stamp';
     stamp.textContent = 'WAITING FOR KALSHI BOOK';
     card.append(heading, sides, stamp);
     liveBookHost.append(card);
-    crossBookCells.set(asset, {up:up.value, down:down.value, stamp});
+    crossBookCells.set(asset, {upBid:upBid.value, upAsk:upAsk.value,
+      downBid:downBid.value, downAsk:downAsk.value, stamp});
   }
   function paintCrossBookCards() {
     const now = Date.now();
@@ -199,13 +201,16 @@ pre{white-space:pre-wrap;word-break:break-word;color:#d5e4ff;font-size:12px}
       const fallback = polled && polled.close > now && now-polled.received <= 5000 ? polled : null;
       const quote = streamQuote || fallback;
       if (!quote) {
-        cell.up.textContent = '—%';
-        cell.down.textContent = '—%';
-        cell.stamp.textContent = 'BID STALE · WAITING FOR UPDATE';
+        for (const key of ['upBid','upAsk','downBid','downAsk']) cell[key].textContent = '—%';
+        cell.stamp.textContent = 'BID / ASK STALE · WAITING FOR UPDATE';
         continue;
       }
-      cell.up.textContent = quote.yesBid.toFixed(2).replace(/0$/,'') + '%';
-      cell.down.textContent = quote.noBid.toFixed(2).replace(/0$/,'') + '%';
+      const yesAsk = Number.isFinite(quote.yesAsk) ? quote.yesAsk : 100 - quote.noBid;
+      const noAsk = Number.isFinite(quote.noAsk) ? quote.noAsk : 100 - quote.yesBid;
+      cell.upBid.textContent = quote.yesBid.toFixed(2).replace(/0$/,'') + '%';
+      cell.upAsk.textContent = yesAsk.toFixed(2).replace(/0$/,'') + '%';
+      cell.downBid.textContent = quote.noBid.toFixed(2).replace(/0$/,'') + '%';
+      cell.downAsk.textContent = noAsk.toFixed(2).replace(/0$/,'') + '%';
       const quoteAt = streamQuote ? quote.receivedAt : quote.received;
       cell.stamp.textContent = (streamQuote ? 'LIVE KALSHI STREAM' : 'KALSHI POLLING FALLBACK') +
         ' · ' + Math.max(0,Math.floor((now-quoteAt)/1000)) + 's';
@@ -232,13 +237,17 @@ pre{white-space:pre-wrap;word-break:break-word;color:#d5e4ff;font-size:12px}
     const listing = fastQuotes.get(cell.position.asset);
     const fallback = listing?.ticker === ticker && listing.close > now && now - listing.received <= 5000 ? listing : null;
     const quote = book || fallback;
-    const value = cell.position.direction > 0 ? quote?.yesBid : quote?.noBid;
+    const up = cell.position.direction > 0;
+    const value = up ? quote?.yesBid : quote?.noBid;
     const fresh = Number.isFinite(value);
-    const side = cell.position.direction > 0 ? 'UP' : 'DOWN';
+    const side = up ? 'UP' : 'DOWN';
     const label = fresh ? 'LIVE '+side+' BID'+(book ? '' : ' · POLLING') : side+' BID · STALE';
     const percent = fresh ? value.toFixed(2).replace(/0$/, '')+'%' : '—%';
+    const cashLabel = cell.position.sell ? 'SELL CALL · EXIT BID' : 'CASH OUT · LIVE SELL BID';
     if (cell.label.textContent !== label) cell.label.textContent = label;
     if (cell.value.textContent !== percent) cell.value.textContent = percent;
+    if (cell.cashLabel.textContent !== cashLabel) cell.cashLabel.textContent = cashLabel;
+    if (cell.cashValue.textContent !== percent) cell.cashValue.textContent = percent;
   }
 
   function spread(bid, ask) {
@@ -278,11 +287,14 @@ pre{white-space:pre-wrap;word-break:break-word;color:#d5e4ff;font-size:12px}
       const liveLabel = live.querySelector('span');
       const liveValue = live.querySelector('b');
       live.title = 'Executable Kalshi sell bid; refreshed from the live order-book stream when available.';
-      quotes.append(priceBox('BUY IN · ASK', position.ask, 'entry'), live,
-        priceBox(position.exitBid == null ? 'CASH OUT · WAIT' : 'CASH OUT · SELL CALL', position.exitBid, 'cash'));
+      const cash = priceBox(position.sell ? 'SELL CALL · EXIT BID' : 'CASH OUT · LIVE SELL BID', NaN, 'cash');
+      const cashLabel = cash.querySelector('span');
+      const cashValue = cash.querySelector('b');
+      cash.title = 'Current executable sell bid for the held side. This is a quote, not an order.';
+      quotes.append(priceBox('BUY IN · ASK', position.ask, 'entry'), live, cash);
       const context = document.createElement('small');
       context.className = 'cross-coin-price-context';
-      liveRows.set(position.ticker,{position,label:liveLabel,value:liveValue});
+      liveRows.set(position.ticker,{position,label:liveLabel,value:liveValue,cashLabel,cashValue});
       paintBid(position.ticker);
       context.textContent = 'Entry bid ' + position.bid.toFixed(1) + '% · Live ask ' + (Number.isFinite(liveAsk) ? liveAsk.toFixed(1) + '%' : '—');
       row.append(heading, quotes, context);
@@ -470,6 +482,16 @@ pre{white-space:pre-wrap;word-break:break-word;color:#d5e4ff;font-size:12px}
           q.yesBid+q.noBid>100 || q.receivedAt < (bookQuotes.get(q.ticker)?.receivedAt ?? 0)) return;
       window.dispatchEvent(new CustomEvent('banktrades:kalshi-stream-quote',{detail:q}));
       bookQuotes.set(q.ticker,q);
+      const asset = q.ticker.match(/^KX(BTC|ETH|SOL|XRP|DOGE|BNB|HYPE|ZEC)15M-/)?.[1];
+      if (asset) {
+        const streamed = {...q,asset,close:q.expiresAt,received:q.receivedAt,
+          yesAsk:Number.isFinite(q.yesAsk)?q.yesAsk:100-q.noBid,
+          noAsk:Number.isFinite(q.noAsk)?q.noAsk:100-q.yesBid};
+        const prior = fastQuotes.get(asset);
+        if (!prior || streamed.received > prior.received) fastQuotes.set(asset,streamed);
+        handleContracts({detail:{contracts:[...fastQuotes.values()].filter(row=>row.close>Date.now()&&Date.now()-row.received<=18000),
+          fetched:Math.max(Date.now(),lastSnapshot+1)}});
+      }
       paintBid(q.ticker);
       paintCrossBookCards();
     });

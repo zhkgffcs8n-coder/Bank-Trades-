@@ -8,12 +8,17 @@ export function createKalshiDepth(ticker){
    clear();return {status:'GAP'};
   }
   if(type==='orderbook_snapshot'){
-   if(!Array.isArray(msg.yes_dollars_fp)||!Array.isArray(msg.no_dollars_fp)){
-    clear();return {status:'GAP'};
+   // Kalshi may omit a side when its order book is empty. Preserve the
+   // snapshot and sequence so later deltas can populate that side; do not
+   // tear down the entire multi-market stream for a valid empty-side snapshot.
+   for(const side of ['yes','no']){
+    if(msg[side+'_dollars_fp']!=null&&!Array.isArray(msg[side+'_dollars_fp'])){
+     clear();return {status:'GAP'};
+    }
    }
    book={yes:new Map(),no:new Map()};
    for(const side of ['yes','no']){
-    for(const [rawPrice,rawSize] of msg[side+'_dollars_fp']){
+    for(const [rawPrice,rawSize] of (msg[side+'_dollars_fp']||[])){
      const price=Number(rawPrice),size=Number(rawSize);
      if(!(price>0&&price<1&&Number.isFinite(size)&&size>0)){clear();return {status:'GAP'};}
      book[side].set(price,size);
