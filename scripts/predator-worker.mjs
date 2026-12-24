@@ -122,6 +122,7 @@ function sampleChampion(now){
  }
 }
 let latest=null,lastPublish=0,publishError=false,nextDiscovery=0,nextRest=0,nextSettlement=0;
+let discoveryBackoffMs=15000,heartbeatBackoffMs=15000,nextHeartbeatAttempt=0;
 let marketDiscovery={status:'NOT_ATTEMPTED',at:null,openMarkets:0,eligibleMarkets:0,errorCode:null};
 const counters={events:0,evaluations:0,websocketAttempts:0,restSamples:0,settlementErrors:0,depthTimeouts:0,invalidBookFrames:0,heartbeatFailures:0};
 async function persist(){
@@ -303,13 +304,25 @@ async function run(){
  while(!stopping){
   const now=Date.now();
   tape.snapshot();
-  if(now>=nextDiscovery||market&&Date.parse(market.close_time)<=now){
-   nextDiscovery=now+5000;
-   try{await discover(now)}catch(error){
+  // Retire expired rounds immediately, but never let an expired market bypass
+  // the discovery backoff. The old condition retried on every 100ms loop after
+  // an expired market plus a failed discovery, hammering Kalshi until HTTP 429.
+  if(market&&Date.parse(market.close_time)<=now){
+   btcQuoteRelay.reset();ws?.terminate();ws=null;book=null;bookSource=null;market=null;
+  }
+  if(now>=nextDiscovery){
+   nextDiscovery=now+15000;
+   try{
+    await discover(now);
+    discoveryBackoffMs=15000;
+    if(!market)nextDiscovery=Date.now()+15000;
+   }catch(error){
     const code=/^KALSHI_HTTP_[0-9]{3}$/.test(error?.message||'')?error.message:
      error?.name==='TimeoutError'?'DISCOVERY_TIMEOUT':'DISCOVERY_TRANSPORT_OR_PARSE';
     marketDiscovery={...marketDiscovery,status:'ERROR',at:now,errorCode:code};
     reject('DISCOVERY_FAILED');
+    nextDiscovery=Date.now()+discoveryBackoffMs;
+    discoveryBackoffMs=Math.min(discoveryBackoffMs*2,120000);
    }
   }
   if(ws?.readyState===WebSocket.OPEN&&Date.now()-lastDepthAt>10000){
@@ -373,13 +386,20 @@ async function run(){
     wins:state.closed.filter(row=>row.net>0).length,losses:state.closed.filter(row=>row.net<0).length,
     net:state.closed.reduce((sum,row)=>sum+row.net,0),rejections:state.rejections};
    console.log(JSON.stringify(health));
-   if(remote)try{await remote.setJSON('predator-v13/health',health);publishError=false;
-   }catch(error){
-    publishError=true;counters.heartbeatFailures++;
-    const statusMatch=error?.name==='BlobsInternalError'?
-     /\b([1-5]\d{2}) status code\b/.exec(error.message):null;
-    console.error(JSON.stringify({event:'PREDATOR_HEARTBEAT_WRITE_FAILED',errorType:error?.name??'Error',
-     httpStatus:statusMatch?Number(statusMatch[1]):null}));
+   if(remote&&now>=nextHeartbeatAttempt){
+    nextHeartbeatAttempt=now+heartbeatBackoffMs;
+    try{
+     await remote.setJSON('predator-v13/health',health);
+     publishError=false;heartbeatBackoffMs=15000;nextHeartbeatAttempt=Date.now()+15000;
+    }catch(error){
+     publishError=true;counters.heartbeatFailures++;
+     const statusMatch=error?.name==='BlobsInternalError'?
+      /\b([1-5]\d{2}) status code\b/.exec(error.message):null;
+     console.error(JSON.stringify({event:'PREDATOR_HEARTBEAT_WRITE_FAILED',errorType:error?.name??'Error',
+      httpStatus:statusMatch?Number(statusMatch[1]):null}));
+     heartbeatBackoffMs=Math.min(heartbeatBackoffMs*2,300000);
+     nextHeartbeatAttempt=Date.now()+heartbeatBackoffMs;
+    }
    }
   }
   await new Promise(resolve=>setTimeout(resolve,100));
