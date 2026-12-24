@@ -394,7 +394,7 @@ async function run(){
     }catch(error){
      publishError=true;counters.heartbeatFailures++;
      const statusMatch=error?.name==='BlobsInternalError'?
-      /\\b([1-5]\\d{2}) status code\\b/.exec(error.message):null;
+      /\b([1-5]\d{2}) status code\b/.exec(error.message):null;
      console.error(JSON.stringify({event:'PREDATOR_HEARTBEAT_WRITE_FAILED',errorType:error?.name??'Error',
       httpStatus:statusMatch?Number(statusMatch[1]):null}));
      heartbeatBackoffMs=Math.min(heartbeatBackoffMs*2,300000);
