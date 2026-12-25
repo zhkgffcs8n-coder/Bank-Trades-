@@ -883,9 +883,24 @@ function mountScalper(){
     row.classList.add('bt-command-stacked');
     const tools=document.createElement('div');
     tools.className='bt-command-tools';
-    // Match the original terminal: history | position protector + live signals | Pro Scalper.
-    tools.append(column('middle',terminal),column('right',scalper));
-    row.append(column('left',feed),tools);
+    tools.style.cssText='display:grid;grid-template-columns:minmax(0,.82fr) minmax(0,1.18fr);gap:8px;align-items:start;min-width:0';
+    const marketColumn=column('market');
+    marketColumn.id='btCommandMarketContext';
+    // Keep the official Pro Scalper panel unchanged; place live BTC context beside it.
+    tools.append(column('right',scalper),marketColumn);
+    row.append(column('left',feed),column('middle',terminal),tools);
+    const attachMarketContext=()=>{
+      const desk=document.getElementById('btcMarketDesk');
+      if(!desk||desk.parentElement===marketColumn)return Boolean(desk);
+      marketColumn.append(desk);
+      return true;
+    };
+    if(!attachMarketContext()){
+      const marketObserver=new MutationObserver(()=>{
+        if(attachMarketContext())marketObserver.disconnect();
+      });
+      marketObserver.observe(document.body,{childList:true,subtree:true});
+    }
     const research=document.createElement('details');
     research.id='btLowerResearchTools';
     research.className='bt-lower-research-tools';

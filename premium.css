@@ -804,3 +804,39 @@ body.bt-arcade-muted #btcProScalper [data-action].bt-hold-glow::after{animation:
  .bt-command-stacked{grid-template-columns:minmax(0,1.1fr) minmax(0,1.9fr)!important;grid-template-areas:"history tools"!important}
  .bt-command-tools{grid-template-columns:minmax(0,1fr) minmax(0,1.08fr)!important;grid-template-areas:"radar scalper"!important}
 }
+
+
+/* Dashboard context layout: keep live BTC confidence, spot/target and 5s candles
+   visible beside the unchanged official Pro Scalper call panel. */
+.bt-command-stacked .bt-command-tools{
+ display:grid!important;
+ grid-template-columns:minmax(0,.82fr) minmax(0,1.18fr)!important;
+ gap:8px!important;align-items:start!important;min-width:0;
+}
+.bt-command-stacked #btCommandMarketContext{min-width:0;width:100%;align-self:start}
+.bt-command-stacked #btCommandMarketContext #btcMarketDesk{
+ grid-column:auto!important;width:100%!important;margin:0!important;padding:8px!important;
+ display:grid!important;gap:7px!important;
+}
+.bt-command-stacked #btCommandMarketContext #btcMarketDesk .market-desk-top{display:none!important}
+.bt-command-stacked #btCommandMarketContext #btcMarketDesk .market-desk-middle{
+ display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:7px!important;
+}
+.bt-command-stacked #btCommandMarketContext #btcMarketDesk .market-desk-middle>.btc-round-card:first-child{display:none!important}
+.bt-command-stacked #btCommandMarketContext #btcMarketDesk .btc-round-card{
+ padding:9px!important;min-width:0;
+}
+.bt-command-stacked #btCommandMarketContext #btcMarketDesk .market-desk-charts{
+ display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:7px!important;
+}
+.bt-command-stacked #btCommandMarketContext #btcMarketDesk .market-desk-charts>*{min-width:0}
+.bt-command-stacked #btCommandMarketContext #btcMarketDesk .market-desk-quotes{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+.bt-command-stacked #btManualPositionManager{display:none!important}
+.bt-command-stacked #btcProScalper #proScalperOneSecondChart{display:none!important}
+@media(max-width:800px){
+ .bt-command-stacked .bt-command-tools{
+  grid-template-columns:minmax(0,.82fr) minmax(0,1.18fr)!important;
+ }
+ .bt-command-stacked #btCommandMarketContext #btcMarketDesk{padding:6px!important}
+ .bt-command-stacked #btCommandMarketContext #btcMarketDesk .btc-round-card{padding:7px!important}
+}
