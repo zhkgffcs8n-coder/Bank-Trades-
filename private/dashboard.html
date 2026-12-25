@@ -166,7 +166,10 @@ pre{white-space:pre-wrap;word-break:break-word;color:#d5e4ff;font-size:12px}
     const card = document.createElement('div');
     card.className = 'cross-live-card';
     const heading = document.createElement('strong');
-    heading.textContent = asset + ' · KALSHI LIVE BID / ASK';
+    heading.textContent = asset + ' · KALSHI LIVE';
+    const call = document.createElement('div');
+    call.className = 'cross-live-call';
+    call.textContent = 'WAITING FOR LIVE BID';
     const sides = document.createElement('div');
     sides.className = 'cross-live-prices';
     const makeSide = (name, kind) => {
@@ -185,9 +188,9 @@ pre{white-space:pre-wrap;word-break:break-word;color:#d5e4ff;font-size:12px}
     const stamp = document.createElement('small');
     stamp.className = 'cross-live-stamp';
     stamp.textContent = 'WAITING FOR KALSHI BOOK';
-    card.append(heading, sides, stamp);
+    card.append(heading, call, sides, stamp);
     liveBookHost.append(card);
-    crossBookCells.set(asset, {upBid:upBid.value, upAsk:upAsk.value,
+    crossBookCells.set(asset, {call,upBid:upBid.value, upAsk:upAsk.value,
       downBid:downBid.value, downAsk:downAsk.value, stamp});
   }
   function paintCrossBookCards() {
@@ -202,6 +205,8 @@ pre{white-space:pre-wrap;word-break:break-word;color:#d5e4ff;font-size:12px}
       const quote = streamQuote || fallback;
       if (!quote) {
         for (const key of ['upBid','upAsk','downBid','downAsk']) cell[key].textContent = '—%';
+        cell.call.textContent = 'WAITING FOR LIVE BID';
+        cell.call.className = 'cross-live-call stale';
         cell.stamp.textContent = 'BID / ASK STALE · WAITING FOR UPDATE';
         continue;
       }
@@ -211,6 +216,11 @@ pre{white-space:pre-wrap;word-break:break-word;color:#d5e4ff;font-size:12px}
       cell.upAsk.textContent = yesAsk.toFixed(2).replace(/0$/,'') + '%';
       cell.downBid.textContent = quote.noBid.toFixed(2).replace(/0$/,'') + '%';
       cell.downAsk.textContent = noAsk.toFixed(2).replace(/0$/,'') + '%';
+      const up = quote.yesBid > quote.noBid;
+      const side = up ? 'UP' : 'DOWN';
+      const percent = up ? quote.yesBid : quote.noBid;
+      cell.call.textContent = side + ' WATCH · ' + percent.toFixed(1) + '%';
+      cell.call.className = 'cross-live-call ' + (up ? 'up' : 'down');
       const quoteAt = streamQuote ? quote.receivedAt : quote.received;
       cell.stamp.textContent = (streamQuote ? 'LIVE KALSHI STREAM' : 'KALSHI POLLING FALLBACK') +
         ' · ' + Math.max(0,Math.floor((now-quoteAt)/1000)) + 's';
