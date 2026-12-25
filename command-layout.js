@@ -186,14 +186,8 @@ function arrange(){
  // Remove the obsolete protector entirely. The chart takes its exact dashboard slot.
  const protector=document.getElementById('btManualPositionManager');
  if(protector)protector.remove();
- // Move the exact Coinbase BTCUSD 5-second candles panel created by premium.js.
- const candlePanel=document.getElementById('btcFiveSecondCandles');
- if(candlePanel&&middle&&candlePanel.parentElement!==middle){
-  candlePanel.classList.remove('bt-side-research');
-  candlePanel.classList.add('bt-radar-chart');
-  candlePanel.style.cssText='box-sizing:border-box;display:block!important;visibility:visible!important;grid-area:protector;min-width:0;width:100%;max-width:100%;margin:0;padding:12px;border:1px solid #294765;border-radius:14px;background:#081525;color:#f8fafc;overflow:hidden';
-  middle.insertBefore(candlePanel,signals);
- }
+ // Keep the LIVE MARKET SIGNALS multi-coin caller as the center panel.
+ // The BTCUSD 5-second candle chart stays inside BTC telemetry beside Pro Scalper.
  const marketDesk=document.getElementById('btcMarketDesk');
  const marketColumn=grid.querySelector('#btCommandMarketContext');
  if(marketDesk&&marketColumn&&marketDesk.parentElement!==marketColumn)marketColumn.append(marketDesk);
@@ -211,15 +205,15 @@ function arrange(){
  // Supplemental research stays below the primary terminal in the collapsed research section.
  return true;
 }
-// The Coinbase 5-second candle panel is mounted asynchronously by the market dashboard.
+// The multi-coin LIVE MARKET SIGNALS panel is mounted asynchronously.
 arrange();
 const observer=new MutationObserver(()=>{
  arrange();
- const candlePanel=document.getElementById('btcFiveSecondCandles');
+ const terminal=document.getElementById('liveTerminal');
  const middle=document.querySelector('.bt-command-grid.bt-command-stacked .bt-command-middle');
- if(candlePanel&&middle&&candlePanel.parentElement===middle)observer.disconnect();
+ if(terminal&&middle&&terminal.parentElement===middle)observer.disconnect();
 });
 observer.observe(document.body,{subtree:true,childList:true});
-if(document.getElementById('btcFiveSecondCandles')?.parentElement===document.querySelector('.bt-command-grid.bt-command-stacked .bt-command-middle'))observer.disconnect();
+if(document.getElementById('liveTerminal')?.parentElement===document.querySelector('.bt-command-grid.bt-command-stacked .bt-command-middle'))observer.disconnect();
 setTimeout(()=>observer.disconnect(),30000);
 })();
