@@ -840,3 +840,23 @@ body.bt-arcade-muted #btcProScalper [data-action].bt-hold-glow::after{animation:
  .bt-command-stacked #btCommandMarketContext #btcMarketDesk{padding:6px!important}
  .bt-command-stacked #btCommandMarketContext #btcMarketDesk .btc-round-card{padding:7px!important}
 }
+
+
+/* Three-lane desktop composition: flip history | live signals | Pro Scalper + BTC context. */
+@media(min-width:801px){
+ .bt-command-stacked{
+  grid-template-columns:minmax(0,1fr) minmax(0,.82fr) minmax(0,1.65fr)!important;
+  grid-template-areas:"history signals tools"!important;
+ }
+ .bt-command-stacked>.bt-command-middle{grid-area:signals!important;min-width:0}
+ .bt-command-stacked>.bt-command-tools{grid-area:tools!important;min-width:0}
+}
+@media(max-width:800px){
+ .bt-command-stacked{
+  grid-template-columns:minmax(0,1fr)!important;
+  grid-template-areas:"history" "signals" "tools"!important;
+ }
+ .bt-command-stacked>.bt-command-middle{grid-area:signals!important}
+ .bt-command-stacked>.bt-command-tools{grid-area:tools!important;display:grid!important}
+ .bt-command-stacked .bt-command-tools{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr)!important}
+}
