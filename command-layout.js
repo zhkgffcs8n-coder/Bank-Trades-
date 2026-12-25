@@ -184,7 +184,9 @@ function arrange(){
  const signals=document.getElementById('liveTerminal');
  if(!grid||!middle||!signals)return false;
  const marketDesk=document.getElementById('btcMarketDesk');
- if(marketDesk){grid.after(marketDesk);stabilizeMarketScroll(marketDesk);}
+ const marketColumn=grid.querySelector('#btCommandMarketContext');
+ if(marketDesk&&marketColumn&&marketDesk.parentElement!==marketColumn){marketColumn.append(marketDesk);}
+ if(marketDesk&&marketColumn)marketDesk.style.minWidth='0';
  // Keep the detailed exchange exit-history card in its original lower-page location.
  const lower=document.getElementById('btLowerCommandRow');
  if(lower){const easy=document.getElementById('quickAssets')?.closest('.card');const desk=document.getElementById('signalDesk');if(easy&&easy.parentElement===lower)grid.querySelector('.bt-command-left')?.append(easy);if(desk&&desk.parentElement===lower)grid.querySelector('.bt-command-right')?.append(desk);lower.remove()}
