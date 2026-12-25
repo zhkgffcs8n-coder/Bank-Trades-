@@ -186,11 +186,13 @@ function arrange(){
  // Remove the obsolete protector entirely. The chart takes its exact dashboard slot.
  const protector=document.getElementById('btManualPositionManager');
  if(protector)protector.remove();
- const chart=document.getElementById('proScalperOneSecondChart');
- if(chart&&middle&&chart.parentElement!==middle){
-  chart.classList.remove('card');
-  chart.style.cssText='box-sizing:border-box;display:block!important;visibility:visible!important;grid-area:protector;min-width:0;width:100%;margin:0;padding:12px;border:1px solid #294765;border-radius:14px;background:#081525;color:#f8fafc';
-  middle.insertBefore(chart,signals);
+ // Use the actual Coinbase BTCUSD 5-second candle panel, not the chart embedded in Pro Scalper.
+ const candlePanel=document.getElementById('btcSpotChart')?.closest('section');
+ if(candlePanel&&middle&&candlePanel.parentElement!==middle){
+  candlePanel.classList.remove('bt-side-research');
+  candlePanel.classList.add('bt-radar-chart');
+  candlePanel.style.cssText='box-sizing:border-box;display:block!important;visibility:visible!important;grid-area:protector;min-width:0;width:100%;max-width:100%;margin:0;padding:12px;border:1px solid #294765;border-radius:14px;background:#081525;color:#f8fafc;overflow:hidden';
+  middle.insertBefore(candlePanel,signals);
  }
  const marketDesk=document.getElementById('btcMarketDesk');
  const marketColumn=grid.querySelector('#btCommandMarketContext');
@@ -209,15 +211,15 @@ function arrange(){
  // Supplemental research stays below the primary terminal in the collapsed research section.
  return true;
 }
-// The Pro Scalper chart and protector can be mounted asynchronously by premium.js.
+// The Coinbase 5-second candle panel is mounted asynchronously by the market dashboard.
 arrange();
 const observer=new MutationObserver(()=>{
  arrange();
- const chart=document.getElementById('proScalperOneSecondChart');
+ const candlePanel=document.getElementById('btcSpotChart')?.closest('section');
  const middle=document.querySelector('.bt-command-grid.bt-command-stacked .bt-command-middle');
- if(chart&&middle&&chart.parentElement===middle)observer.disconnect();
+ if(candlePanel&&middle&&candlePanel.parentElement===middle)observer.disconnect();
 });
 observer.observe(document.body,{subtree:true,childList:true});
-if(document.getElementById('proScalperOneSecondChart')?.parentElement===document.querySelector('.bt-command-grid.bt-command-stacked .bt-command-middle'))observer.disconnect();
+if(document.getElementById('btcSpotChart')?.closest('section')?.parentElement===document.querySelector('.bt-command-grid.bt-command-stacked .bt-command-middle'))observer.disconnect();
 setTimeout(()=>observer.disconnect(),30000);
 })();
