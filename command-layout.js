@@ -209,9 +209,15 @@ function arrange(){
  // Supplemental research stays below the primary terminal in the collapsed research section.
  return true;
 }
-if(!arrange()){
- const observer=new MutationObserver(()=>{if(arrange())observer.disconnect()});
- observer.observe(document.body,{subtree:true,childList:true});
- setTimeout(()=>observer.disconnect(),15000);
-}
+// The Pro Scalper chart and protector can be mounted asynchronously by premium.js.
+arrange();
+const observer=new MutationObserver(()=>{
+ arrange();
+ const chart=document.getElementById('proScalperOneSecondChart');
+ const middle=document.querySelector('.bt-command-grid.bt-command-stacked .bt-command-middle');
+ if(chart&&middle&&chart.parentElement===middle)observer.disconnect();
+});
+observer.observe(document.body,{subtree:true,childList:true});
+if(document.getElementById('proScalperOneSecondChart')?.parentElement===document.querySelector('.bt-command-grid.bt-command-stacked .bt-command-middle'))observer.disconnect();
+setTimeout(()=>observer.disconnect(),30000);
 })();
