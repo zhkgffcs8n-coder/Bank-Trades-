@@ -183,10 +183,24 @@ function arrange(){
  const middle=grid?.querySelector('.bt-command-middle');
  const signals=document.getElementById('liveTerminal');
  if(!grid||!middle||!signals)return false;
+ // Remove the obsolete protector entirely. The chart takes its exact dashboard slot.
+ const protector=document.getElementById('btManualPositionManager');
+ if(protector)protector.remove();
+ const chart=document.getElementById('proScalperOneSecondChart');
+ if(chart&&middle&&chart.parentElement!==middle){
+  chart.classList.remove('card');
+  chart.style.cssText='box-sizing:border-box;display:block!important;visibility:visible!important;grid-area:protector;min-width:0;width:100%;margin:0;padding:12px;border:1px solid #294765;border-radius:14px;background:#081525;color:#f8fafc';
+  middle.insertBefore(chart,signals);
+ }
  const marketDesk=document.getElementById('btcMarketDesk');
  const marketColumn=grid.querySelector('#btCommandMarketContext');
- if(marketDesk&&marketColumn&&marketDesk.parentElement!==marketColumn){marketColumn.append(marketDesk);}
+ if(marketDesk&&marketColumn&&marketDesk.parentElement!==marketColumn)marketColumn.append(marketDesk);
  if(marketDesk&&marketColumn)marketDesk.style.minWidth='0';
+ const scalper=document.getElementById('btcProScalper');
+ const tools=grid.querySelector('.bt-command-tools');
+ const scalperColumn=tools?.querySelector('.bt-command-right');
+ if(scalper&&scalperColumn&&scalper.parentElement!==scalperColumn)scalperColumn.append(scalper);
+ if(scalper)scalper.style.cssText='box-sizing:border-box;display:block!important;visibility:visible!important;width:100%;min-width:0;margin:0;padding:12px;border:2px solid #60a5fa;border-radius:16px;background:#0b1728;color:#f8fafc;overflow-wrap:anywhere';
  // Keep the detailed exchange exit-history card in its original lower-page location.
  const lower=document.getElementById('btLowerCommandRow');
  if(lower){const easy=document.getElementById('quickAssets')?.closest('.card');const desk=document.getElementById('signalDesk');if(easy&&easy.parentElement===lower)grid.querySelector('.bt-command-left')?.append(easy);if(desk&&desk.parentElement===lower)grid.querySelector('.bt-command-right')?.append(desk);lower.remove()}
