@@ -860,3 +860,16 @@ body.bt-arcade-muted #btcProScalper [data-action].bt-hold-glow::after{animation:
  .bt-command-stacked>.bt-command-tools{grid-area:tools!important;display:grid!important}
  .bt-command-stacked .bt-command-tools{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr)!important}
 }
+
+
+/* Final dashboard placement: show the BTC confidence, spot/target and 5s candles
+   in the market sidecar; remove only the separate Lightweight Charts card. */
+#btcProScalper #proScalperOneSecondChart{display:none!important}
+.bt-command-stacked #btCommandMarketContext #btcMarketDesk .market-desk-charts>section:first-child{display:none!important}
+.bt-command-stacked #btCommandMarketContext #btcMarketDesk .market-desk-charts>section:last-child{display:block!important;min-width:0;width:100%!important}
+.bt-command-stacked #btCommandMarketContext #btcMarketDesk .market-desk-charts canvas{max-width:100%!important}
+.bt-command-stacked #btCommandMarketContext #btcMarketDesk .market-desk-charts{min-width:0;width:100%!important}
+.bt-command-stacked #btCommandMarketContext #btcMarketDesk .market-desk-gap{
+ display:block!important;padding:9px!important;border:1px solid #ff657e!important;border-radius:10px;
+ background:rgba(115,24,48,.18)!important;
+}
