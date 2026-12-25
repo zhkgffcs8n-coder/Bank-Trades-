@@ -918,3 +918,19 @@ body.bt-arcade-muted #btcProScalper [data-action].bt-hold-glow::after{animation:
 @media(max-width:800px){
  .bt-command-stacked .bt-command-tools{grid-template-columns:minmax(0,1fr)!important;grid-template-areas:"scalper" "market"!important}
 }
+
+
+/* Correct source for the dashboard chart slot: Coinbase BTCUSD 5-second candles.
+   Never substitute the embedded Pro Scalper TradingView chart here. */
+.bt-command-stacked .bt-command-middle>#proScalperOneSecondChart{display:none!important;visibility:hidden!important}
+.bt-command-stacked .bt-command-middle>section:has(>#btcSpotChart),
+.bt-command-stacked .bt-command-middle>section:has(#btcSpotChart){
+ display:block!important;visibility:visible!important;grid-area:protector!important;
+ width:100%!important;min-width:0!important;max-width:100%!important;
+ margin:0!important;overflow:hidden!important;
+}
+.bt-command-stacked .bt-command-middle #btcSpotChart{
+ display:block!important;visibility:visible!important;width:100%!important;min-width:0!important;
+ max-width:100%!important;
+}
+.bt-command-stacked .bt-command-middle #btcSpotChart canvas{max-width:100%!important}
