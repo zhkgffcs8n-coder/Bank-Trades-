@@ -721,6 +721,8 @@ function mountBtcLiveCharts(desk){
   return {panel,canvas,status};
  });
  const [round,fast]=charts;
+ fast.panel.id='btcFiveSecondCandles';
+ fast.panel.dataset.chartRole='coinbase-btc-5s';
  desk.append(round.panel,fast.panel);
  const candles=[];
  let last=0;
