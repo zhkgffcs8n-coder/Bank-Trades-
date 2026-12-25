@@ -934,3 +934,16 @@ body.bt-arcade-muted #btcProScalper [data-action].bt-hold-glow::after{animation:
  max-width:100%!important;
 }
 .bt-command-stacked .bt-command-middle #btcSpotChart canvas{max-width:100%!important}
+
+/* Exact requested chart: Coinbase BTCUSD 5-second candles from btcMarketDesk. */
+.bt-command-stacked .bt-command-middle>#btcFiveSecondCandles{
+ display:block!important;visibility:visible!important;grid-area:protector!important;
+ box-sizing:border-box!important;width:100%!important;min-width:0!important;max-width:100%!important;
+ margin:0!important;padding:12px!important;overflow:hidden!important;
+}
+.bt-command-stacked .bt-command-middle>#btcFiveSecondCandles canvas{
+ display:block!important;width:100%!important;height:auto!important;max-width:100%!important;
+}
+.bt-command-stacked .bt-command-middle>#btcFiveSecondCandles h3{
+ white-space:normal!important;overflow-wrap:anywhere!important;
+}
