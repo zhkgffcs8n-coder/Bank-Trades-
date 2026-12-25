@@ -947,3 +947,29 @@ body.bt-arcade-muted #btcProScalper [data-action].bt-hold-glow::after{animation:
 .bt-command-stacked .bt-command-middle>#btcFiveSecondCandles h3{
  white-space:normal!important;overflow-wrap:anywhere!important;
 }
+
+
+/* Reference layout: multi-coin LIVE MARKET SIGNALS in the center lane.
+   BTCUSD 5-second candles remain with BTC telemetry beside the unchanged scalper. */
+.bt-command-stacked .bt-command-middle{
+ display:block!important;min-width:0!important;width:100%!important;
+}
+.bt-command-stacked .bt-command-middle>#liveTerminal{
+ display:block!important;visibility:visible!important;width:100%!important;min-width:0!important;
+ margin:0!important;grid-area:auto!important;
+}
+.bt-command-stacked .bt-command-middle>#liveTerminal>.premium-panel:first-child{
+ display:block!important;visibility:visible!important;width:100%!important;min-width:0!important;
+}
+.bt-command-stacked .bt-command-middle>#btcFiveSecondCandles{display:none!important}
+.bt-command-stacked #btCommandMarketContext #btcFiveSecondCandles{
+ display:block!important;visibility:visible!important;box-sizing:border-box!important;
+ width:100%!important;max-width:100%!important;min-width:0!important;margin:8px 0!important;
+ padding:9px!important;overflow:hidden!important;
+}
+.bt-command-stacked #btCommandMarketContext #btcFiveSecondCandles canvas{
+ display:block!important;width:100%!important;height:auto!important;max-width:100%!important;
+}
+.bt-command-stacked #btCommandMarketContext #btcMarketDesk .market-desk-charts>section:first-child{display:none!important}
+.bt-command-stacked #btCommandMarketContext #btcMarketDesk .market-desk-charts>section:last-child{display:block!important}
+.bt-command-stacked #btCommandMarketContext #btcMarketDesk .market-desk-middle{display:grid!important;grid-template-columns:minmax(0,1fr)!important}
