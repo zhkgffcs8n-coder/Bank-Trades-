@@ -186,8 +186,8 @@ function arrange(){
  // Remove the obsolete protector entirely. The chart takes its exact dashboard slot.
  const protector=document.getElementById('btManualPositionManager');
  if(protector)protector.remove();
- // Use the actual Coinbase BTCUSD 5-second candle panel, not the chart embedded in Pro Scalper.
- const candlePanel=document.getElementById('btcSpotChart')?.closest('section');
+ // Move the exact Coinbase BTCUSD 5-second candles panel created by premium.js.
+ const candlePanel=document.getElementById('btcFiveSecondCandles');
  if(candlePanel&&middle&&candlePanel.parentElement!==middle){
   candlePanel.classList.remove('bt-side-research');
   candlePanel.classList.add('bt-radar-chart');
@@ -215,11 +215,11 @@ function arrange(){
 arrange();
 const observer=new MutationObserver(()=>{
  arrange();
- const candlePanel=document.getElementById('btcSpotChart')?.closest('section');
+ const candlePanel=document.getElementById('btcFiveSecondCandles');
  const middle=document.querySelector('.bt-command-grid.bt-command-stacked .bt-command-middle');
  if(candlePanel&&middle&&candlePanel.parentElement===middle)observer.disconnect();
 });
 observer.observe(document.body,{subtree:true,childList:true});
-if(document.getElementById('btcSpotChart')?.closest('section')?.parentElement===document.querySelector('.bt-command-grid.bt-command-stacked .bt-command-middle'))observer.disconnect();
+if(document.getElementById('btcFiveSecondCandles')?.parentElement===document.querySelector('.bt-command-grid.bt-command-stacked .bt-command-middle'))observer.disconnect();
 setTimeout(()=>observer.disconnect(),30000);
 })();
