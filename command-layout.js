@@ -229,9 +229,9 @@ const observer=new MutationObserver(()=>{
  arrange();
  const terminal=document.getElementById('liveTerminal');
  const middle=document.querySelector('.bt-command-grid.bt-command-stacked .bt-command-middle');
- if(terminal&&middle&&terminal.parentElement===middle)observer.disconnect();
+ if(terminal&&middle&&terminal.parentElement===middle&&document.getElementById('btcFiveSecondCandles')?.parentElement===middle)observer.disconnect();
 });
 observer.observe(document.body,{subtree:true,childList:true});
-if(document.getElementById('liveTerminal')?.parentElement===document.querySelector('.bt-command-grid.bt-command-stacked .bt-command-middle'))observer.disconnect();
+if(document.getElementById('liveTerminal')?.parentElement===document.querySelector('.bt-command-grid.bt-command-stacked .bt-command-middle')&&document.getElementById('btcFiveSecondCandles')?.parentElement===document.querySelector('.bt-command-grid.bt-command-stacked .bt-command-middle'))observer.disconnect();
 setTimeout(()=>observer.disconnect(),30000);
 })();
