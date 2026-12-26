@@ -197,6 +197,24 @@ function arrange(){
  const scalperColumn=tools?.querySelector('.bt-command-right');
  if(scalper&&scalperColumn&&scalper.parentElement!==scalperColumn)scalperColumn.append(scalper);
  if(scalper)scalper.style.cssText='box-sizing:border-box;display:block!important;visibility:visible!important;width:100%;min-width:0;margin:0;padding:12px;border:2px solid #60a5fa;border-radius:16px;background:#0b1728;color:#f8fafc;overflow-wrap:anywhere';
+ // Replace the Bank Entry & Exit panel with the existing Coinbase BTCUSD 5-second candle chart.
+ const entryExit=document.getElementById('flipWatcher');
+ const fiveSecond=document.getElementById('btcFiveSecondCandles');
+ if(entryExit&&fiveSecond){
+  fiveSecond.style.cssText='box-sizing:border-box;display:block!important;visibility:visible!important;width:100%!important;max-width:100%!important;min-width:0!important;margin:0 0 8px!important;padding:16px!important;border:2px solid #38d9ff!important;border-radius:18px!important;background:linear-gradient(145deg,#142748,#081426)!important;overflow:hidden!important';
+  const candleCanvas=fiveSecond.querySelector('canvas');
+  if(candleCanvas){
+   candleCanvas.width=1280;
+   candleCanvas.height=640;
+   candleCanvas.style.cssText='display:block!important;width:100%!important;height:auto!important;max-width:100%!important;margin-top:12px;background:#090f20;border-radius:12px';
+  }
+  const chartHeading=fiveSecond.querySelector('h3');
+  if(chartHeading)chartHeading.style.cssText='margin:0;font-size:clamp(19px,2.5vw,28px);letter-spacing:.04em;color:#bdeeff';
+  const chartStatus=fiveSecond.querySelector('small');
+  if(chartStatus)chartStatus.style.cssText='display:block;margin-top:10px;font-size:13px;color:#c4d7f3';
+  entryExit.parentElement.insertBefore(fiveSecond,entryExit);
+  entryExit.remove();
+ }
  // Keep the detailed exchange exit-history card in its original lower-page location.
  const lower=document.getElementById('btLowerCommandRow');
  if(lower){const easy=document.getElementById('quickAssets')?.closest('.card');const desk=document.getElementById('signalDesk');if(easy&&easy.parentElement===lower)grid.querySelector('.bt-command-left')?.append(easy);if(desk&&desk.parentElement===lower)grid.querySelector('.bt-command-right')?.append(desk);lower.remove()}
