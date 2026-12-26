@@ -187,11 +187,18 @@ function arrange(){
  const protector=document.getElementById('btManualPositionManager');
  if(protector)protector.remove();
  // Keep the LIVE MARKET SIGNALS multi-coin caller as the center panel.
- // The BTCUSD 5-second candle chart stays inside BTC telemetry beside Pro Scalper.
+ // Move the Coinbase BTCUSD 5-second candle chart into the former Bank Entry & Exit slot.
  const marketDesk=document.getElementById('btcMarketDesk');
  const marketColumn=grid.querySelector('#btCommandMarketContext');
  if(marketDesk&&marketColumn&&marketDesk.parentElement!==marketColumn)marketColumn.append(marketDesk);
  if(marketDesk&&marketColumn)marketDesk.style.minWidth='0';
+ const bankEntryExit=document.getElementById('flipWatcher');
+ const fiveSecondChart=document.getElementById('btcFiveSecondCandles');
+ if(bankEntryExit&&fiveSecondChart){
+  fiveSecondChart.classList.add('bt-primary-5s-chart');
+  fiveSecondChart.style.cssText='box-sizing:border-box;display:block!important;visibility:visible!important;width:100%;max-width:100%;min-width:0;margin:0 0 14px;padding:clamp(12px,1.5vw,20px);border:2px solid #60a5fa;border-radius:16px;background:#081525;color:#f8fafc;overflow:hidden';
+  bankEntryExit.replaceWith(fiveSecondChart);
+ }
  const scalper=document.getElementById('btcProScalper');
  const tools=grid.querySelector('.bt-command-tools');
  const scalperColumn=tools?.querySelector('.bt-command-right');
@@ -211,9 +218,10 @@ const observer=new MutationObserver(()=>{
  arrange();
  const terminal=document.getElementById('liveTerminal');
  const middle=document.querySelector('.bt-command-grid.bt-command-stacked .bt-command-middle');
- if(terminal&&middle&&terminal.parentElement===middle)observer.disconnect();
+ const primaryChart=document.getElementById('btcFiveSecondCandles');
+ if(terminal&&middle&&terminal.parentElement===middle&&primaryChart&&!document.getElementById('flipWatcher'))observer.disconnect();
 });
 observer.observe(document.body,{subtree:true,childList:true});
-if(document.getElementById('liveTerminal')?.parentElement===document.querySelector('.bt-command-grid.bt-command-stacked .bt-command-middle'))observer.disconnect();
+if(document.getElementById('liveTerminal')?.parentElement===document.querySelector('.bt-command-grid.bt-command-stacked .bt-command-middle')&&document.getElementById('btcFiveSecondCandles')&&!document.getElementById('flipWatcher'))observer.disconnect();
 setTimeout(()=>observer.disconnect(),30000);
 })();
