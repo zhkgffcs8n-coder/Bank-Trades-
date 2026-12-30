@@ -976,7 +976,8 @@ function showingScalpEntry(position,now=scalpNow(position.ticker.startsWith('KXB
   return now<(position.entryAt?position.entryAt+1000:scalpEntryVisibleUntil.get(position)??0);
 }
 function showingScalpBuyAlert(position){
-  return position.ticker.startsWith('KXBTC15M-')&&scalpNow()<position.entryAt+3000;
+  const receivedUntil=scalpEntryVisibleUntil.get(position)??0;
+  return position.ticker.startsWith('KXBTC15M-')&&scalpNow()<Math.max(position.entryAt+3000,receivedUntil);
 }
 function visibleScalpExit(position){
   return showingScalpBuyAlert(position)?null:position?.exit;
@@ -1148,6 +1149,9 @@ function applySharedBtcCall(position){
   positions.set('BTC',position);
   persistScalpPosition('BTC',position,{close_time:new Date(position.expiresAt).toISOString()},Math.max(0,(position.expiresAt-now)/1000));
   if(!sameRound){
+    // Start the visible BUY window when this browser actually receives the
+    // server call. A delayed poll must not skip straight to its already-recorded exit.
+    scalpEntryVisibleUntil.set(position,now+3000);
     // Forward the official entry immediately; entry execution must not wait
     // for the separate BTC order-book display/exit-bid refresh to finish.
     if(typeof forwardOfficialScalperSignal==='function')forwardOfficialScalperSignal(position,'entry','BUY');
@@ -1162,7 +1166,7 @@ function applySharedBtcCall(position){
         if(selectedCoin==='BTC'&&positions.get('BTC')?.ticker===position.ticker&&!refreshScalpExit()){
           showScalp('Waiting for the latest Kalshi bid');
         }
-      },position.entryAt+3000-now);
+      },Math.max(0,(scalpEntryVisibleUntil.get(position)??position.entryAt+3000)-now));
     }
   }else if(position.exit&&now-position.exitAt<=3000){
     window.dispatchEvent(new CustomEvent('banktrades:scalper-voice',{
@@ -1211,9 +1215,15 @@ function scalp(market,left,side,strong,quotes,feed,evidence){
     // Keep the original official entry ask visible during HOLD and exit calls.
     // The BTC-only rendering branch previously updated the call label but skipped
     // the shared BUY IN · ASK / CASH OUT panel, leaving the entry price blank.
-    paintScalpPrices(official,official.exit);
-    showScalp((official.exit||('HOLD '+official.side.toUpperCase()))+' · Following the official Pro Scalper call',
-      official.exit?official.side:null,official.ticker);
+    // Always surface the entry first when a newly received server call is
+    // already closed. The exit remains recorded, but is not shown until the
+    // BUY window has been visible to this dashboard for three seconds.
+    const visibleExit=visibleScalpExit(official);
+    const action=showingScalpBuyAlert(official)?scalpEntryAction(official):
+      visibleExit||('HOLD '+official.side.toUpperCase());
+    paintScalpPrices(official,visibleExit);
+    showScalp(action+' · Following the official Pro Scalper call',
+      visibleExit?official.side:null,official.ticker);
     return;
   }
   let entered=false;
