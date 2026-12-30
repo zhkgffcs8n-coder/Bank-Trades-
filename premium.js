@@ -745,7 +745,7 @@ function mountBtcLiveCharts(desk){
  let signalState={ticker:'',action:'',direction:'',observed:false};
  try{
   const saved=JSON.parse(localStorage.getItem(signalStoreKey)||'{}');
-  if(Array.isArray(saved.events))signalEvents.push(...saved.events.filter(e=>e&&Number.isFinite(e.at)&&typeof e.label==='string').slice(-80));
+  if(Array.isArray(saved.events))signalEvents.push(...saved.events.filter(e=>e&&Number.isFinite(e.at)&&typeof e.label==='string'&&e.ticker!=='BTC-5S-CHART').slice(-80));
   if(saved.state&&typeof saved.state==='object')signalState=saved.state;
  }catch{}
  function persistSignalEvents(){
