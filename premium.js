@@ -748,6 +748,13 @@ function mountBtcLiveCharts(desk){
   if(Array.isArray(saved.events))signalEvents.push(...saved.events.filter(e=>e&&Number.isFinite(e.at)&&typeof e.label==='string'&&e.ticker!=='BTC-5S-CHART').slice(-80));
   if(saved.state&&typeof saved.state==='object')signalState=saved.state;
  }catch{}
+ // Clean legacy stacked markers saved by earlier chart builds on page load.
+ const compactedEvents=new Map();
+ for(const event of signalEvents){
+  const candleAt=Number.isFinite(event.candleAt)?event.candleAt:Math.floor(event.at/5000)*5000;
+  compactedEvents.set(candleAt+'|'+String(event.ticker||''),{...event,candleAt});
+ }
+ signalEvents.splice(0,signalEvents.length,...[...compactedEvents.values()].sort((a,b)=>a.candleAt-b.candleAt).slice(-80));
  function persistSignalEvents(){
   try{localStorage.setItem(signalStoreKey,JSON.stringify({events:signalEvents.slice(-80),state:signalState}));}catch{}
  }
