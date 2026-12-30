@@ -198,7 +198,7 @@ function detectCandleSignals(values){
   else if(s.upper>=s.range*.7&&s.body<=s.range*.08)add(i,'down','GRAVESTONE DOJI');
   if(i>=3){
    const a=values[i-3],b=values[i-2],cc=values[i-1];
-   const soldier=candleShape(a).bull&&candleShape(b).bull&&candleShape(cc).bull&&a.close<b.close&&b.close<cc.close&&candleShape(a).body>a.high-a.low?.45: false;
+   const soldier=candleShape(a).bull&&candleShape(b).bull&&candleShape(cc).bull&&a.close<b.close&&b.close<cc.close&&candleShape(a).body>(a.high-a.low)*.45;
    const crow=candleShape(a).bear&&candleShape(b).bear&&candleShape(cc).bear&&a.close>b.close&&b.close>cc.close;
    if(soldier&&x.close>cc.close)add(i,'up','THREE WHITE SOLDIERS');
    else if(crow&&x.close<cc.close)add(i,'down','THREE BLACK CROWS');
@@ -269,6 +269,7 @@ function detectCandleSignals(values){
   }
  }
 
+ out.sort((a,b)=>a.index-b.index);
  return out;
 }
 function updateMarkers(){
