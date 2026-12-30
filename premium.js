@@ -752,7 +752,8 @@ function mountBtcLiveCharts(desk){
  const compactedEvents=new Map();
  for(const event of signalEvents){
   const candleAt=Number.isFinite(event.candleAt)?event.candleAt:Math.floor(event.at/5000)*5000;
-  compactedEvents.set(candleAt+'|'+String(event.ticker||''),{...event,candleAt});
+  // Keep only the latest decision for each Kalshi 15-minute market round.
+  compactedEvents.set(String(event.ticker||'')||String(candleAt),{...event,candleAt});
  }
  signalEvents.splice(0,signalEvents.length,...[...compactedEvents.values()].sort((a,b)=>a.candleAt-b.candleAt).slice(-80));
  function persistSignalEvents(){
@@ -774,7 +775,7 @@ function mountBtcLiveCharts(desk){
   // One visible decision per BTC 5-second candle and Kalshi round.
   // Multiple producers may report the same transition; update that candle's
   // marker instead of stacking another label on top of it.
-  const existing=signalEvents.findIndex(e=>e&&e.candleAt===eventCandle&&e.ticker===ticker);
+  const existing=signalEvents.findIndex(e=>e&&e.ticker===ticker);
   const shownLabel=Number.isFinite(marketPercent)&&marketPercent>=0&&marketPercent<=100?label+' · '+marketPercent.toFixed(1)+'%':label;
   const next={at,candleAt:eventCandle,price:candle?.close??null,label:shownLabel,kind,ticker,marketPercent:Number.isFinite(marketPercent)?marketPercent:null};
   if(existing>=0)signalEvents[existing]=next;else signalEvents.push(next);
