@@ -754,7 +754,9 @@ function mountBtcLiveCharts(desk){
  function recordSignal(label,kind,at=Date.now(),ticker=''){
   const lastEvent=signalEvents.at(-1);
   if(lastEvent&&lastEvent.label===label&&lastEvent.ticker===ticker&&at-lastEvent.at<5000)return;
-  signalEvents.push({at,label,kind,ticker});
+  const candleAt=Math.floor(at/5000)*5000;
+  const candle=candles.find(item=>item.t===candleAt)||candles.at(-1);
+  signalEvents.push({at,candleAt:candle?.t??candleAt,price:candle?.close??null,label,kind,ticker});
   if(signalEvents.length>80)signalEvents.shift();
   persistSignalEvents();
  }
@@ -881,9 +883,12 @@ function mountBtcLiveCharts(desk){
     c.font='bold 11px system-ui';
     c.fillText(signal.label,Math.max(18,Math.min(w-150,x(signal.p.t)-38)),signal.up===true?Math.min(h-8,sy+18):Math.max(12,sy-10));
    }
-   // Actual shared-engine BUY/SELL and observed same-round FLIP events.
-   // Four fixed annotation lanes keep labels readable instead of stacking at one price.
-   const visibleEvents=signalEvents.filter(e=>e.at>=start&&e.at<=end).slice(-16);
+   // Keep every action attached to the exact 5-second candle that was live
+   // when the engine emitted it. Labels are offset into readable lanes.
+   const visibleEvents=signalEvents.filter(e=>{
+    const t=Number.isFinite(e.candleAt)?e.candleAt:e.at;
+    return t>=points[0].t&&t<=points.at(-1).t;
+   }).slice(-24);
    const laneRight=[-Infinity,-Infinity,-Infinity,-Infinity];
    const palette={
     'buy-up':{bg:'#0b4a35',edge:'#39e6a1',fg:'#b8ffdf'},
@@ -892,19 +897,25 @@ function mountBtcLiveCharts(desk){
     flip:{bg:'#40336f',edge:'#b69aff',fg:'#eee6ff'}
    };
    visibleEvents.forEach(event=>{
-    const px=Math.max(42,Math.min(w-112,x(event.at)));
-    let lane=laneRight.findIndex(right=>px-right>=112);
-    if(lane<0)lane=laneRight.indexOf(Math.min(...laneRight));
-    laneRight[lane]=px;
-    const py=12+lane*23,style=palette[event.kind]||palette.flip;
-    const width=Math.min(108,Math.max(72,event.label.length*7+16));
-    const left=Math.max(8,Math.min(w-width-8,px-width/2));
+    const t=Number.isFinite(event.candleAt)?event.candleAt:event.at;
+    const candle=points.find(p=>p.t===t)||points.reduce((best,p)=>Math.abs(p.t-t)<Math.abs(best.t-t)?p:best,points[0]);
+    const px=x(candle.t),style=palette[event.kind]||palette.flip;
+    const price=Number.isFinite(event.price)?event.price:candle.close;
+    const anchorY=y(price);
+    const lane=laneRight.findIndex(right=>px-right>=92);
+    const chosenLane=lane>=0?lane:laneRight.indexOf(Math.min(...laneRight));
+    laneRight[chosenLane]=px;
+    const width=Math.min(104,Math.max(72,event.label.length*6.5+16));
+    const left=Math.max(8,Math.min(w-width-88,px-width/2));
+    const above=event.kind==='buy-down'||event.kind==='sell';
+    const py=Math.max(12,Math.min(h-32,anchorY+(above?-35:24)+chosenLane*22));
+    c.strokeStyle=style.edge;c.lineWidth=1.6;c.beginPath();
+    c.moveTo(px,anchorY);c.lineTo(px,above?py+19:py);c.stroke();
     c.fillStyle=style.bg;c.strokeStyle=style.edge;c.lineWidth=1.5;
     c.beginPath();c.roundRect(left,py,width,19,5);c.fill();c.stroke();
     c.font='bold 10px system-ui';c.fillStyle=style.fg;
-    c.fillText(event.label,left+6,py+13);
-    c.strokeStyle=style.edge;c.lineWidth=1;c.beginPath();
-    c.moveTo(px,py+19);c.lineTo(px,py+26);c.stroke();
+    c.fillText(event.label,left+7,py+13);
+    c.fillStyle=style.edge;c.beginPath();c.arc(px,anchorY,4,0,Math.PI*2);c.fill();
    });
    c.font='bold 43px monospace';
    c.fillStyle='#b8a9dd12';
