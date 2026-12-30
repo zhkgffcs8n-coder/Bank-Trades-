@@ -851,46 +851,8 @@ function mountBtcLiveCharts(desk){
    c.strokeStyle='#ffc776';c.setLineDash([6,5]);c.beginPath();c.moveTo(16,y(target));c.lineTo(w-84,y(target));c.stroke();c.setLineDash([]);
   }
   if(sticks){
-   // Rebuild pattern markers across every visible candle on each redraw.
-   // This keeps confirmed historical labels attached instead of showing only
-   // the newest candle's pattern for one refresh.
-   const patterns=[];
-   const body=p=>Math.abs(p.close-p.open);
-   const range=p=>Math.max(.0000001,p.high-p.low);
-   for(let i=2;i<points.length;i++){
-    const before=points[i-2],prior=points[i-1],current=points[i];
-    const curBody=body(current),span=range(current);
-    const bullishEngulf=current.close>current.open&&prior.close<prior.open&&current.open<=prior.close&&current.close>=prior.open;
-    const bearishEngulf=current.close<current.open&&prior.close>prior.open&&current.open>=prior.close&&current.close<=prior.open;
-    const lowerWick=Math.min(current.open,current.close)-current.low;
-    const upperWick=current.high-Math.max(current.open,current.close);
-    const hammer=lowerWick>=Math.max(curBody,.0000001)*2&&upperWick<=Math.max(curBody,.0000001)*.7&&curBody/span<=.42;
-    const shootingStar=upperWick>=Math.max(curBody,.0000001)*2&&lowerWick<=Math.max(curBody,.0000001)*.7&&curBody/span<=.42;
-    if(bullishEngulf)patterns.push({p:current,label:'BULL ENGULF',up:true});
-    else if(bearishEngulf)patterns.push({p:current,label:'BEAR ENGULF',up:false});
-    else if(hammer)patterns.push({p:current,label:'HAMMER',up:true});
-    else if(shootingStar)patterns.push({p:current,label:'SHOOT STAR',up:false});
-    else if(curBody/span<=.08)patterns.push({p:current,label:'DOJI · WAIT',up:null});
-    if(prior.close>prior.open&&current.close>current.open&&current.close>prior.close&&prior.close>before.close&&before.close>before.open)
-     patterns.push({p:current,label:'3-BAR BULL',up:true});
-    if(prior.close<prior.open&&current.close<current.open&&current.close<prior.close&&prior.close<before.close&&before.close<before.open)
-     patterns.push({p:current,label:'3-BAR BEAR',up:false});
-   }
-   const patternLanes=[-Infinity,-Infinity,-Infinity,-Infinity];
-   for(const signal of patterns){
-    const px=x(signal.p.t),py=y(signal.up===true?signal.p.low:signal.p.high);
-    const lane=patternLanes.findIndex(right=>px-right>=100);
-    const chosen=lane>=0?lane:patternLanes.indexOf(Math.min(...patternLanes));
-    patternLanes[chosen]=px;
-    const sy=Math.max(14,Math.min(h-30,py+(signal.up===true?18:-18)+(chosen*19)));
-    const color=signal.up===true?'#22e58b':signal.up===false?'#ff5878':'#ffd166';
-    c.fillStyle='#071522';c.strokeStyle=color;c.lineWidth=1.4;
-    const labelWidth=Math.min(116,Math.max(62,signal.label.length*6.4+12));
-    const lx=Math.max(8,Math.min(w-labelWidth-88,px-labelWidth/2));
-    c.beginPath();c.roundRect(lx,sy-12,labelWidth,18,5);c.fill();c.stroke();
-    c.fillStyle=color;c.font='bold 10px system-ui';c.fillText(signal.label,lx+6,sy);
-    c.beginPath();c.arc(px,py,3.5,0,Math.PI*2);c.fill();
-   }
+   // Pattern names are intentionally hidden. The chart only displays
+   // actionable BUY UP/DOWN, SELL UP/DOWN and FLIP markers below.
    // Keep every action attached to the exact 5-second candle that was live
    // when the engine emitted it. Labels are offset into readable lanes.
    const visibleEvents=signalEvents.filter(e=>{
