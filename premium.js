@@ -751,6 +751,15 @@ function mountBtcLiveCharts(desk){
  function persistSignalEvents(){
   try{localStorage.setItem(signalStoreKey,JSON.stringify({events:signalEvents.slice(-80),state:signalState}));}catch{}
  }
+ function kalshiEntryPercent(ticker,direction,now=Date.now()){
+  const row=latestPositionQuotes.find(item=>item.asset==='BTC'),market=row?.market;
+  const age=now-latestPositionQuoteAt;
+  if(!market||String(market.ticker||'')!==String(ticker||'')||!Number.isFinite(age)||age<0||age>5000||expiry(market)<=now)return NaN;
+  const key=direction==='UP'?'yes_ask':direction==='DOWN'?'no_ask':'';
+  if(!key)return NaN;
+  const ask=price(market,key),bid=price(market,key==='yes_ask'?'yes_bid':'no_bid');
+  return Number.isFinite(ask)&&Number.isFinite(bid)&&ask>0&&ask<=100&&bid>=0&&ask>=bid?ask:NaN;
+ }
  function recordSignal(label,kind,at=Date.now(),ticker='',marketPercent=NaN){
   const lastEvent=signalEvents.at(-1);
   if(lastEvent&&lastEvent.label===label&&lastEvent.ticker===ticker&&at-lastEvent.at<5000)return;
@@ -766,14 +775,12 @@ function mountBtcLiveCharts(desk){
   const ticker=String(sig.ticker||sig.roundCall?.ticker||'');
   const action=String(sig.action||'').toUpperCase().replace('BUY YES','BUY UP').replace('BUY NO','BUY DOWN');
   if(ticker&&ticker===signalState.ticker&&action!==signalState.action){
-   const market=latestPositionQuotes.find(row=>row.asset==='BTC')?.market;
-   const quotePercent=action==='BUY UP'?price(market,'yes_ask'):action==='BUY DOWN'?price(market,'no_ask'):signalState.action==='BUY UP'?price(market,'yes_bid'):signalState.action==='BUY DOWN'?price(market,'no_bid'):NaN;
+   const quotePercent=action==='BUY UP'?kalshiEntryPercent(ticker,'UP'):action==='BUY DOWN'?kalshiEntryPercent(ticker,'DOWN'):signalState.action==='BUY UP'?price(latestPositionQuotes.find(row=>row.asset==='BTC'&&row.market?.ticker===ticker)?.market,'yes_bid'):signalState.action==='BUY DOWN'?price(latestPositionQuotes.find(row=>row.asset==='BTC'&&row.market?.ticker===ticker)?.market,'no_bid'):NaN;
    if(action==='BUY UP')recordSignal('BUY UP','buy-up',Date.now(),ticker,quotePercent);
    else if(action==='BUY DOWN')recordSignal('BUY DOWN','buy-down',Date.now(),ticker,quotePercent);
    else if(/^SELL|CASH OUT|TAKE PROFIT/.test(action))recordSignal('SELL','sell',Date.now(),ticker,quotePercent);
   }else if(ticker&&ticker!==signalState.ticker){
-   const market=latestPositionQuotes.find(row=>row.asset==='BTC')?.market;
-   const quotePercent=action==='BUY UP'?price(market,'yes_ask'):action==='BUY DOWN'?price(market,'no_ask'):signalState.action==='BUY UP'?price(market,'yes_bid'):signalState.action==='BUY DOWN'?price(market,'no_bid'):NaN;
+   const quotePercent=action==='BUY UP'?kalshiEntryPercent(ticker,'UP'):action==='BUY DOWN'?kalshiEntryPercent(ticker,'DOWN'):signalState.action==='BUY UP'?price(latestPositionQuotes.find(row=>row.asset==='BTC'&&row.market?.ticker===ticker)?.market,'yes_bid'):signalState.action==='BUY DOWN'?price(latestPositionQuotes.find(row=>row.asset==='BTC'&&row.market?.ticker===ticker)?.market,'no_bid'):NaN;
    if(action==='BUY UP')recordSignal('BUY UP','buy-up',Date.now(),ticker,quotePercent);
    else if(action==='BUY DOWN')recordSignal('BUY DOWN','buy-down',Date.now(),ticker,quotePercent);
    else if(/^SELL|CASH OUT|TAKE PROFIT/.test(action))recordSignal('SELL','sell',Date.now(),ticker,quotePercent);
@@ -783,7 +790,7 @@ function mountBtcLiveCharts(desk){
   const observed=call?.basis==='observed same-round momentum';
   if(ticker&&call?.ticker===ticker&&['UP','DOWN'].includes(direction)&&signalState.ticker===ticker&&
      signalState.direction&&signalState.direction!==direction&&observed&&signalState.observed){
-   const flipAsk=direction==='UP'?price(latestPositionQuotes.find(row=>row.asset==='BTC')?.market,'yes_ask'):price(latestPositionQuotes.find(row=>row.asset==='BTC')?.market,'no_ask');
+   const flipAsk=kalshiEntryPercent(ticker,direction);
    recordSignal('FLIP → BUY '+direction,'flip',Date.now(),ticker,flipAsk);
   }
   signalState={ticker,action,direction:['UP','DOWN'].includes(direction)?direction:'',observed};
@@ -904,13 +911,13 @@ function mountBtcLiveCharts(desk){
     recordSignal(old==='UP'?'SELL UP':'SELL DOWN','sell',stamp,ticker,exitBid);
     candleSignalState.position='';candleSignalState.entryPrice=0;candleSignalState.against=0;
     if(next&&next!==old){
-     const flipAsk=next==='UP'?price(market,'yes_ask'):price(market,'no_ask');
+     const flipAsk=kalshiEntryPercent(ticker,next,stamp);
      recordSignal('FLIP → BUY '+next,'flip',stamp,ticker,flipAsk);
      candleSignalState.position=next;candleSignalState.entryPrice=p.close;candleSignalState.lastActionAt=stamp;
     }
    }
   }else if(next&&stamp-candleSignalState.lastActionAt>=10000){
-   const entryAsk=next==='UP'?price(market,'yes_ask'):price(market,'no_ask');
+   const entryAsk=kalshiEntryPercent(ticker,next,stamp);
    recordSignal('BUY '+next,'buy-'+next.toLowerCase(),stamp,ticker,entryAsk);
    candleSignalState.position=next;candleSignalState.entryPrice=p.close;
    candleSignalState.against=0;candleSignalState.lastActionAt=stamp;
