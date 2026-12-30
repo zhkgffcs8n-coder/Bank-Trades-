@@ -14,7 +14,7 @@ test('cash-out stays empty during HOLD and freezes only at SELL while live bid m
  assert.equal(run(60)[0].action,'HOLD UP');assert.equal(position.exitBid,undefined);
  assert.equal(run(70,true)[0].action,'SELL UP');assert.equal(position.exitBid,70);
  assert.equal(run(80)[0].exitBid,80);assert.equal(position.exitBid,70);
- assert.match(html,/priceBox\(position.exitBid == null \? 'CASH OUT · WAIT'/);
+ assert.match(html,/priceBox\(position\.sell \? 'SELL CALL · EXIT BID' : 'CASH OUT · LIVE SELL BID'/);
  assert.match(html,/cross-coin-live-percent/);
 });
 test('simultaneous BNB and XRP live bids stay independent and fall back when stale',()=>{
@@ -22,7 +22,7 @@ test('simultaneous BNB and XRP live bids stay independent and fall back when sta
  const code=html.slice(start,html.indexOf('  function spread(',start));
  const {liveRows,bookQuotes,paintBid}=runInNewContext(code+'\n;({liveRows,bookQuotes,paintBid})',{Date:{now:()=>10000},fastQuotes:new Map()});
  for(const [symbol,bid] of [['BNB',78.25],['XRP',70.5]]){
-  const cell={label:{},value:{},position:{asset:symbol,direction:-1}};
+  const cell={label:{textContent:''},value:{textContent:''},cashLabel:{textContent:''},cashValue:{textContent:''},position:{asset:symbol,direction:-1}};
   liveRows.set(symbol,cell);
   bookQuotes.set(symbol,{expiresAt:12000,receivedAt:9900,noBid:bid});
   paintBid(symbol);
