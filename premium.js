@@ -879,6 +879,8 @@ function mountBtcLiveCharts(desk){
   const upper=p.high-Math.max(p.open,p.close),lower=Math.min(p.open,p.close)-p.low;
   const bullish=p.close>p.open,bearish=p.close<p.open;
   const prev=real.at(-2),prior=real.at(-3);
+  const upTrend=e9>e21&&e21>e50&&e9>e9Prior&&e21>=e21Prior&&p.close>e9;
+  const downTrend=e9<e21&&e21<e50&&e9<e9Prior&&e21<=e21Prior&&p.close<e9;
   const bullEngulf=bullish&&prev.close<prev.open&&p.open<=prev.close&&p.close>=prev.open;
   const bearEngulf=bearish&&prev.close>prev.open&&p.open>=prev.close&&p.close<=prev.open;
   const bullReject=lower>=Math.max(body*1.6,atr*.35)&&upper<=Math.max(body,atr*.45)&&p.close>p.low+range*.68;
@@ -909,8 +911,6 @@ function mountBtcLiveCharts(desk){
   const recentVol=real.slice(-5).reduce((s,c)=>s+c.volume,0)/5;
   const baseVol=real.slice(-25,-5).reduce((s,c)=>s+c.volume,0)/20;
   const volumeOK=baseVol<=0||recentVol>=baseVol*.65;
-  const upTrend=e9>e21&&e21>e50&&e9>e9Prior&&e21>=e21Prior&&p.close>e9;
-  const downTrend=e9<e21&&e21<e50&&e9<e9Prior&&e21<=e21Prior&&p.close<e9;
   const upMomentum=closes.at(-1)-closes.at(-4)>Math.max(atr*.45,.01);
   const downMomentum=closes.at(-1)-closes.at(-4)<-Math.max(atr*.45,.01);
   const notExtendedUp=p.close-e9<=atr*1.35,notExtendedDown=e9-p.close<=atr*1.35;
