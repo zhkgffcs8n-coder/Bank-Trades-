@@ -793,13 +793,74 @@ function mountBtcLiveCharts(desk){
   const sig=Array.isArray(event.detail)?event.detail.find(item=>item.asset==='BTC'):null;
   consumeBtcSignal(sig);
  });
+
+ // Independent BTC 5-second candle signal evaluator. This creates chart
+ // annotations only; it does not submit or execute orders.
+ const candleSignalKey='banktrades:btc-5s-entry-state:v1';
+ let candleSignalState={lastProcessed:0,position:'',entryPrice:0,against:0};
+ try{
+  const saved=JSON.parse(localStorage.getItem(candleSignalKey)||'{}');
+  if(saved&&typeof saved==='object')candleSignalState={...candleSignalState,...saved};
+ }catch{}
+ function persistCandleSignalState(){
+  try{localStorage.setItem(candleSignalKey,JSON.stringify(candleSignalState));}catch{}
+ }
+ function evaluateClosedBtcCandle(){
+  if(candles.length<5)return;
+  const i=candles.length-2, p=candles[i], prev=candles[i-1], prior=candles[i-2];
+  if(!p||p.t<=candleSignalState.lastProcessed)return;
+  candleSignalState.lastProcessed=p.t;
+  const body=Math.abs(p.close-p.open), range=Math.max(.000001,p.high-p.low);
+  const upper=p.high-Math.max(p.open,p.close), lower=Math.min(p.open,p.close)-p.low;
+  const bullish=p.close>p.open, bearish=p.close<p.open;
+  const bullEngulf=bullish&&prev.close<prev.open&&p.open<=prev.close&&p.close>=prev.open;
+  const bearEngulf=bearish&&prev.close>prev.open&&p.open>=prev.close&&p.close<=prev.open;
+  const hammer=lower>=body*1.8&&upper<=body*.8&&p.close>p.open&&p.close>p.low+range*.62;
+  const star=upper>=body*1.8&&lower<=body*.8&&p.close<p.open&&p.close<p.low+range*.38;
+  const threeBull=bullish&&prev.close>prev.open&&prior.close>prior.open&&p.close>prev.close&&prev.close>prior.close;
+  const threeBear=bearish&&prev.close<prev.open&&prior.close<prior.open&&p.close<prev.close&&prev.close<prior.close;
+  const recent=candles.slice(Math.max(0,i-5),i);
+  const priorHigh=Math.max(...recent.map(c=>c.high));
+  const priorLow=Math.min(...recent.map(c=>c.low));
+  const bullBreak=bullish&&p.close>priorHigh&&body/range>=.48;
+  const bearBreak=bearish&&p.close<priorLow&&body/range>=.48;
+  const upSetup=bullEngulf||hammer||threeBull||bullBreak;
+  const downSetup=bearEngulf||star||threeBear||bearBreak;
+  const stamp=p.t+4999, ticker='BTC-5S-CHART';
+  let next='';
+  if(upSetup&&!downSetup)next='UP';
+  else if(downSetup&&!upSetup)next='DOWN';
+  if(candleSignalState.position){
+   const against=(candleSignalState.position==='UP'&&bearish)||(candleSignalState.position==='DOWN'&&bullish);
+   candleSignalState.against=against?(candleSignalState.against||0)+1:0;
+   const opposite=(candleSignalState.position==='UP'&&downSetup)||(candleSignalState.position==='DOWN'&&upSetup);
+   if(opposite||(candleSignalState.against>=2&&next&&next!==candleSignalState.position)){
+    const old=candleSignalState.position;
+    recordSignal(old==='UP'?'SELL UP':'SELL DOWN','sell',stamp,ticker);
+    candleSignalState.position='';
+    candleSignalState.entryPrice=0;
+    candleSignalState.against=0;
+    if(next&&next!==old){
+     recordSignal('FLIP → BUY '+next,'flip',stamp,ticker);
+     candleSignalState.position=next;
+     candleSignalState.entryPrice=p.close;
+    }
+   }
+  }else if(next){
+   recordSignal('BUY '+next,'buy-'+next.toLowerCase(),stamp,ticker);
+   candleSignalState.position=next;
+   candleSignalState.entryPrice=p.close;
+   candleSignalState.against=0;
+  }
+  persistCandleSignalState();
+ }
  window.addEventListener('banktrades:btc-spot-tick',event=>{
   const {t,price,size}=event.detail||{};
   const volume=Number.isFinite(size)&&size>0?size:0;
   if(!Number.isFinite(t)||!Number.isFinite(price)||price<=0)return;
   const bucket=Math.floor(t/5000)*5000, current=candles.at(-1);
   if(current&&bucket<current.t)return;
-  if(current?.t===bucket){
+  if(current&&bucket>current.t)evaluateClosedBtcCandle();\n  if(current?.t===bucket){
    current.high=Math.max(current.high,price);
    current.low=Math.min(current.low,price);
    current.close=price;
