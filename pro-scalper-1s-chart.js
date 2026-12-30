@@ -132,15 +132,15 @@ function detectCandleSignals(values){
  const efi=(()=>{let v=0;return efiRaw.map(x=>{v=v*.8+x*.2;return v;});})();
  const fisher=(()=>{let prev=0,prevF=0;return values.map((x,i)=>{const slice=values.slice(Math.max(0,i-9),i+1);const hi=Math.max(...slice.map(z=>z.high)),lo=Math.min(...slice.map(z=>z.low));const mid=hi===lo?0:2*((x.close-lo)/(hi-lo)-.5);const value=Math.max(-.999,Math.min(.999,.33*mid+.67*prev));const f=.5*Math.log((1+value)/(1-value))+.5*prevF;prev=value;prevF=f;return f;});})();
  const atrs=values.map((x,i)=>{if(i<14)return 0;let sum=0;for(let j=i-13;j<=i;j++){const prev=values[j-1];sum+=Math.max(values[j].high-values[j].low,Math.abs(values[j].high-prev.close),Math.abs(values[j].low-prev.close));}return sum/14;});
- const lips=emaValues(5),teeth=emaValues(8),jaw=emaValues(13);
+ const ema21Signal=emaValues(21),lips=emaValues(5),teeth=emaValues(8),jaw=emaValues(13);
  const swingHigh=(i,n)=>Math.max(...values.slice(Math.max(0,i-n),i).map(x=>x.high));
  const swingLow=(i,n)=>Math.min(...values.slice(Math.max(0,i-n),i).map(x=>x.low));
  for(let i=Math.max(start,20);i<values.length;i++){
   const prev=i-1,bar=values[i],old=values[prev];
   const efiUp=efi[prev]<=0&&efi[i]>0,efiDown=efi[prev]>=0&&efi[i]<0;
   const fisherUp=fisher[prev]<=0&&fisher[i]>0,fisherDown=fisher[prev]>=0&&fisher[i]<0;
-  const atrUp=bar.close>emaValues(21)[i]+2*atrs[i]&&old.close<=emaValues(21)[prev]+2*atrs[prev];
-  const atrDown=bar.close<emaValues(21)[i]-2*atrs[i]&&old.close>=emaValues(21)[prev]-2*atrs[prev];
+  const atrUp=bar.close>ema21Signal[i]+2*atrs[i]&&old.close<=ema21Signal[prev]+2*atrs[prev];
+  const atrDown=bar.close<ema21Signal[i]-2*atrs[i]&&old.close>=ema21Signal[prev]-2*atrs[prev];
   const gatorUp=lips[i]>teeth[i]&&teeth[i]>jaw[i]&&bar.close>lips[i]&&lips[prev]<=teeth[prev];
   const gatorDown=lips[i]<teeth[i]&&teeth[i]<jaw[i]&&bar.close<lips[i]&&lips[prev]>=teeth[prev];
   const box=values.slice(Math.max(0,i-20),i);
