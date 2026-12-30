@@ -15,27 +15,6 @@ const toggles={ema9:true,ema21:true,ema50:false,ema200:false,vwap:true,volume:tr
 const controls=document.createElement('div');
 const alerts=document.createElement('div');
 const indicatorRoot=document.createElement('div');
-const signalFlash=document.createElement('div');
-let lastFlashKey='';
-signalFlash.setAttribute('aria-live','polite');
-signalFlash.style.cssText='display:none;position:absolute;z-index:20;top:12px;left:12px;right:12px;width:max-content;max-width:calc(100% - 24px);padding:9px 13px;border-radius:10px;border:2px solid #35dda0;background:rgba(4,18,29,.96);color:#35dda0;font-size:13px;font-weight:950;letter-spacing:.35px;box-shadow:0 0 16px rgba(53,221,160,.45);pointer-events:none;';
-root.style.position='relative';
-root.append(signalFlash);
-const signalFlashStyle=document.createElement('style');
-signalFlashStyle.textContent='@keyframes btpSignalPulse{0%,100%{opacity:1;transform:scale(1);filter:brightness(1)}50%{opacity:.48;transform:scale(1.035);filter:brightness(1.8)}}.btp-signal-flash{animation:btpSignalPulse .48s ease-in-out 4;}';
-document.head.append(signalFlashStyle);
-function flashSignal(text,direction,isSell){
- const color=isSell?'#ff526b':'#35dda0';
- signalFlash.textContent=text;
- signalFlash.style.borderColor=color;signalFlash.style.color=color;
- signalFlash.style.boxShadow='0 0 18px '+color+'88';
- signalFlash.style.display='block';
- signalFlash.classList.remove('btp-signal-flash');
- void signalFlash.offsetWidth;
- signalFlash.classList.add('btp-signal-flash');
- window.clearTimeout(signalFlash._hideTimer);
- signalFlash._hideTimer=window.setTimeout(()=>{signalFlash.style.display='none';},2400);
-}
 controls.style.cssText='display:flex;gap:7px;flex-wrap:wrap;margin:10px 0';
 alerts.style.cssText='display:flex;gap:8px;flex-wrap:wrap;margin:8px 0;font-size:12px';
 indicatorRoot.style.cssText='width:100%;height:145px;min-height:125px;margin-top:8px;border:1px solid #30415c;border-radius:10px;overflow:hidden';
@@ -123,153 +102,6 @@ function detectCandleSignals(values){
    else if(bearishBreak)add(i,'down','BEARISH BREAKAWAY');
   }
  }
- 
- // Indicator-confirmed signals modeled from the ForexBee examples:
- // Elder Force Index (EFI), Fisher Transform, ATR bands, Gator, and chart structures.
- const close=values.map(x=>x.close),volume=values.map(x=>x.volume||0);
- const emaValues=(period)=>{let v=null;const k=2/(period+1);return close.map(x=>{v=v===null?x:x*k+v*(1-k);return v;});};
- const efiRaw=values.map((x,i)=>i?((x.close-values[i-1].close)*(x.volume||0)):0);
- const efi=(()=>{let v=0;return efiRaw.map(x=>{v=v*.8+x*.2;return v;});})();
- const fisher=(()=>{let prev=0,prevF=0;return values.map((x,i)=>{const slice=values.slice(Math.max(0,i-9),i+1);const hi=Math.max(...slice.map(z=>z.high)),lo=Math.min(...slice.map(z=>z.low));const mid=hi===lo?0:2*((x.close-lo)/(hi-lo)-.5);const value=Math.max(-.999,Math.min(.999,.33*mid+.67*prev));const f=.5*Math.log((1+value)/(1-value))+.5*prevF;prev=value;prevF=f;return f;});})();
- const atrs=values.map((x,i)=>{if(i<14)return 0;let sum=0;for(let j=i-13;j<=i;j++){const prev=values[j-1];sum+=Math.max(values[j].high-values[j].low,Math.abs(values[j].high-prev.close),Math.abs(values[j].low-prev.close));}return sum/14;});
- const ema21Signal=emaValues(21),lips=emaValues(5),teeth=emaValues(8),jaw=emaValues(13);
- const swingHigh=(i,n)=>Math.max(...values.slice(Math.max(0,i-n),i).map(x=>x.high));
- const swingLow=(i,n)=>Math.min(...values.slice(Math.max(0,i-n),i).map(x=>x.low));
- for(let i=Math.max(start,20);i<values.length;i++){
-  const prev=i-1,bar=values[i],old=values[prev];
-  const efiUp=efi[prev]<=0&&efi[i]>0,efiDown=efi[prev]>=0&&efi[i]<0;
-  const fisherUp=fisher[prev]<=0&&fisher[i]>0,fisherDown=fisher[prev]>=0&&fisher[i]<0;
-  const atrUp=bar.close>ema21Signal[i]+2*atrs[i]&&old.close<=ema21Signal[prev]+2*atrs[prev];
-  const atrDown=bar.close<ema21Signal[i]-2*atrs[i]&&old.close>=ema21Signal[prev]-2*atrs[prev];
-  const gatorUp=lips[i]>teeth[i]&&teeth[i]>jaw[i]&&bar.close>lips[i]&&lips[prev]<=teeth[prev];
-  const gatorDown=lips[i]<teeth[i]&&teeth[i]<jaw[i]&&bar.close<lips[i]&&lips[prev]>=teeth[prev];
-  const box=values.slice(Math.max(0,i-20),i);
-  const boxHigh=Math.max(...box.map(x=>x.high)),boxLow=Math.min(...box.map(x=>x.low));
-  const boxRange=boxHigh-boxLow,boxFlat=boxRange>0&&boxRange/Math.max(bar.close,1)<.0035;
-  const rectangleUp=boxFlat&&bar.close>boxHigh&&old.close<=boxHigh;
-  const rectangleDown=boxFlat&&bar.close<boxLow&&old.close>=boxLow;
-  const highs=[],lows=[];
-  for(let j=Math.max(2,i-18);j<i-2;j++){
-   if(values[j].high>values[j-1].high&&values[j].high>values[j-2].high&&values[j].high>=values[j+1].high&&values[j].high>=values[j+2].high)highs.push(values[j].high);
-   if(values[j].low<values[j-1].low&&values[j].low<values[j-2].low&&values[j].low<=values[j+1].low&&values[j].low<=values[j+2].low)lows.push(values[j].low);
-  }
-  const megaphone=highs.length>=2&&lows.length>=2&&highs.at(-1)>highs[0]&&lows.at(-1)<lows[0];
-  const megaphoneUp=megaphone&&bar.close>highs.at(-1)&&old.close<=highs.at(-1);
-  const megaphoneDown=megaphone&&bar.close<lows.at(-1)&&old.close>=lows.at(-1);
-  // EFI/Fisher are momentum confirmations; require price direction to agree.
-  if(efiUp&&bar.close>old.close)add(i,'up','ELDER FORCE INDEX');
-  else if(efiDown&&bar.close<old.close)add(i,'down','ELDER FORCE INDEX');
-  if(fisherUp&&bar.close>old.close)add(i,'up','FISHER CROSSOVER');
-  else if(fisherDown&&bar.close<old.close)add(i,'down','FISHER CROSSOVER');
-  if(atrUp)add(i,'up','ATR BAND BREAKOUT');
-  else if(atrDown)add(i,'down','ATR BAND BREAKOUT');
-  if(gatorUp)add(i,'up','GATOR TREND');
-  else if(gatorDown)add(i,'down','GATOR TREND');
-  if(rectangleUp)add(i,'up','BULLISH RECTANGLE BREAKOUT');
-  else if(rectangleDown)add(i,'down','BEARISH RECTANGLE BREAKDOWN');
-  if(megaphoneUp)add(i,'up','MEGAPHONE BREAKOUT');
-  else if(megaphoneDown)add(i,'down','MEGAPHONE BREAKDOWN');
- }
-
- // Expanded candle, structure, momentum, and price-action library.
- // Signals are confirmed on the current completed candle; all calculations use prior bars only.
- const candleStart=Math.max(20,values.length-500);
- const pivots=[];
- for(let j=Math.max(2,candleStart-80);j<values.length-2;j++){
-  const x=values[j],left=values[j-1],left2=values[j-2],right=values[j+1],right2=values[j+2];
-  if(x.high>left.high&&x.high>left2.high&&x.high>=right.high&&x.high>=right2.high)pivots.push({i:j,type:'H',price:x.high});
-  if(x.low<left.low&&x.low<left2.low&&x.low<=right.low&&x.low<=right2.low)pivots.push({i:j,type:'L',price:x.low});
- }
- const near=(x,y,tolerance)=>Math.abs(x-y)<=Math.max(Math.abs(y)*tolerance,1e-10);
- for(let i=candleStart;i<values.length;i++){
-  const x=values[i],p=values[i-1],p2=values[i-2],s=candleShape(x),ps=candleShape(p);
-  const body=Math.abs(x.close-x.open),prevBody=Math.abs(p.close-p.open);
-  const bullishEngulf=s.bull&&ps.bear&&x.open<=p.close&&x.close>=p.open&&body>prevBody*.9;
-  const bearishEngulf=s.bear&&ps.bull&&x.open>=p.close&&x.close<=p.open&&body>prevBody*.9;
-  if(bullishEngulf)add(i,'up','BULLISH ENGULFING');
-  else if(bearishEngulf)add(i,'down','BEARISH ENGULFING');
-  const insideBull=ps.bear&&s.bull&&x.open>p.close&&x.close<p.open&&x.close>(p.open+p.close)/2;
-  const insideBear=ps.bull&&s.bear&&x.open<p.close&&x.close>p.open&&x.close<(p.open+p.close)/2;
-  if(insideBull)add(i,'up','BULLISH HARAMI');
-  else if(insideBear)add(i,'down','BEARISH HARAMI');
-  if(s.lower>=s.range*.62&&s.body<=s.range*.28&&s.upper<=s.range*.18&&x.close>=x.low+s.range*.65)add(i,'up','BULLISH PIN BAR');
-  else if(s.upper>=s.range*.62&&s.body<=s.range*.28&&s.lower<=s.range*.18&&x.close<=x.low+s.range*.35)add(i,'down','BEARISH PIN BAR');
-  if(s.lower>=s.range*.7&&s.body<=s.range*.08)add(i,'up','DRAGONFLY DOJI');
-  else if(s.upper>=s.range*.7&&s.body<=s.range*.08)add(i,'down','GRAVESTONE DOJI');
-  if(i>=3){
-   const a=values[i-3],b=values[i-2],cc=values[i-1];
-   const soldier=candleShape(a).bull&&candleShape(b).bull&&candleShape(cc).bull&&a.close<b.close&&b.close<cc.close&&candleShape(a).body>(a.high-a.low)*.45;
-   const crow=candleShape(a).bear&&candleShape(b).bear&&candleShape(cc).bear&&a.close>b.close&&b.close>cc.close;
-   if(soldier&&x.close>cc.close)add(i,'up','THREE WHITE SOLDIERS');
-   else if(crow&&x.close<cc.close)add(i,'down','THREE BLACK CROWS');
-   const piercing=candleShape(b).bear&&candleShape(cc).bull&&cc.open<b.close&&cc.close>(b.open+b.close)/2&&cc.close<b.open;
-   const darkCloud=candleShape(b).bull&&candleShape(cc).bear&&cc.open>b.close&&cc.close<(b.open+b.close)/2&&cc.close>b.open;
-   if(piercing&&x.close>cc.close)add(i,'up','PIERCING LINE');
-   else if(darkCloud&&x.close<cc.close)add(i,'down','DARK CLOUD COVER');
-  }
-  const local=values.slice(Math.max(0,i-24),i);
-  const hi=Math.max(...local.map(z=>z.high)),lo=Math.min(...local.map(z=>z.low));
-  const priorHigh=Math.max(...values.slice(Math.max(0,i-12),i-1).map(z=>z.high));
-  const priorLow=Math.min(...values.slice(Math.max(0,i-12),i-1).map(z=>z.low));
-  // Liquidity sweep and rejection: wick takes a prior extreme, then closes back inside.
-  if(x.low<priorLow&&x.close>priorLow&&s.lower>s.body*1.2)add(i,'up','BULLISH LIQUIDITY SWEEP');
-  else if(x.high>priorHigh&&x.close<priorHigh&&s.upper>s.body*1.2)add(i,'down','BEARISH LIQUIDITY SWEEP');
-  // Break-and-retest of a recently confirmed range edge.
-  const rangeHigh=Math.max(...values.slice(Math.max(0,i-18),i-3).map(z=>z.high));
-  const rangeLow=Math.min(...values.slice(Math.max(0,i-18),i-3).map(z=>z.low));
-  if(p.close>rangeHigh&&x.low<=rangeHigh&&x.close>rangeHigh)add(i,'up','BULLISH BREAK-RETEST');
-  else if(p.close<rangeLow&&x.high>=rangeLow&&x.close<rangeLow)add(i,'down','BEARISH BREAK-RETEST');
-  // Repeated pivot tests: double tops/bottoms and three-tap levels.
-  const recentH=pivots.filter(v=>v.type==='H'&&v.i>=i-55&&v.i<i-2);
-  const recentL=pivots.filter(v=>v.type==='L'&&v.i>=i-55&&v.i<i-2);
-  if(recentH.length>=2){
-   const h1=recentH.at(-1),h0=recentH.at(-2);
-   if(near(h1.price,h0.price,.0015)&&x.close<Math.min(h1.price,h0.price)&&x.close<p.close)add(i,'down','DOUBLE TOP CONFIRMED');
-  }
-  if(recentL.length>=2){
-   const l1=recentL.at(-1),l0=recentL.at(-2);
-   if(near(l1.price,l0.price,.0015)&&x.close>Math.max(l1.price,l0.price)&&x.close>p.close)add(i,'up','DOUBLE BOTTOM CONFIRMED');
-  }
-  // Head-and-shoulders / inverse: three alternating pivot shoulders with neckline break.
-  const seq=pivots.filter(v=>v.i>=i-90&&v.i<i-2).slice(-5);
-  if(seq.length===5&&seq[0].type==='H'&&seq[1].type==='L'&&seq[2].type==='H'&&seq[3].type==='L'&&seq[4].type==='H'){
-   const [sh1,n1,head,n2,sh2]=seq;
-   if(head.price>sh1.price*1.001&&head.price>sh2.price*1.001&&near(sh1.price,sh2.price,.006)&&x.close<Math.min(n1.price,n2.price))add(i,'down','HEAD & SHOULDERS BREAK');
-  }
-  if(seq.length===5&&seq[0].type==='L'&&seq[1].type==='H'&&seq[2].type==='L'&&seq[3].type==='H'&&seq[4].type==='L'){
-   const [sh1,n1,head,n2,sh2]=seq;
-   if(head.price<sh1.price*.999&&head.price<sh2.price*.999&&near(sh1.price,sh2.price,.006)&&x.close>Math.max(n1.price,n2.price))add(i,'up','INVERSE HEAD & SHOULDERS');
-  }
-  // Flag / pennant continuation after an impulse, followed by a range break.
-  const impulse=values.slice(Math.max(0,i-14),i-6);
-  const flag=values.slice(i-6,i);
-  if(impulse.length>=6&&flag.length>=4){
-   const impulseMove=impulse.at(-1).close-impulse[0].open;
-   const flagMove=flag.at(-1).close-flag[0].open;
-   const fhi=Math.max(...flag.map(z=>z.high)),flo=Math.min(...flag.map(z=>z.low));
-   if(impulseMove>0&&impulseMove/Math.max(impulse[0].open,1)>.001&&Math.abs(flagMove)<Math.abs(impulseMove)*.55&&x.close>fhi)add(i,'up','BULL FLAG / PENNANT BREAK');
-   else if(impulseMove<0&&Math.abs(impulseMove)/Math.max(impulse[0].open,1)>.001&&Math.abs(flagMove)<Math.abs(impulseMove)*.55&&x.close<flo)add(i,'down','BEAR FLAG / PENNANT BREAK');
-  }
-  // Triangle / wedge compression: contracting swing envelope then directional breakout.
-  const comp=values.slice(i-12,i);
-  const compHigh=Math.max(...comp.map(z=>z.high)),compLow=Math.min(...comp.map(z=>z.low));
-  const early=comp.slice(0,6),late=comp.slice(6);
-  const earlyRange=Math.max(...early.map(z=>z.high))-Math.min(...early.map(z=>z.low));
-  const lateRange=Math.max(...late.map(z=>z.high))-Math.min(...late.map(z=>z.low));
-  if(earlyRange>0&&lateRange<earlyRange*.72&&x.close>compHigh)add(i,'up','TRIANGLE / WEDGE UPSIDE BREAK');
-  else if(earlyRange>0&&lateRange<earlyRange*.72&&x.close<compLow)add(i,'down','TRIANGLE / WEDGE DOWNSIDE BREAK');
-  // RSI divergence from confirmed price pivots.
-  const rs=rsi(values.slice(Math.max(0,i-35),i+1));
-  if(rs.length>=8){
-   const rsiAt=idx=>{const t=values[idx].time;let best=rs[0];for(const q of rs)if(Math.abs(q.time-t)<Math.abs(best.time-t))best=q;return best.value;};
-   const lows2=pivots.filter(v=>v.type==='L'&&v.i>=i-35&&v.i<i-2).slice(-2);
-   const highs2=pivots.filter(v=>v.type==='H'&&v.i>=i-35&&v.i<i-2).slice(-2);
-   if(lows2.length===2&&lows2[1].price<lows2[0].price&&rsiAt(lows2[1].i)>rsiAt(lows2[0].i)+2&&x.close>p.close)add(i,'up','BULLISH RSI DIVERGENCE');
-   if(highs2.length===2&&highs2[1].price>highs2[0].price&&rsiAt(highs2[1].i)<rsiAt(highs2[0].i)-2&&x.close<p.close)add(i,'down','BEARISH RSI DIVERGENCE');
-  }
- }
-
- out.sort((a,b)=>a.index-b.index);
  return out;
 }
 function updateMarkers(){
@@ -281,26 +113,15 @@ function updateMarkers(){
   const flipped=previousDirection!==null&&direction!==previousDirection;
   const activeSide=position&&['up','down'].includes(String(position.side).toLowerCase())?String(position.side).toLowerCase():null;
   const exitSide=flipped?previousDirection:(activeSide&&activeSide!==direction?activeSide:null);
-  const prefix=exitSide?(exitSide==='up'?'SELL UP → ':'SELL DOWN → '):'';
+  const prefix=exitSide?(exitSide==='up'?'SELL UP → ':'SELL DOWN → '):(flipped?'':'');
   const action=flipped?'FLIP BUY '+direction.toUpperCase():'BUY '+direction.toUpperCase();
-  const label=prefix+action+' · '+signal.name;
   next.push({
    time:signal.time,
    position:direction==='up'?'belowBar':'aboveBar',
-   color:direction==='up'?'#35dda0':'#ff526b',
+   color:direction==='up'?'#35dda0':'#ff6b7f',
    shape:direction==='up'?'arrowUp':'arrowDown',
-   text:label
+   text:prefix+action+' · '+signal.name
   });
-  if(signal.index===candlesData.length-1){
-   const key=signal.time+'|'+direction+'|'+label;
-   if(key!==lastFlashKey){
-    lastFlashKey=key;
-    if(exitSide){
-     flashSignal(exitSide==='up'?'SELL UP':'SELL DOWN',direction,true);
-     window.setTimeout(()=>flashSignal(action,direction,false),650);
-    }else flashSignal(action,direction,false);
-   }
-  }
   previousDirection=direction;lastSignalIndex=signal.index;
  }
  if(position&&Number.isFinite(Number(position.entryAt))){
