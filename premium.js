@@ -796,7 +796,7 @@ function mountBtcLiveCharts(desk){
 
  // Independent BTC 5-second candle signal evaluator. This creates chart
  // annotations only; it does not submit or execute orders.
- const candleSignalKey='banktrades:btc-5s-entry-state:v1';
+ const candleSignalKey='banktrades:btc-5s-entry-state:v2';
  let candleSignalState={lastProcessed:0,position:'',entryPrice:0,against:0};
  try{
   const saved=JSON.parse(localStorage.getItem(candleSignalKey)||'{}');
@@ -805,37 +805,64 @@ function mountBtcLiveCharts(desk){
  function persistCandleSignalState(){
   try{localStorage.setItem(candleSignalKey,JSON.stringify(candleSignalState));}catch{}
  }
+ function emaLast(values,period){
+  if(!values.length)return NaN;
+  let value=values[0],alpha=2/(period+1);
+  for(let i=1;i<values.length;i++)value+=alpha*(values[i]-value);
+  return value;
+ }
  function evaluateClosedBtcCandle(index=candles.length-2){
-  if(index<2||index>=candles.length)return;
-  const i=index, p=candles[i], prev=candles[i-1], prior=candles[i-2];
-  if(!p||p.synthetic||!prev||!prior||p.t<=candleSignalState.lastProcessed)return;
+  if(index<13||index>=candles.length)return;
+  const p=candles[index];
+  if(!p||p.synthetic||p.t<=candleSignalState.lastProcessed)return;
   candleSignalState.lastProcessed=p.t;
-  const body=Math.abs(p.close-p.open), range=Math.max(.000001,p.high-p.low);
-  const upper=p.high-Math.max(p.open,p.close), lower=Math.min(p.open,p.close)-p.low;
-  const bullish=p.close>p.open, bearish=p.close<p.open;
+  // Use only real traded bars for pattern/indicator confirmation. Flat clock-fill
+  // candles preserve the visual timeline but must never count as market evidence.
+  const real=candles.slice(0,index+1).filter(c=>!c.synthetic).slice(-14);
+  if(real.length<14){persistCandleSignalState();return;}
+  const closes=real.map(c=>c.close),ranges=real.map(c=>Math.max(.000001,c.high-c.low));
+  const fast=emaLast(closes.slice(-8),5),slow=emaLast(closes,13);
+  const fastPrior=emaLast(closes.slice(-9,-1),5);
+  const momentum=closes.at(-1)-closes.at(-4);
+  const atr=ranges.slice(-10).reduce((a,b)=>a+b,0)/Math.min(10,ranges.length);
+  const body=Math.abs(p.close-p.open),range=Math.max(.000001,p.high-p.low);
+  const upper=p.high-Math.max(p.open,p.close),lower=Math.min(p.open,p.close)-p.low;
+  const bullish=p.close>p.open,bearish=p.close<p.open;
+  const prev=real.at(-2),prior=real.at(-3);
   const bullEngulf=bullish&&prev.close<prev.open&&p.open<=prev.close&&p.close>=prev.open;
   const bearEngulf=bearish&&prev.close>prev.open&&p.open>=prev.close&&p.close<=prev.open;
-  const hammer=lower>=body*1.8&&upper<=body*.8&&p.close>p.open&&p.close>p.low+range*.62;
-  const star=upper>=body*1.8&&lower<=body*.8&&p.close<p.open&&p.close<p.low+range*.38;
+  const hammer=lower>=body*1.8&&upper<=body*.8&&bullish&&p.close>p.low+range*.68;
+  const star=upper>=body*1.8&&lower<=body*.8&&bearish&&p.close<p.low+range*.32;
   const threeBull=bullish&&prev.close>prev.open&&prior.close>prior.open&&p.close>prev.close&&prev.close>prior.close;
   const threeBear=bearish&&prev.close<prev.open&&prior.close<prior.open&&p.close<prev.close&&prev.close<prior.close;
-  const recent=candles.slice(Math.max(0,i-5),i);
-  const priorHigh=Math.max(...recent.map(c=>c.high));
-  const priorLow=Math.min(...recent.map(c=>c.low));
-  const bullBreak=bullish&&p.close>priorHigh&&body/range>=.48;
-  const bearBreak=bearish&&p.close<priorLow&&body/range>=.48;
-  const upSetup=bullEngulf||hammer||threeBull||bullBreak;
-  const downSetup=bearEngulf||star||threeBear||bearBreak;
-  const stamp=p.t+4999, ticker='BTC-5S-CHART';
-  let next='';
-  if(upSetup&&!downSetup)next='UP';
-  else if(downSetup&&!upSetup)next='DOWN';
+  const priorBars=real.slice(-7,-1);
+  const priorHigh=Math.max(...priorBars.map(c=>c.high));
+  const priorLow=Math.min(...priorBars.map(c=>c.low));
+  const bullBreak=bullish&&p.close>priorHigh&&body/range>=.58;
+  const bearBreak=bearish&&p.close<priorLow&&body/range>=.58;
+  const upPattern=bullEngulf||hammer||threeBull||bullBreak;
+  const downPattern=bearEngulf||star||threeBear||bearBreak;
+  // A pattern is only a setup. Require trend, momentum and a meaningful close;
+  // reject isolated countertrend candles and entries already stretched from EMA.
+  const upTrend=fast>slow&&fast>fastPrior&&p.close>fast;
+  const downTrend=fast<slow&&fast<fastPrior&&p.close<fast;
+  const upMomentum=momentum>Math.max(atr*.35,.01);
+  const downMomentum=momentum< -Math.max(atr*.35,.01);
+  const strongBody=body/range>=.52;
+  const notExtendedUp=p.close-fast<=atr*1.65;
+  const notExtendedDown=fast-p.close<=atr*1.65;
+  const upSetup=upTrend&&upMomentum&&notExtendedUp&&upPattern&&(strongBody||bullEngulf||threeBull||bullBreak);
+  const downSetup=downTrend&&downMomentum&&notExtendedDown&&downPattern&&(strongBody||bearEngulf||threeBear||bearBreak);
+  const stamp=p.t+4999,ticker='BTC-5S-CHART';
+  const next=upSetup&&!downSetup?'UP':downSetup&&!upSetup?'DOWN':'';
   if(candleSignalState.position){
-   const against=(candleSignalState.position==='UP'&&bearish)||(candleSignalState.position==='DOWN'&&bullish);
+   const old=candleSignalState.position;
+   const against=(old==='UP'&&p.close<fast&&bearish)||(old==='DOWN'&&p.close>fast&&bullish);
    candleSignalState.against=against?(candleSignalState.against||0)+1:0;
-   const opposite=(candleSignalState.position==='UP'&&downSetup)||(candleSignalState.position==='DOWN'&&upSetup);
+   const opposite=old==='UP'?downSetup:upSetup;
+   // Exit on a confirmed opposite setup or two consecutive closes against the
+   // short EMA. A single red/green candle cannot force a flip.
    if(opposite||candleSignalState.against>=2){
-    const old=candleSignalState.position;
     recordSignal(old==='UP'?'SELL UP':'SELL DOWN','sell',stamp,ticker);
     candleSignalState.position='';
     candleSignalState.entryPrice=0;
