@@ -783,7 +783,8 @@ function mountBtcLiveCharts(desk){
   const observed=call?.basis==='observed same-round momentum';
   if(ticker&&call?.ticker===ticker&&['UP','DOWN'].includes(direction)&&signalState.ticker===ticker&&
      signalState.direction&&signalState.direction!==direction&&observed&&signalState.observed){
-   recordSignal('FLIP → '+direction,'flip',Date.now(),ticker);
+   const flipAsk=direction==='UP'?price(latestPositionQuotes.find(row=>row.asset==='BTC')?.market,'yes_ask'):price(latestPositionQuotes.find(row=>row.asset==='BTC')?.market,'no_ask');
+   recordSignal('FLIP → BUY '+direction,'flip',Date.now(),ticker,flipAsk);
   }
   signalState={ticker,action,direction:['UP','DOWN'].includes(direction)?direction:'',observed};
   persistSignalEvents();
@@ -903,7 +904,8 @@ function mountBtcLiveCharts(desk){
     recordSignal(old==='UP'?'SELL UP':'SELL DOWN','sell',stamp,ticker,exitBid);
     candleSignalState.position='';candleSignalState.entryPrice=0;candleSignalState.against=0;
     if(next&&next!==old){
-     recordSignal('FLIP → BUY '+next,'flip',stamp,ticker);
+     const flipAsk=next==='UP'?price(market,'yes_ask'):price(market,'no_ask');
+     recordSignal('FLIP → BUY '+next,'flip',stamp,ticker,flipAsk);
      candleSignalState.position=next;candleSignalState.entryPrice=p.close;candleSignalState.lastActionAt=stamp;
     }
    }
