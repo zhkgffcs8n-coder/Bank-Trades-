@@ -724,10 +724,24 @@ function mountBtcLiveCharts(desk){
  fast.panel.id='btcFiveSecondCandles';
  fast.panel.dataset.chartRole='coinbase-btc-5s';
  desk.append(round.panel,fast.panel);
+ const candleStoreKey='banktrades:btc-usd-5s-candles:v1';
  const candles=[];
  let last=0;
+ // Keep the rolling OHLC history across dashboard reloads and Netlify deployments.
+ try{
+  const saved=JSON.parse(localStorage.getItem(candleStoreKey)||'[]');
+  if(Array.isArray(saved))for(const p of saved.slice(-180)){
+   if(p&&Number.isFinite(p.t)&&Number.isFinite(p.open)&&Number.isFinite(p.high)&&Number.isFinite(p.low)&&Number.isFinite(p.close)&&p.high>=p.low&&p.open>0&&p.close>0){
+    candles.push({t:p.t,open:p.open,high:p.high,low:p.low,close:p.close,volume:Number(p.volume)||0});
+   }
+  }
+  if(candles.length)last=candles[candles.length-1].t+4999;
+ }catch{}
+ function persistCandles(){
+  try{localStorage.setItem(candleStoreKey,JSON.stringify(candles.slice(-180)));}catch{}
+ }
  window.addEventListener('banktrades:btc-spot-tick',event=>{
-  const {t,price,size}=event.detail;
+  const {t,price,size}=event.detail||{};
   const volume=Number.isFinite(size)&&size>0?size:0;
   if(!Number.isFinite(t)||!Number.isFinite(price)||price<=0)return;
   const bucket=Math.floor(t/5000)*5000, current=candles.at(-1);
@@ -742,6 +756,7 @@ function mountBtcLiveCharts(desk){
    if(candles.length>180)candles.shift();
   }
   last=t;
+  persistCandles();
  });
  function draw(chart,points,start,end,target,sticks){
   const c=chart.canvas.getContext('2d'),w=chart.canvas.width,h=chart.canvas.height;
@@ -783,6 +798,38 @@ function mountBtcLiveCharts(desk){
    c.strokeStyle='#ffc776';c.setLineDash([6,5]);c.beginPath();c.moveTo(16,y(target));c.lineTo(w-84,y(target));c.stroke();c.setLineDash([]);
   }
   if(sticks){
+   // Confirmed 5-second price-action markers, drawn on the candle chart itself.
+   const patterns=[];
+   const body=p=>Math.abs(p.close-p.open);
+   const range=p=>Math.max(.0000001,p.high-p.low);
+   const prior=points.at(-2),before=points.at(-3),current=points.at(-1);
+   if(prior&&current){
+    const prevBody=body(prior),curBody=body(current);
+    const bullishEngulf=current.close>current.open&&prior.close<prior.open&&current.open<=prior.close&&current.close>=prior.open;
+    const bearishEngulf=current.close<current.open&&prior.close>prior.open&&current.open>=prior.close&&current.close<=prior.open;
+    const lowerWick=Math.min(current.open,current.close)-current.low;
+    const upperWick=current.high-Math.max(current.open,current.close);
+    const hammer=lowerWick>=Math.max(curBody,.0000001)*2&&upperWick<=Math.max(curBody,.0000001)*.7&&curBody/range(current)<=.42;
+    const shootingStar=upperWick>=Math.max(curBody,.0000001)*2&&lowerWick<=Math.max(curBody,.0000001)*.7&&curBody/range(current)<=.42;
+    if(bullishEngulf)patterns.push({p:current,label:'BULL ENGULF',up:true});
+    else if(bearishEngulf)patterns.push({p:current,label:'BEAR ENGULF',up:false});
+    else if(hammer)patterns.push({p:current,label:'HAMMER',up:true});
+    else if(shootingStar)patterns.push({p:current,label:'SHOOT STAR',up:false});
+    else if(curBody/range(current)<=.08)patterns.push({p:current,label:'DOJI · WAIT',up:null});
+    if(before&&prior.close>prior.open&&current.close>current.open&&current.close>prior.close&&prior.close>before.close&&before.close>before.open)
+     patterns.push({p:current,label:'3-BAR BULL',up:true});
+    if(before&&prior.close<prior.open&&current.close<current.open&&current.close<prior.close&&prior.close<before.close&&before.close<before.open)
+     patterns.push({p:current,label:'3-BAR BEAR',up:false});
+   }
+   for(const signal of patterns){
+    const py=y(signal.up===true?signal.p.low:signal.p.high);
+    const sy=signal.up===true?Math.min(h-42,py+18):Math.max(18,py-18);
+    c.fillStyle=signal.up===true?'#22e58b':signal.up===false?'#ff5878':'#ffd166';
+    c.strokeStyle='#07111d';c.lineWidth=2;
+    c.beginPath();c.arc(x(signal.p.t),sy,6,0,Math.PI*2);c.fill();c.stroke();
+    c.font='bold 11px system-ui';
+    c.fillText(signal.label,Math.max(18,Math.min(w-150,x(signal.p.t)-38)),signal.up===true?Math.min(h-8,sy+18):Math.max(12,sy-10));
+   }
    c.font='bold 43px monospace';
    c.fillStyle='#b8a9dd12';
    c.fillText('BTCUSD | 5s',w*.23,h*.49);
