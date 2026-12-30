@@ -740,6 +740,57 @@ function mountBtcLiveCharts(desk){
  function persistCandles(){
   try{localStorage.setItem(candleStoreKey,JSON.stringify(candles.slice(-180)));}catch{}
  }
+ const signalStoreKey='banktrades:btc-5s-chart-signals:v1';
+ const signalEvents=[];
+ let signalState={ticker:'',action:'',direction:'',observed:false};
+ try{
+  const saved=JSON.parse(localStorage.getItem(signalStoreKey)||'{}');
+  if(Array.isArray(saved.events))signalEvents.push(...saved.events.filter(e=>e&&Number.isFinite(e.at)&&typeof e.label==='string').slice(-80));
+  if(saved.state&&typeof saved.state==='object')signalState=saved.state;
+ }catch{}
+ function persistSignalEvents(){
+  try{localStorage.setItem(signalStoreKey,JSON.stringify({events:signalEvents.slice(-80),state:signalState}));}catch{}
+ }
+ function recordSignal(label,kind,at=Date.now(),ticker=''){
+  const lastEvent=signalEvents.at(-1);
+  if(lastEvent&&lastEvent.label===label&&lastEvent.ticker===ticker&&at-lastEvent.at<5000)return;
+  signalEvents.push({at,label,kind,ticker});
+  if(signalEvents.length>80)signalEvents.shift();
+  persistSignalEvents();
+ }
+ function consumeBtcSignal(sig){
+  if(!sig)return;
+  const ticker=String(sig.ticker||sig.roundCall?.ticker||'');
+  const action=String(sig.action||'').toUpperCase().replace('BUY YES','BUY UP').replace('BUY NO','BUY DOWN');
+  if(ticker&&ticker===signalState.ticker&&action!==signalState.action){
+   if(action==='BUY UP')recordSignal('BUY UP','buy-up',Date.now(),ticker);
+   else if(action==='BUY DOWN')recordSignal('BUY DOWN','buy-down',Date.now(),ticker);
+   else if(/^SELL|CASH OUT|TAKE PROFIT/.test(action))recordSignal('SELL','sell',Date.now(),ticker);
+  }else if(ticker&&ticker!==signalState.ticker){
+   if(action==='BUY UP')recordSignal('BUY UP','buy-up',Date.now(),ticker);
+   else if(action==='BUY DOWN')recordSignal('BUY DOWN','buy-down',Date.now(),ticker);
+   else if(/^SELL|CASH OUT|TAKE PROFIT/.test(action))recordSignal('SELL','sell',Date.now(),ticker);
+  }
+  const call=sig.roundCall;
+  const direction=String(call?.direction||'').toUpperCase();
+  const observed=call?.basis==='observed same-round momentum';
+  if(ticker&&call?.ticker===ticker&&['UP','DOWN'].includes(direction)&&signalState.ticker===ticker&&
+     signalState.direction&&signalState.direction!==direction&&observed&&signalState.observed){
+   recordSignal('FLIP → '+direction,'flip',Date.now(),ticker);
+  }
+  signalState={ticker,action,direction:['UP','DOWN'].includes(direction)?direction:'',observed};
+  persistSignalEvents();
+ }
+ const initialBtcSignal=engineSignals.find(item=>item.asset==='BTC');
+ if(initialBtcSignal)consumeBtcSignal(initialBtcSignal);
+ window.addEventListener('banktrades:shared-signals',event=>{
+  const sig=Array.isArray(event.detail)?event.detail.find(item=>item.asset==='BTC'):null;
+  consumeBtcSignal(sig);
+ });
+ window.addEventListener('banktrades:signals',event=>{
+  const sig=Array.isArray(event.detail)?event.detail.find(item=>item.asset==='BTC'):null;
+  consumeBtcSignal(sig);
+ });
  window.addEventListener('banktrades:btc-spot-tick',event=>{
   const {t,price,size}=event.detail||{};
   const volume=Number.isFinite(size)&&size>0?size:0;
@@ -830,6 +881,31 @@ function mountBtcLiveCharts(desk){
     c.font='bold 11px system-ui';
     c.fillText(signal.label,Math.max(18,Math.min(w-150,x(signal.p.t)-38)),signal.up===true?Math.min(h-8,sy+18):Math.max(12,sy-10));
    }
+   // Actual shared-engine BUY/SELL and observed same-round FLIP events.
+   // Four fixed annotation lanes keep labels readable instead of stacking at one price.
+   const visibleEvents=signalEvents.filter(e=>e.at>=start&&e.at<=end).slice(-16);
+   const laneRight=[-Infinity,-Infinity,-Infinity,-Infinity];
+   const palette={
+    'buy-up':{bg:'#0b4a35',edge:'#39e6a1',fg:'#b8ffdf'},
+    'buy-down':{bg:'#542032',edge:'#ff6689',fg:'#ffe0e8'},
+    sell:{bg:'#623313',edge:'#ffb45e',fg:'#fff0d5'},
+    flip:{bg:'#40336f',edge:'#b69aff',fg:'#eee6ff'}
+   };
+   visibleEvents.forEach(event=>{
+    const px=Math.max(42,Math.min(w-112,x(event.at)));
+    let lane=laneRight.findIndex(right=>px-right>=112);
+    if(lane<0)lane=laneRight.indexOf(Math.min(...laneRight));
+    laneRight[lane]=px;
+    const py=12+lane*23,style=palette[event.kind]||palette.flip;
+    const width=Math.min(108,Math.max(72,event.label.length*7+16));
+    const left=Math.max(8,Math.min(w-width-8,px-width/2));
+    c.fillStyle=style.bg;c.strokeStyle=style.edge;c.lineWidth=1.5;
+    c.beginPath();c.roundRect(left,py,width,19,5);c.fill();c.stroke();
+    c.font='bold 10px system-ui';c.fillStyle=style.fg;
+    c.fillText(event.label,left+6,py+13);
+    c.strokeStyle=style.edge;c.lineWidth=1;c.beginPath();
+    c.moveTo(px,py+19);c.lineTo(px,py+26);c.stroke();
+   });
    c.font='bold 43px monospace';
    c.fillStyle='#b8a9dd12';
    c.fillText('BTCUSD | 5s',w*.23,h*.49);
