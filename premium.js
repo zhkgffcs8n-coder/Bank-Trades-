@@ -808,7 +808,7 @@ function mountBtcLiveCharts(desk){
  function evaluateClosedBtcCandle(index=candles.length-2){
   if(index<2||index>=candles.length)return;
   const i=index, p=candles[i], prev=candles[i-1], prior=candles[i-2];
-  if(!p||p.t<=candleSignalState.lastProcessed)return;
+  if(!p||p.synthetic||!prev||!prior||p.t<=candleSignalState.lastProcessed)return;
   candleSignalState.lastProcessed=p.t;
   const body=Math.abs(p.close-p.open), range=Math.max(.000001,p.high-p.low);
   const upper=p.high-Math.max(p.open,p.close), lower=Math.min(p.open,p.close)-p.low;
@@ -861,6 +861,7 @@ function mountBtcLiveCharts(desk){
   const bucket=Math.floor(t/5000)*5000, current=candles.at(-1);
   if(current&&bucket<current.t)return;
   if(current?.t===bucket){
+   current.synthetic=false;
    current.high=Math.max(current.high,price);
    current.low=Math.min(current.low,price);
    current.close=price;
@@ -1005,8 +1006,24 @@ function mountBtcLiveCharts(desk){
   c.fillText(latest.close.toFixed(2),w-78,labelY+13);
   setDeskText(chart.status,statusText);
  }
+ function advanceCandleClock(now=Date.now()){
+  const current=candles.at(-1);
+  if(!current)return;
+  const bucket=Math.floor(now/5000)*5000;
+  if(bucket<=current.t)return;
+  // Close/evaluate the last traded candle exactly once. Flat clock-fill bars
+  // keep the chart timeline continuous but never generate pattern entries.
+  if(!current.synthetic)evaluateClosedBtcCandle(candles.length-1);
+  let close=current.close;
+  for(let gap=current.t+5000;gap<=bucket;gap+=5000){
+   candles.push({t:gap,open:close,high:close,low:close,close,volume:0,synthetic:true});
+   if(candles.length>180)candles.shift();
+  }
+  persistCandles();
+ }
  function paint(){
   if(document.hidden)return;
+  advanceCandleClock();
 
   const market=latestPositionQuotes.find(row=>row.asset==='BTC')?.market;
   const start=Date.parse(market?.open_time||''),end=Date.parse(market?.close_time||'');
