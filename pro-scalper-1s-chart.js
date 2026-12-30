@@ -25,7 +25,7 @@ const signalFlashStyle=document.createElement('style');
 signalFlashStyle.textContent='@keyframes btpSignalPulse{0%,100%{opacity:1;transform:scale(1);filter:brightness(1)}50%{opacity:.48;transform:scale(1.035);filter:brightness(1.8)}}.btp-signal-flash{animation:btpSignalPulse .48s ease-in-out 4;}';
 document.head.append(signalFlashStyle);
 function flashSignal(text,direction,isSell){
- const color=isSell?'#ff526b':direction==='up'?'#35dda0':'#ff526b';
+ const color=isSell?'#ff526b':'#35dda0';
  signalFlash.textContent=text;
  signalFlash.style.borderColor=color;signalFlash.style.color=color;
  signalFlash.style.boxShadow='0 0 18px '+color+'88';
@@ -148,7 +148,10 @@ function updateMarkers(){
    const key=signal.time+'|'+direction+'|'+label;
    if(key!==lastFlashKey){
     lastFlashKey=key;
-    flashSignal((exitSide?(exitSide==='up'?'SELL UP  •  ':'SELL DOWN  •  '):'')+action,direction,Boolean(exitSide));
+    if(exitSide){
+     flashSignal(exitSide==='up'?'SELL UP':'SELL DOWN',direction,true);
+     window.setTimeout(()=>flashSignal(action,direction,false),650);
+    }else flashSignal(action,direction,false);
    }
   }
   previousDirection=direction;lastSignalIndex=signal.index;
