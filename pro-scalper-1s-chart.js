@@ -15,6 +15,27 @@ const toggles={ema9:true,ema21:true,ema50:false,ema200:false,vwap:true,volume:tr
 const controls=document.createElement('div');
 const alerts=document.createElement('div');
 const indicatorRoot=document.createElement('div');
+const signalFlash=document.createElement('div');
+let lastFlashKey='';
+signalFlash.setAttribute('aria-live','polite');
+signalFlash.style.cssText='display:none;position:absolute;z-index:20;top:12px;left:12px;right:12px;width:max-content;max-width:calc(100% - 24px);padding:9px 13px;border-radius:10px;border:2px solid #35dda0;background:rgba(4,18,29,.96);color:#35dda0;font-size:13px;font-weight:950;letter-spacing:.35px;box-shadow:0 0 16px rgba(53,221,160,.45);pointer-events:none;';
+root.style.position='relative';
+root.append(signalFlash);
+const signalFlashStyle=document.createElement('style');
+signalFlashStyle.textContent='@keyframes btpSignalPulse{0%,100%{opacity:1;transform:scale(1);filter:brightness(1)}50%{opacity:.48;transform:scale(1.035);filter:brightness(1.8)}}.btp-signal-flash{animation:btpSignalPulse .48s ease-in-out 4;}';
+document.head.append(signalFlashStyle);
+function flashSignal(text,direction,isSell){
+ const color=isSell?'#ff526b':direction==='up'?'#35dda0':'#ff526b';
+ signalFlash.textContent=text;
+ signalFlash.style.borderColor=color;signalFlash.style.color=color;
+ signalFlash.style.boxShadow='0 0 18px '+color+'88';
+ signalFlash.style.display='block';
+ signalFlash.classList.remove('btp-signal-flash');
+ void signalFlash.offsetWidth;
+ signalFlash.classList.add('btp-signal-flash');
+ window.clearTimeout(signalFlash._hideTimer);
+ signalFlash._hideTimer=window.setTimeout(()=>{signalFlash.style.display='none';},2400);
+}
 controls.style.cssText='display:flex;gap:7px;flex-wrap:wrap;margin:10px 0';
 alerts.style.cssText='display:flex;gap:8px;flex-wrap:wrap;margin:8px 0;font-size:12px';
 indicatorRoot.style.cssText='width:100%;height:145px;min-height:125px;margin-top:8px;border:1px solid #30415c;border-radius:10px;overflow:hidden';
@@ -113,15 +134,23 @@ function updateMarkers(){
   const flipped=previousDirection!==null&&direction!==previousDirection;
   const activeSide=position&&['up','down'].includes(String(position.side).toLowerCase())?String(position.side).toLowerCase():null;
   const exitSide=flipped?previousDirection:(activeSide&&activeSide!==direction?activeSide:null);
-  const prefix=exitSide?(exitSide==='up'?'SELL UP → ':'SELL DOWN → '):(flipped?'':'');
+  const prefix=exitSide?(exitSide==='up'?'SELL UP → ':'SELL DOWN → '):'';
   const action=flipped?'FLIP BUY '+direction.toUpperCase():'BUY '+direction.toUpperCase();
+  const label=prefix+action+' · '+signal.name;
   next.push({
    time:signal.time,
    position:direction==='up'?'belowBar':'aboveBar',
-   color:direction==='up'?'#35dda0':'#ff6b7f',
+   color:direction==='up'?'#35dda0':'#ff526b',
    shape:direction==='up'?'arrowUp':'arrowDown',
-   text:prefix+action+' · '+signal.name
+   text:label
   });
+  if(signal.index===candlesData.length-1){
+   const key=signal.time+'|'+direction+'|'+label;
+   if(key!==lastFlashKey){
+    lastFlashKey=key;
+    flashSignal((exitSide?(exitSide==='up'?'SELL UP  •  ':'SELL DOWN  •  '):'')+action,direction,Boolean(exitSide));
+   }
+  }
   previousDirection=direction;lastSignalIndex=signal.index;
  }
  if(position&&Number.isFinite(Number(position.entryAt))){
