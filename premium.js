@@ -761,13 +761,18 @@ function mountBtcLiveCharts(desk){
   return Number.isFinite(ask)&&Number.isFinite(bid)&&ask>0&&ask<=100&&bid>=0&&ask>=bid?ask:NaN;
  }
  function recordSignal(label,kind,at=Date.now(),ticker='',marketPercent=NaN){
-  const lastEvent=signalEvents.at(-1);
-  if(lastEvent&&lastEvent.label===label&&lastEvent.ticker===ticker&&at-lastEvent.at<5000)return;
   const candleAt=Math.floor(at/5000)*5000;
   const candle=candles.find(item=>item.t===candleAt)||candles.at(-1);
+  const eventCandle=candle?.t??candleAt;
+  // One visible decision per BTC 5-second candle and Kalshi round.
+  // Multiple producers may report the same transition; update that candle's
+  // marker instead of stacking another label on top of it.
+  const existing=signalEvents.findIndex(e=>e&&e.candleAt===eventCandle&&e.ticker===ticker);
   const shownLabel=Number.isFinite(marketPercent)&&marketPercent>=0&&marketPercent<=100?label+' · '+marketPercent.toFixed(1)+'%':label;
-  signalEvents.push({at,candleAt:candle?.t??candleAt,price:candle?.close??null,label:shownLabel,kind,ticker,marketPercent:Number.isFinite(marketPercent)?marketPercent:null});
-  if(signalEvents.length>80)signalEvents.shift();
+  const next={at,candleAt:eventCandle,price:candle?.close??null,label:shownLabel,kind,ticker,marketPercent:Number.isFinite(marketPercent)?marketPercent:null};
+  if(existing>=0)signalEvents[existing]=next;else signalEvents.push(next);
+  signalEvents.sort((a,b)=>a.candleAt-b.candleAt||a.at-b.at);
+  while(signalEvents.length>80)signalEvents.shift();
   persistSignalEvents();
  }
  function consumeBtcSignal(sig){
