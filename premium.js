@@ -1015,10 +1015,10 @@ function mountBtcLiveCharts(desk){
     const px=x(candle.t),style=palette[event.kind]||palette.flip;
     const price=Number.isFinite(event.price)?event.price:candle.close;
     const anchorY=y(price);
-    const lane=laneRight.findIndex(right=>px-right>=92);
+    const lane=laneRight.findIndex(right=>px-right>=138);
     const chosenLane=lane>=0?lane:laneRight.indexOf(Math.min(...laneRight));
     laneRight[chosenLane]=px;
-    const width=Math.min(104,Math.max(72,event.label.length*6.5+16));
+    const width=Math.min(144,Math.max(82,event.label.length*6.5+16));
     const left=Math.max(8,Math.min(w-width-88,px-width/2));
     const above=event.kind==='buy-down'||event.kind==='sell';
     const py=Math.max(12,Math.min(h-32,anchorY+(above?-35:24)+chosenLane*22));
