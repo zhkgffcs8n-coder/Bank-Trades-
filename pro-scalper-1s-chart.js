@@ -71,13 +71,66 @@ function renderIndicators(){
  rsiSeries.setData(rsi(candlesData));macdSeries.setData(macd(candlesData));
  applyVisibility();
 }
+function candleShape(x){
+ const range=Math.max(x.high-x.low,1e-12),body=Math.abs(x.close-x.open);
+ const upper=x.high-Math.max(x.open,x.close),lower=Math.min(x.open,x.close)-x.low;
+ return {range,body,upper,lower,bull:x.close>x.open,bear:x.close<x.open,small:body/range<=.32};
+}
+function detectCandleSignals(values){
+ const out=[],start=Math.max(4,values.length-500);
+ const add=(i,direction,name)=>out.push({index:i,time:values[i].time,direction,name});
+ for(let i=start;i<values.length;i++){
+  const a=values[i-3],b=values[i-2],c=values[i-1],d=values[i],p=candleShape(c),q=candleShape(d),bs=candleShape(b);
+  if(!a||!b||!c)continue;
+  const prior=values.slice(Math.max(0,i-6),i-1);
+  const rising=prior.length>=3&&prior.at(-1).close>prior[0].close;
+  const falling=prior.length>=3&&prior.at(-1).close<prior[0].close;
+  if(falling&&p.lower>=Math.max(p.body*2,p.range*.48)&&p.upper<=p.range*.22&&q.bull&&d.close>c.high)add(i,'up','HAMMER');
+  else if(rising&&p.lower>=Math.max(p.body*2,p.range*.48)&&p.upper<=p.range*.22&&q.bear&&d.close<c.low)add(i,'down','HANGING MAN');
+  else if(rising&&p.upper>=Math.max(p.body*2,p.range*.48)&&p.lower<=p.range*.22&&q.bear&&d.close<c.low)add(i,'down','SHOOTING STAR');
+  else if(bs.bear&&p.small&&q.bull&&d.close>(b.open+b.close)/2)add(i,'up','MORNING STAR');
+  else if(bs.bull&&p.small&&q.bear&&d.close<(b.open+b.close)/2)add(i,'down','EVENING STAR');
+  else if(bs.bear&&p.bull&&Math.min(c.open,c.close)>Math.min(b.open,b.close)&&Math.max(c.open,c.close)<Math.max(b.open,b.close)&&q.bull&&d.close>b.open)add(i,'up','THREE INSIDE UP');
+  else if(bs.bull&&p.bear&&Math.min(c.open,c.close)>Math.min(b.open,b.close)&&Math.max(c.open,c.close)<Math.max(b.open,b.close)&&q.bear&&d.close<b.open)add(i,'down','THREE INSIDE DOWN');
+  else if(bs.bear&&p.bull&&c.open<b.close&&c.close>b.open&&q.bull&&d.close>c.close)add(i,'up','THREE OUTSIDE UP');
+  else if(bs.bull&&p.bear&&c.open>b.close&&c.close<b.open&&q.bear&&d.close<c.close)add(i,'down','THREE OUTSIDE DOWN');
+  else if(i>=4){
+   const x=values[i-4],y=values[i-3],z=values[i-2],w=values[i-1];
+   const bullishBreak=x.close<x.open&&y.close<y.open&&candleShape(z).small&&w.close>w.open&&d.close>d.open&&d.close>x.open;
+   const bearishBreak=x.close>x.open&&y.close>y.open&&candleShape(z).small&&w.close<w.open&&d.close<d.open&&d.close<x.open;
+   if(bullishBreak)add(i,'up','BULLISH BREAKAWAY');
+   else if(bearishBreak)add(i,'down','BEARISH BREAKAWAY');
+  }
+ }
+ return out;
+}
 function updateMarkers(){
- const next=[];
+ const signals=detectCandleSignals(candlesData),next=[];
+ let previousDirection=null,lastSignalIndex=-99;
+ for(const signal of signals){
+  const direction=signal.direction;
+  if(direction===previousDirection&&signal.index-lastSignalIndex<8)continue;
+  const flipped=previousDirection!==null&&direction!==previousDirection;
+  const activeSide=position&&['up','down'].includes(String(position.side).toLowerCase())?String(position.side).toLowerCase():null;
+  const exitSide=flipped?previousDirection:(activeSide&&activeSide!==direction?activeSide:null);
+  const prefix=exitSide?(exitSide==='up'?'SELL UP → ':'SELL DOWN → '):(flipped?'':'');
+  const action=flipped?'FLIP BUY '+direction.toUpperCase():'BUY '+direction.toUpperCase();
+  next.push({
+   time:signal.time,
+   position:direction==='up'?'belowBar':'aboveBar',
+   color:direction==='up'?'#35dda0':'#ff6b7f',
+   shape:direction==='up'?'arrowUp':'arrowDown',
+   text:prefix+action+' · '+signal.name
+  });
+  previousDirection=direction;lastSignalIndex=signal.index;
+ }
  if(position&&Number.isFinite(Number(position.entryAt))){
   next.push({time:Math.floor(Number(position.entryAt)/1000),position:position.side==='up'?'belowBar':'aboveBar',color:position.side==='up'?'#35dda0':'#ff6b7f',shape:position.side==='up'?'arrowUp':'arrowDown',text:position.side==='up'?'PRO SCALPER BUY UP':'PRO SCALPER BUY DOWN'});
  }
  if(position?.exit&&Number.isFinite(Number(position.exitAt)))next.push({time:Math.floor(Number(position.exitAt)/1000),position:'aboveBar',color:'#ffd166',shape:'circle',text:'PRO SCALPER EXIT'});
- next.sort((a,b)=>a.time-b.time);markers=next;candles.setMarkers(markers);
+ next.sort((a,b)=>a.time-b.time);
+ markers=next.slice(-24);
+ candles.setMarkers(markers);
 }
 function mergeCandles(rows){
  let added=0;
