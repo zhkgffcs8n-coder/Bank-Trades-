@@ -794,10 +794,10 @@ function mountBtcLiveCharts(desk){
   consumeBtcSignal(sig);
  });
 
- // Independent BTC 5-second candle signal evaluator. This creates chart
- // annotations only; it does not submit or execute orders.
- const candleSignalKey='banktrades:btc-5s-entry-state:v2';
- let candleSignalState={lastProcessed:0,position:'',entryPrice:0,against:0};
+ // Independent BTC 5-second candle signal evaluator.
+ // Signals are chart annotations only. They never submit orders.
+ const candleSignalKey='banktrades:btc-5s-entry-state:v3';
+ let candleSignalState={lastProcessed:0,ticker:'',position:'',entryPrice:0,against:0,lastActionAt:0};
  try{
   const saved=JSON.parse(localStorage.getItem(candleSignalKey)||'{}');
   if(saved&&typeof saved==='object')candleSignalState={...candleSignalState,...saved};
@@ -811,73 +811,94 @@ function mountBtcLiveCharts(desk){
   for(let i=1;i<values.length;i++)value+=alpha*(values[i]-value);
   return value;
  }
+ function rsiLast(values,period=14){
+  if(values.length<=period)return NaN;
+  let gains=0,losses=0;
+  for(let i=values.length-period;i<values.length;i++){
+   const delta=values[i]-values[i-1];
+   if(delta>0)gains+=delta;else losses-=delta;
+  }
+  if(losses===0)return gains===0?50:100;
+  return 100-100/(1+(gains/period)/(losses/period));
+ }
  function evaluateClosedBtcCandle(index=candles.length-2){
-  if(index<13||index>=candles.length)return;
+  if(index<25||index>=candles.length)return;
   const p=candles[index];
   if(!p||p.synthetic||p.t<=candleSignalState.lastProcessed)return;
   candleSignalState.lastProcessed=p.t;
-  // Use only real traded bars for pattern/indicator confirmation. Flat clock-fill
-  // candles preserve the visual timeline but must never count as market evidence.
-  const real=candles.slice(0,index+1).filter(c=>!c.synthetic).slice(-14);
-  if(real.length<14){persistCandleSignalState();return;}
+  const market=latestPositionQuotes.find(row=>row.asset==='BTC')?.market;
+  const ticker=String(market?.ticker||'');
+  const open=Date.parse(market?.open_time||''),close=Date.parse(market?.close_time||'');
+  const now=Date.now(),quoteAge=now-latestPositionQuoteAt;
+  const contractFresh=!!ticker&&open<=p.t+5000&&close>p.t&&quoteAge>=0&&quoteAge<=10000;
+  if(!contractFresh){persistCandleSignalState();return;}
+  if(candleSignalState.ticker!==ticker){
+   candleSignalState={lastProcessed:p.t,ticker,position:'',entryPrice:0,against:0,lastActionAt:0};
+  }
+  const real=candles.slice(0,index+1).filter(c=>!c.synthetic&&c.t>=open&&c.t<close).slice(-60);
+  if(real.length<26){persistCandleSignalState();return;}
   const closes=real.map(c=>c.close),ranges=real.map(c=>Math.max(.000001,c.high-c.low));
-  const fast=emaLast(closes.slice(-8),5),slow=emaLast(closes,13);
-  const fastPrior=emaLast(closes.slice(-9,-1),5);
-  const momentum=closes.at(-1)-closes.at(-4);
-  const atr=ranges.slice(-10).reduce((a,b)=>a+b,0)/Math.min(10,ranges.length);
+  const e9=emaLast(closes.slice(-30),9),e21=emaLast(closes.slice(-45),21),e50=emaLast(closes,50);
+  const e9Prior=emaLast(closes.slice(-31,-1),9),e21Prior=emaLast(closes.slice(-46,-1),21);
+  const rsi=rsiLast(closes,14);
+  const tr=real.slice(-15).map((c,i,a)=>{
+   const prev=i?a[i-1].close:c.open;
+   return Math.max(c.high-c.low,Math.abs(c.high-prev),Math.abs(c.low-prev));
+  });
+  const atr=tr.reduce((a,b)=>a+b,0)/tr.length;
   const body=Math.abs(p.close-p.open),range=Math.max(.000001,p.high-p.low);
   const upper=p.high-Math.max(p.open,p.close),lower=Math.min(p.open,p.close)-p.low;
   const bullish=p.close>p.open,bearish=p.close<p.open;
   const prev=real.at(-2),prior=real.at(-3);
   const bullEngulf=bullish&&prev.close<prev.open&&p.open<=prev.close&&p.close>=prev.open;
   const bearEngulf=bearish&&prev.close>prev.open&&p.open>=prev.close&&p.close<=prev.open;
-  const hammer=lower>=body*1.8&&upper<=body*.8&&bullish&&p.close>p.low+range*.68;
-  const star=upper>=body*1.8&&lower<=body*.8&&bearish&&p.close<p.low+range*.32;
-  const threeBull=bullish&&prev.close>prev.open&&prior.close>prior.open&&p.close>prev.close&&prev.close>prior.close;
-  const threeBear=bearish&&prev.close<prev.open&&prior.close<prior.open&&p.close<prev.close&&prev.close<prior.close;
-  const priorBars=real.slice(-7,-1);
-  const priorHigh=Math.max(...priorBars.map(c=>c.high));
-  const priorLow=Math.min(...priorBars.map(c=>c.low));
-  const bullBreak=bullish&&p.close>priorHigh&&body/range>=.58;
-  const bearBreak=bearish&&p.close<priorLow&&body/range>=.58;
-  const upPattern=bullEngulf||hammer||threeBull||bullBreak;
-  const downPattern=bearEngulf||star||threeBear||bearBreak;
-  // A pattern is only a setup. Require trend, momentum and a meaningful close;
-  // reject isolated countertrend candles and entries already stretched from EMA.
-  const upTrend=fast>slow&&fast>fastPrior&&p.close>fast;
-  const downTrend=fast<slow&&fast<fastPrior&&p.close<fast;
-  const upMomentum=momentum>Math.max(atr*.35,.01);
-  const downMomentum=momentum< -Math.max(atr*.35,.01);
-  const strongBody=body/range>=.52;
-  const notExtendedUp=p.close-fast<=atr*1.65;
-  const notExtendedDown=fast-p.close<=atr*1.65;
-  const upSetup=upTrend&&upMomentum&&notExtendedUp&&upPattern&&(strongBody||bullEngulf||threeBull||bullBreak);
-  const downSetup=downTrend&&downMomentum&&notExtendedDown&&downPattern&&(strongBody||bearEngulf||threeBear||bearBreak);
-  const stamp=p.t+4999,ticker='BTC-5S-CHART';
-  const next=upSetup&&!downSetup?'UP':downSetup&&!upSetup?'DOWN':'';
+  const bullReject=lower>=Math.max(body*1.6,atr*.35)&&upper<=Math.max(body,atr*.45)&&p.close>p.low+range*.68;
+  const bearReject=upper>=Math.max(body*1.6,atr*.35)&&lower<=Math.max(body,atr*.45)&&p.close<p.low+range*.32;
+  const priorBars=real.slice(-13,-1);
+  const priorHigh=Math.max(...priorBars.map(c=>c.high)),priorLow=Math.min(...priorBars.map(c=>c.low));
+  const bullBreak=bullish&&p.close>priorHigh&&body/range>=.55;
+  const bearBreak=bearish&&p.close<priorLow&&body/range>=.55;
+  const bullFollow=bullish&&prev.close>prev.open&&p.close>prev.close&&p.close>p.open;
+  const bearFollow=bearish&&prev.close<prev.open&&p.close<prev.close&&p.close<p.open;
+  const recentVol=real.slice(-5).reduce((s,c)=>s+c.volume,0)/5;
+  const baseVol=real.slice(-25,-5).reduce((s,c)=>s+c.volume,0)/20;
+  const volumeOK=baseVol<=0||recentVol>=baseVol*.65;
+  const upTrend=e9>e21&&e21>e50&&e9>e9Prior&&e21>=e21Prior&&p.close>e9;
+  const downTrend=e9<e21&&e21<e50&&e9<e9Prior&&e21<=e21Prior&&p.close<e9;
+  const upMomentum=closes.at(-1)-closes.at(-4)>Math.max(atr*.45,.01);
+  const downMomentum=closes.at(-1)-closes.at(-4)<-Math.max(atr*.45,.01);
+  const notExtendedUp=p.close-e9<=atr*1.35,notExtendedDown=e9-p.close<=atr*1.35;
+  const upPattern=bullEngulf||bullReject||bullBreak||bullFollow;
+  const downPattern=bearEngulf||bearReject||bearBreak||bearFollow;
+  const upRSI=rsi>=51&&rsi<=76,downRSI=rsi<=49&&rsi>=24;
+  const upScore=[upTrend,upMomentum,upPattern,upRSI,volumeOK,notExtendedUp].filter(Boolean).length;
+  const downScore=[downTrend,downMomentum,downPattern,downRSI,volumeOK,notExtendedDown].filter(Boolean).length;
+  // Require broad agreement; avoid buying a single candle pattern or a late,
+  // stretched move. RSI extremes are excluded to reduce chase entries.
+  const upSetup=upScore>=5&&upTrend&&upMomentum&&upPattern&&upRSI&&volumeOK&&notExtendedUp;
+  const downSetup=downScore>=5&&downTrend&&downMomentum&&downPattern&&downRSI&&volumeOK&&notExtendedDown;
+  const remaining=close-(p.t+5000);
+  const timeOK=remaining>25000;
+  const stamp=p.t+4999;
+  const next=upSetup&&!downSetup&&timeOK?'UP':downSetup&&!upSetup&&timeOK?'DOWN':'';
   if(candleSignalState.position){
    const old=candleSignalState.position;
-   const against=(old==='UP'&&p.close<fast&&bearish)||(old==='DOWN'&&p.close>fast&&bullish);
+   const against=(old==='UP'&&bearish&&p.close<e9)||(old==='DOWN'&&bullish&&p.close>e9);
    candleSignalState.against=against?(candleSignalState.against||0)+1:0;
    const opposite=old==='UP'?downSetup:upSetup;
-   // Exit on a confirmed opposite setup or two consecutive closes against the
-   // short EMA. A single red/green candle cannot force a flip.
-   if(opposite||candleSignalState.against>=2){
+   const exit=opposite||candleSignalState.against>=2;
+   if(exit){
     recordSignal(old==='UP'?'SELL UP':'SELL DOWN','sell',stamp,ticker);
-    candleSignalState.position='';
-    candleSignalState.entryPrice=0;
-    candleSignalState.against=0;
+    candleSignalState.position='';candleSignalState.entryPrice=0;candleSignalState.against=0;
     if(next&&next!==old){
      recordSignal('FLIP → BUY '+next,'flip',stamp,ticker);
-     candleSignalState.position=next;
-     candleSignalState.entryPrice=p.close;
+     candleSignalState.position=next;candleSignalState.entryPrice=p.close;candleSignalState.lastActionAt=stamp;
     }
    }
-  }else if(next){
+  }else if(next&&stamp-candleSignalState.lastActionAt>=10000){
    recordSignal('BUY '+next,'buy-'+next.toLowerCase(),stamp,ticker);
-   candleSignalState.position=next;
-   candleSignalState.entryPrice=p.close;
-   candleSignalState.against=0;
+   candleSignalState.position=next;candleSignalState.entryPrice=p.close;
+   candleSignalState.against=0;candleSignalState.lastActionAt=stamp;
   }
   persistCandleSignalState();
  }
