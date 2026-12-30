@@ -80,7 +80,7 @@ function detectCandleSignals(values){
  const out=[],start=Math.max(4,values.length-500);
  const add=(i,direction,name)=>out.push({index:i,time:values[i].time,direction,name});
  for(let i=start;i<values.length;i++){
-  const a=values[i-3],b=values[i-2],c=values[i-1],d=values[i],p=candleShape(c),q=candleShape(d);
+  const a=values[i-3],b=values[i-2],c=values[i-1],d=values[i],p=candleShape(c),q=candleShape(d),bs=candleShape(b);
   if(!a||!b||!c)continue;
   const prior=values.slice(Math.max(0,i-6),i-1);
   const rising=prior.length>=3&&prior.at(-1).close>prior[0].close;
@@ -88,16 +88,16 @@ function detectCandleSignals(values){
   if(falling&&p.lower>=Math.max(p.body*2,p.range*.48)&&p.upper<=p.range*.22&&q.bull&&d.close>c.high)add(i,'up','HAMMER');
   else if(rising&&p.lower>=Math.max(p.body*2,p.range*.48)&&p.upper<=p.range*.22&&q.bear&&d.close<c.low)add(i,'down','HANGING MAN');
   else if(rising&&p.upper>=Math.max(p.body*2,p.range*.48)&&p.lower<=p.range*.22&&q.bear&&d.close<c.low)add(i,'down','SHOOTING STAR');
-  else if(a.close<a.open&&b.small&&d.bull&&d.close>(a.open+a.close)/2)add(i,'up','MORNING STAR');
-  else if(a.close>a.open&&b.small&&d.bear&&d.close<(a.open+a.close)/2)add(i,'down','EVENING STAR');
-  else if(a.bear&&b.bull&&Math.min(b.open,b.close)>Math.min(a.open,a.close)&&Math.max(b.open,b.close)<Math.max(a.open,a.close)&&d.bull&&d.close>a.open)add(i,'up','THREE INSIDE UP');
-  else if(a.bull&&b.bear&&Math.min(b.open,b.close)>Math.min(a.open,a.close)&&Math.max(b.open,b.close)<Math.max(a.open,a.close)&&d.bear&&d.close<a.open)add(i,'down','THREE INSIDE DOWN');
-  else if(a.bear&&b.bull&&b.open<a.close&&b.close>a.open&&d.bull&&d.close>b.close)add(i,'up','THREE OUTSIDE UP');
-  else if(a.bull&&b.bear&&b.open>a.close&&b.close<a.open&&d.bear&&d.close<b.close)add(i,'down','THREE OUTSIDE DOWN');
+  else if(bs.bear&&p.small&&q.bull&&d.close>(b.open+b.close)/2)add(i,'up','MORNING STAR');
+  else if(bs.bull&&p.small&&q.bear&&d.close<(b.open+b.close)/2)add(i,'down','EVENING STAR');
+  else if(bs.bear&&p.bull&&Math.min(c.open,c.close)>Math.min(b.open,b.close)&&Math.max(c.open,c.close)<Math.max(b.open,b.close)&&q.bull&&d.close>b.open)add(i,'up','THREE INSIDE UP');
+  else if(bs.bull&&p.bear&&Math.min(c.open,c.close)>Math.min(b.open,b.close)&&Math.max(c.open,c.close)<Math.max(b.open,b.close)&&q.bear&&d.close<b.open)add(i,'down','THREE INSIDE DOWN');
+  else if(bs.bear&&p.bull&&c.open<b.close&&c.close>b.open&&q.bull&&d.close>c.close)add(i,'up','THREE OUTSIDE UP');
+  else if(bs.bull&&p.bear&&c.open>b.close&&c.close<b.open&&q.bear&&d.close<c.close)add(i,'down','THREE OUTSIDE DOWN');
   else if(i>=4){
    const x=values[i-4],y=values[i-3],z=values[i-2],w=values[i-1];
-   const bullishBreak=x.bear&&y.bear&&candleShape(z).small&&w.bull&&d.bull&&d.close>x.open;
-   const bearishBreak=x.bull&&y.bull&&candleShape(z).small&&w.bear&&d.bear&&d.close<x.open;
+   const bullishBreak=x.close<x.open&&y.close<y.open&&candleShape(z).small&&w.close>w.open&&d.close>d.open&&d.close>x.open;
+   const bearishBreak=x.close>x.open&&y.close>y.open&&candleShape(z).small&&w.close<w.open&&d.close<d.open&&d.close<x.open;
    if(bullishBreak)add(i,'up','BULLISH BREAKAWAY');
    else if(bearishBreak)add(i,'down','BEARISH BREAKAWAY');
   }
