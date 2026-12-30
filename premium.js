@@ -805,9 +805,9 @@ function mountBtcLiveCharts(desk){
  function persistCandleSignalState(){
   try{localStorage.setItem(candleSignalKey,JSON.stringify(candleSignalState));}catch{}
  }
- function evaluateClosedBtcCandle(){
-  if(candles.length<5)return;
-  const i=candles.length-2, p=candles[i], prev=candles[i-1], prior=candles[i-2];
+ function evaluateClosedBtcCandle(index=candles.length-2){
+  if(index<2||index>=candles.length)return;
+  const i=index, p=candles[i], prev=candles[i-1], prior=candles[i-2];
   if(!p||p.t<=candleSignalState.lastProcessed)return;
   candleSignalState.lastProcessed=p.t;
   const body=Math.abs(p.close-p.open), range=Math.max(.000001,p.high-p.low);
@@ -866,10 +866,20 @@ function mountBtcLiveCharts(desk){
    current.close=price;
    current.volume+=volume;
   }else{
+   // Evaluate the last real candle before inserting any empty time buckets.
+   if(current&&bucket>current.t)evaluateClosedBtcCandle(candles.length-1);
+   // Keep the timeline continuous: an interval with no reported trades is a
+   // flat, zero-volume candle at the last traded price, not a missing x slot.
+   if(current&&bucket>current.t){
+    for(let gap=current.t+5000;gap<bucket;gap+=5000){
+     const close=candles.at(-1).close;
+     candles.push({t:gap,open:close,high:close,low:close,close,volume:0,synthetic:true});
+     if(candles.length>180)candles.shift();
+    }
+   }
    candles.push({t:bucket,open:price,high:price,low:price,close:price,volume});
    if(candles.length>180)candles.shift();
   }
-  if(current&&bucket>current.t)evaluateClosedBtcCandle();
   last=t;
   persistCandles();
  });
