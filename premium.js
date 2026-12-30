@@ -732,7 +732,7 @@ function mountBtcLiveCharts(desk){
   const saved=JSON.parse(localStorage.getItem(candleStoreKey)||'[]');
   if(Array.isArray(saved))for(const p of saved.slice(-180)){
    if(p&&Number.isFinite(p.t)&&Number.isFinite(p.open)&&Number.isFinite(p.high)&&Number.isFinite(p.low)&&Number.isFinite(p.close)&&p.high>=p.low&&p.open>0&&p.close>0){
-    candles.push({t:p.t,open:p.open,high:p.high,low:p.low,close:p.close,volume:Number(p.volume)||0});
+    candles.push({t:p.t,open:p.open,high:p.high,low:p.low,close:p.close,volume:Number(p.volume)||0,synthetic:p.synthetic===true});
    }
   }
   if(candles.length)last=candles[candles.length-1].t+4999;
