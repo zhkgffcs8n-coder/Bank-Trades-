@@ -123,6 +123,53 @@ function detectCandleSignals(values){
    else if(bearishBreak)add(i,'down','BEARISH BREAKAWAY');
   }
  }
+ 
+ // Indicator-confirmed signals modeled from the ForexBee examples:
+ // Elder Force Index (EFI), Fisher Transform, ATR bands, Gator, and chart structures.
+ const close=values.map(x=>x.close),volume=values.map(x=>x.volume||0);
+ const emaValues=(period)=>{let v=null;const k=2/(period+1);return close.map(x=>{v=v===null?x:x*k+v*(1-k);return v;});};
+ const efiRaw=values.map((x,i)=>i?((x.close-values[i-1].close)*(x.volume||0)):0);
+ const efi=(()=>{let v=0;return efiRaw.map(x=>{v=v*.8+x*.2;return v;});})();
+ const fisher=(()=>{let prev=0,prevF=0;return values.map((x,i)=>{const slice=values.slice(Math.max(0,i-9),i+1);const hi=Math.max(...slice.map(z=>z.high)),lo=Math.min(...slice.map(z=>z.low));const mid=hi===lo?0:2*((x.close-lo)/(hi-lo)-.5);const value=Math.max(-.999,Math.min(.999,.33*mid+.67*prev));const f=.5*Math.log((1+value)/(1-value))+.5*prevF;prev=value;prevF=f;return f;});})();
+ const atrs=values.map((x,i)=>{if(i<14)return 0;let sum=0;for(let j=i-13;j<=i;j++){const prev=values[j-1];sum+=Math.max(values[j].high-values[j].low,Math.abs(values[j].high-prev.close),Math.abs(values[j].low-prev.close));}return sum/14;});
+ const lips=emaValues(5),teeth=emaValues(8),jaw=emaValues(13);
+ const swingHigh=(i,n)=>Math.max(...values.slice(Math.max(0,i-n),i).map(x=>x.high));
+ const swingLow=(i,n)=>Math.min(...values.slice(Math.max(0,i-n),i).map(x=>x.low));
+ for(let i=Math.max(start,20);i<values.length;i++){
+  const prev=i-1,bar=values[i],old=values[prev];
+  const efiUp=efi[prev]<=0&&efi[i]>0,efiDown=efi[prev]>=0&&efi[i]<0;
+  const fisherUp=fisher[prev]<=0&&fisher[i]>0,fisherDown=fisher[prev]>=0&&fisher[i]<0;
+  const atrUp=bar.close>emaValues(21)[i]+2*atrs[i]&&old.close<=emaValues(21)[prev]+2*atrs[prev];
+  const atrDown=bar.close<emaValues(21)[i]-2*atrs[i]&&old.close>=emaValues(21)[prev]-2*atrs[prev];
+  const gatorUp=lips[i]>teeth[i]&&teeth[i]>jaw[i]&&bar.close>lips[i]&&lips[prev]<=teeth[prev];
+  const gatorDown=lips[i]<teeth[i]&&teeth[i]<jaw[i]&&bar.close<lips[i]&&lips[prev]>=teeth[prev];
+  const box=values.slice(Math.max(0,i-20),i);
+  const boxHigh=Math.max(...box.map(x=>x.high)),boxLow=Math.min(...box.map(x=>x.low));
+  const boxRange=boxHigh-boxLow,boxFlat=boxRange>0&&boxRange/Math.max(bar.close,1)<.0035;
+  const rectangleUp=boxFlat&&bar.close>boxHigh&&old.close<=boxHigh;
+  const rectangleDown=boxFlat&&bar.close<boxLow&&old.close>=boxLow;
+  const highs=[],lows=[];
+  for(let j=Math.max(2,i-18);j<i-2;j++){
+   if(values[j].high>values[j-1].high&&values[j].high>values[j-2].high&&values[j].high>=values[j+1].high&&values[j].high>=values[j+2].high)highs.push(values[j].high);
+   if(values[j].low<values[j-1].low&&values[j].low<values[j-2].low&&values[j].low<=values[j+1].low&&values[j].low<=values[j+2].low)lows.push(values[j].low);
+  }
+  const megaphone=highs.length>=2&&lows.length>=2&&highs.at(-1)>highs[0]&&lows.at(-1)<lows[0];
+  const megaphoneUp=megaphone&&bar.close>highs.at(-1)&&old.close<=highs.at(-1);
+  const megaphoneDown=megaphone&&bar.close<lows.at(-1)&&old.close>=lows.at(-1);
+  // EFI/Fisher are momentum confirmations; require price direction to agree.
+  if(efiUp&&bar.close>old.close)add(i,'up','ELDER FORCE INDEX');
+  else if(efiDown&&bar.close<old.close)add(i,'down','ELDER FORCE INDEX');
+  if(fisherUp&&bar.close>old.close)add(i,'up','FISHER CROSSOVER');
+  else if(fisherDown&&bar.close<old.close)add(i,'down','FISHER CROSSOVER');
+  if(atrUp)add(i,'up','ATR BAND BREAKOUT');
+  else if(atrDown)add(i,'down','ATR BAND BREAKOUT');
+  if(gatorUp)add(i,'up','GATOR TREND');
+  else if(gatorDown)add(i,'down','GATOR TREND');
+  if(rectangleUp)add(i,'up','BULLISH RECTANGLE BREAKOUT');
+  else if(rectangleDown)add(i,'down','BEARISH RECTANGLE BREAKDOWN');
+  if(megaphoneUp)add(i,'up','MEGAPHONE BREAKOUT');
+  else if(megaphoneDown)add(i,'down','MEGAPHONE BREAKDOWN');
+ }
  return out;
 }
 function updateMarkers(){
