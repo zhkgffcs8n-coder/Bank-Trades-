@@ -883,12 +883,29 @@ function mountBtcLiveCharts(desk){
   const bearEngulf=bearish&&prev.close>prev.open&&p.open>=prev.close&&p.close<=prev.open;
   const bullReject=lower>=Math.max(body*1.6,atr*.35)&&upper<=Math.max(body,atr*.45)&&p.close>p.low+range*.68;
   const bearReject=upper>=Math.max(body*1.6,atr*.35)&&lower<=Math.max(body,atr*.45)&&p.close<p.low+range*.32;
+  const doji=body/range<=.10,spinningTop=body/range<=.30&&upper>body*.7&&lower>body*.7;
+  const hammer=lower>=Math.max(body*2,atr*.3)&&upper<=Math.max(body*.6,atr*.25)&&p.close>p.low+range*.6;
+  const hangingMan=hammer&&upTrend;
   const priorBars=real.slice(-13,-1);
   const priorHigh=Math.max(...priorBars.map(c=>c.high)),priorLow=Math.min(...priorBars.map(c=>c.low));
   const bullBreak=bullish&&p.close>priorHigh&&body/range>=.55;
   const bearBreak=bearish&&p.close<priorLow&&body/range>=.55;
   const bullFollow=bullish&&prev.close>prev.open&&p.close>prev.close&&p.close>p.open;
   const bearFollow=bearish&&prev.close<prev.open&&p.close<prev.close&&p.close<p.open;
+  const morningStar=prior.close<prior.open&&Math.abs(prev.close-prev.open)<=Math.max(atr*.25,body*.45)&&bullish&&p.close>(prior.open+prior.close)/2;
+  const eveningStar=prior.close>prior.open&&Math.abs(prev.close-prev.open)<=Math.max(atr*.25,body*.45)&&bearish&&p.close<(prior.open+prior.close)/2;
+  const swing=real.slice(-24,-1),sHigh=Math.max(...swing.map(c=>c.high)),sLow=Math.min(...swing.map(c=>c.low));
+  const near=(a,b)=>Math.abs(a-b)<=Math.max(atr*.55,Math.abs(b)*.00003);
+  const highs=swing.slice(-18).filter(c=>near(c.high,sHigh)).length, lows=swing.slice(-18).filter(c=>near(c.low,sLow)).length;
+  const doubleTop=highs>=2&&p.close<sHigh-atr*.35, doubleBottom=lows>=2&&p.close>sLow+atr*.35;
+  const supportBounce=lows>=2&&bullish&&p.close>p.low+range*.65;
+  const resistanceReject=highs>=2&&bearish&&p.close<p.low+range*.35;
+  const ascendingTriangle=highs>=2&&p.close>sHigh&&bullish,descendingTriangle=lows>=2&&p.close<sLow&&bearish;
+  const bullishFlag=upTrend&&real.slice(-6,-1).every(c=>c.close<=c.open||c.close>=e9)&&bullish&&p.close>prev.high;
+  const bearishFlag=downTrend&&real.slice(-6,-1).every(c=>c.close>=c.open||c.close<=e9)&&bearish&&p.close<prev.low;
+  const headShoulders=highs>=3&&p.close<e21&&bearish, inverseHeadShoulders=lows>=3&&p.close>e21&&bullish;
+  const upPatternName=bullEngulf?'BULL ENGULF':morningStar?'MORNING STAR':hammer?'HAMMER':doubleBottom?'DOUBLE BOTTOM':inverseHeadShoulders?'INV H&S':ascendingTriangle?'ASC TRIANGLE':bullishFlag?'BULL FLAG':supportBounce?'SUPPORT BOUNCE':bullReject?'BULL REJECTION':bullBreak?'BREAKOUT':bullFollow?'UP MOMENTUM':upTrend?'UPTREND':doji?'DOJI':spinningTop?'SPINNING TOP':'';
+  const downPatternName=bearEngulf?'BEAR ENGULF':eveningStar?'EVENING STAR':hangingMan?'HANGING MAN':doubleTop?'DOUBLE TOP':headShoulders?'HEAD & SHOULDERS':descendingTriangle?'DESC TRIANGLE':bearishFlag?'BEAR FLAG':resistanceReject?'RESISTANCE REJECT':bearReject?'BEAR REJECTION':bearBreak?'BREAKDOWN':bearFollow?'DOWN MOMENTUM':downTrend?'DOWNTREND':doji?'DOJI':spinningTop?'SPINNING TOP':'';
   const recentVol=real.slice(-5).reduce((s,c)=>s+c.volume,0)/5;
   const baseVol=real.slice(-25,-5).reduce((s,c)=>s+c.volume,0)/20;
   const volumeOK=baseVol<=0||recentVol>=baseVol*.65;
@@ -897,8 +914,8 @@ function mountBtcLiveCharts(desk){
   const upMomentum=closes.at(-1)-closes.at(-4)>Math.max(atr*.45,.01);
   const downMomentum=closes.at(-1)-closes.at(-4)<-Math.max(atr*.45,.01);
   const notExtendedUp=p.close-e9<=atr*1.35,notExtendedDown=e9-p.close<=atr*1.35;
-  const upPattern=bullEngulf||bullReject||bullBreak||bullFollow;
-  const downPattern=bearEngulf||bearReject||bearBreak||bearFollow;
+  const upPattern=bullEngulf||bullReject||bullBreak||bullFollow||hammer||morningStar||doubleBottom||supportBounce||ascendingTriangle||bullishFlag||inverseHeadShoulders;
+  const downPattern=bearEngulf||bearReject||bearBreak||bearFollow||hangingMan||eveningStar||doubleTop||resistanceReject||descendingTriangle||bearishFlag||headShoulders;
   const upRSI=rsi>=51&&rsi<=76,downRSI=rsi<=49&&rsi>=24;
   const upScore=[upTrend,upMomentum,upPattern,upRSI,volumeOK,notExtendedUp].filter(Boolean).length;
   const downScore=[downTrend,downMomentum,downPattern,downRSI,volumeOK,notExtendedDown].filter(Boolean).length;
@@ -931,7 +948,7 @@ function mountBtcLiveCharts(desk){
    }
   }else if(next&&stamp-candleSignalState.lastActionAt>=10000){
    const entryAsk=kalshiEntryPercent(ticker,next,stamp);
-   recordSignal('BUY '+next,'buy-'+next.toLowerCase(),stamp,ticker,entryAsk);
+   recordSignal('BUY '+next+' · '+(next==='UP'?upPatternName:downPatternName),'buy-'+next.toLowerCase(),stamp,ticker,entryAsk);
    candleSignalState.position=next;candleSignalState.entryPrice=p.close;
    candleSignalState.against=0;candleSignalState.lastActionAt=stamp;
   }
