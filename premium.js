@@ -860,7 +860,7 @@ function mountBtcLiveCharts(desk){
   if(!Number.isFinite(t)||!Number.isFinite(price)||price<=0)return;
   const bucket=Math.floor(t/5000)*5000, current=candles.at(-1);
   if(current&&bucket<current.t)return;
-  if(current&&bucket>current.t)evaluateClosedBtcCandle();\n  if(current?.t===bucket){
+  if(current?.t===bucket){
    current.high=Math.max(current.high,price);
    current.low=Math.min(current.low,price);
    current.close=price;
@@ -869,6 +869,7 @@ function mountBtcLiveCharts(desk){
    candles.push({t:bucket,open:price,high:price,low:price,close:price,volume});
    if(candles.length>180)candles.shift();
   }
+  if(current&&bucket>current.t)evaluateClosedBtcCandle();
   last=t;
   persistCandles();
  });
