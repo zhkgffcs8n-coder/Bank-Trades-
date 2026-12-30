@@ -78,36 +78,26 @@ function candleShape(x){
 }
 function detectCandleSignals(values){
  const out=[],start=Math.max(4,values.length-500);
- const add=(i,direction,name)=>{
-  const side=direction==='up'?'up':'down';
-  const closingAgainst=position&&((position.side==='up'&&side==='down')||(position.side==='down'&&side==='up'));
-  const action=closingAgainst?(side==='down'?'SELL UP':'SELL DOWN'):(side==='up'?'BUY UP':'BUY DOWN');
-  out.push({time:values[i].time,position:side==='up'?'belowBar':'aboveBar',color:side==='up'?'#35dda0':'#ff6b7f',shape:side==='up'?'arrowUp':'arrowDown',text:action+' · '+name});
- };
+ const add=(i,direction,name)=>out.push({index:i,time:values[i].time,direction,name});
  for(let i=start;i<values.length;i++){
   const a=values[i-3],b=values[i-2],c=values[i-1],d=values[i],p=candleShape(c),q=candleShape(d);
   if(!a||!b||!c)continue;
   const prior=values.slice(Math.max(0,i-6),i-1);
   const rising=prior.length>=3&&prior.at(-1).close>prior[0].close;
   const falling=prior.length>=3&&prior.at(-1).close<prior[0].close;
-  const midpoint=(c.open+c.close)/2;
-  // Reversal candles require the following candle to close through the pattern candle's extreme.
   if(falling&&p.lower>=Math.max(p.body*2,p.range*.48)&&p.upper<=p.range*.22&&q.bull&&d.close>c.high)add(i,'up','HAMMER');
   else if(rising&&p.lower>=Math.max(p.body*2,p.range*.48)&&p.upper<=p.range*.22&&q.bear&&d.close<c.low)add(i,'down','HANGING MAN');
   else if(rising&&p.upper>=Math.max(p.body*2,p.range*.48)&&p.lower<=p.range*.22&&q.bear&&d.close<c.low)add(i,'down','SHOOTING STAR');
-  // Three-candle reversal patterns.
-  else if(a&&b&&c&&d&&a.close<a.open&&c.small&&d.bull&&d.close>(a.open+a.close)/2&&b.close<a.close)add(i,'up','MORNING STAR');
-  else if(a&&b&&c&&d&&a.close>a.open&&c.small&&d.bear&&d.close<(a.open+a.close)/2&&b.close>a.close)add(i,'down','EVENING STAR');
-  // Three-inside and three-outside confirmations.
-  else if(a&&b&&c&&a.bear&&b.bull&&b.open>a.close&&b.close<a.open&&d.bull&&d.close>a.open)add(i,'up','THREE INSIDE UP');
-  else if(a&&b&&c&&a.bull&&b.bear&&b.open<a.close&&b.close>a.open&&d.bear&&d.close<a.open)add(i,'down','THREE INSIDE DOWN');
-  else if(a&&b&&c&&a.bull&&b.bear&&b.open>a.close&&b.close<a.open&&d.bear&&d.close<b.close)add(i,'down','THREE OUTSIDE DOWN');
-  else if(a&&b&&c&&a.bear&&b.bull&&b.open<a.close&&b.close>a.open&&d.bull&&d.close>b.close)add(i,'up','THREE OUTSIDE UP');
-  // Breakaway-style five-bar reversals; use body progression rather than requiring exchange-specific gaps.
+  else if(a.close<a.open&&b.small&&d.bull&&d.close>(a.open+a.close)/2)add(i,'up','MORNING STAR');
+  else if(a.close>a.open&&b.small&&d.bear&&d.close<(a.open+a.close)/2)add(i,'down','EVENING STAR');
+  else if(a.bear&&b.bull&&Math.min(b.open,b.close)>Math.min(a.open,a.close)&&Math.max(b.open,b.close)<Math.max(a.open,a.close)&&d.bull&&d.close>a.open)add(i,'up','THREE INSIDE UP');
+  else if(a.bull&&b.bear&&Math.min(b.open,b.close)>Math.min(a.open,a.close)&&Math.max(b.open,b.close)<Math.max(a.open,a.close)&&d.bear&&d.close<a.open)add(i,'down','THREE INSIDE DOWN');
+  else if(a.bear&&b.bull&&b.open<a.close&&b.close>a.open&&d.bull&&d.close>b.close)add(i,'up','THREE OUTSIDE UP');
+  else if(a.bull&&b.bear&&b.open>a.close&&b.close<a.open&&d.bear&&d.close<b.close)add(i,'down','THREE OUTSIDE DOWN');
   else if(i>=4){
    const x=values[i-4],y=values[i-3],z=values[i-2],w=values[i-1];
-   const bullishBreak=x.close<x.open&&y.close<y.open&&z.small&&w.bull&&d.bull&&d.close>x.open;
-   const bearishBreak=x.close>x.open&&y.close>y.open&&z.small&&w.bear&&d.bear&&d.close<x.open;
+   const bullishBreak=x.bear&&y.bear&&candleShape(z).small&&w.bull&&d.bull&&d.close>x.open;
+   const bearishBreak=x.bull&&y.bull&&candleShape(z).small&&w.bear&&d.bear&&d.close<x.open;
    if(bullishBreak)add(i,'up','BULLISH BREAKAWAY');
    else if(bearishBreak)add(i,'down','BEARISH BREAKAWAY');
   }
@@ -115,12 +105,32 @@ function detectCandleSignals(values){
  return out;
 }
 function updateMarkers(){
- const next=detectCandleSignals(candlesData);
+ const signals=detectCandleSignals(candlesData),next=[];
+ let previousDirection=null,lastSignalIndex=-99;
+ for(const signal of signals){
+  const direction=signal.direction;
+  if(direction===previousDirection&&signal.index-lastSignalIndex<8)continue;
+  const flipped=previousDirection!==null&&direction!==previousDirection;
+  const activeSide=position&&['up','down'].includes(String(position.side).toLowerCase())?String(position.side).toLowerCase():null;
+  const exitSide=flipped?previousDirection:(activeSide&&activeSide!==direction?activeSide:null);
+  const prefix=exitSide?(exitSide==='up'?'SELL UP → ':'SELL DOWN → '):(flipped?'':'');
+  const action=flipped?'FLIP BUY '+direction.toUpperCase():'BUY '+direction.toUpperCase();
+  next.push({
+   time:signal.time,
+   position:direction==='up'?'belowBar':'aboveBar',
+   color:direction==='up'?'#35dda0':'#ff6b7f',
+   shape:direction==='up'?'arrowUp':'arrowDown',
+   text:prefix+action+' · '+signal.name
+  });
+  previousDirection=direction;lastSignalIndex=signal.index;
+ }
  if(position&&Number.isFinite(Number(position.entryAt))){
   next.push({time:Math.floor(Number(position.entryAt)/1000),position:position.side==='up'?'belowBar':'aboveBar',color:position.side==='up'?'#35dda0':'#ff6b7f',shape:position.side==='up'?'arrowUp':'arrowDown',text:position.side==='up'?'PRO SCALPER BUY UP':'PRO SCALPER BUY DOWN'});
  }
  if(position?.exit&&Number.isFinite(Number(position.exitAt)))next.push({time:Math.floor(Number(position.exitAt)/1000),position:'aboveBar',color:'#ffd166',shape:'circle',text:'PRO SCALPER EXIT'});
- next.sort((a,b)=>a.time-b.time);markers=next;candles.setMarkers(markers);
+ next.sort((a,b)=>a.time-b.time);
+ markers=next.slice(-24);
+ candles.setMarkers(markers);
 }
 function mergeCandles(rows){
  let added=0;
