@@ -834,7 +834,7 @@ function mountBtcLiveCharts(desk){
    const against=(candleSignalState.position==='UP'&&bearish)||(candleSignalState.position==='DOWN'&&bullish);
    candleSignalState.against=against?(candleSignalState.against||0)+1:0;
    const opposite=(candleSignalState.position==='UP'&&downSetup)||(candleSignalState.position==='DOWN'&&upSetup);
-   if(opposite||(candleSignalState.against>=2&&next&&next!==candleSignalState.position)){
+   if(opposite||candleSignalState.against>=2){
     const old=candleSignalState.position;
     recordSignal(old==='UP'?'SELL UP':'SELL DOWN','sell',stamp,ticker);
     candleSignalState.position='';
