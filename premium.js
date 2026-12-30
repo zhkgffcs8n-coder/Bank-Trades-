@@ -840,8 +840,11 @@ function mountBtcLiveCharts(desk){
   if(candleSignalState.ticker!==ticker){
    candleSignalState={lastProcessed:p.t,ticker,position:'',entryPrice:0,against:0,lastActionAt:0};
   }
-  const real=candles.slice(0,index+1).filter(c=>!c.synthetic&&c.t>=open&&c.t<close).slice(-60);
-  if(real.length<26){persistCandleSignalState();return;}
+  // Warm the 5-second BTC setup from recent real spot candles across the
+  // round boundary; requiring 26 candles inside a fresh 15-minute contract
+  // suppresses every early-round signal for more than two minutes.
+  const real=candles.slice(0,index+1).filter(c=>!c.synthetic).slice(-60);
+  if(real.length<22){persistCandleSignalState();return;}
   const closes=real.map(c=>c.close),ranges=real.map(c=>Math.max(.000001,c.high-c.low));
   const e9=emaLast(closes.slice(-30),9),e21=emaLast(closes.slice(-45),21),e50=emaLast(closes,50);
   const e9Prior=emaLast(closes.slice(-31,-1),9),e21Prior=emaLast(closes.slice(-46,-1),21);
@@ -880,8 +883,11 @@ function mountBtcLiveCharts(desk){
   const downScore=[downTrend,downMomentum,downPattern,downRSI,volumeOK,notExtendedDown].filter(Boolean).length;
   // Require broad agreement; avoid buying a single candle pattern or a late,
   // stretched move. RSI extremes are excluded to reduce chase entries.
-  const upSetup=upScore>=5&&upTrend&&upMomentum&&upPattern&&upRSI&&volumeOK&&notExtendedUp;
-  const downSetup=downScore>=5&&downTrend&&downMomentum&&downPattern&&downRSI&&volumeOK&&notExtendedDown;
+  // Require directional structure plus a confirmed candle trigger, but
+  // don't demand every secondary filter simultaneously on a 5-second feed.
+  // This avoids the previous all-filters conjunction suppressing valid calls.
+  const upSetup=upScore>=4&&upPattern&&(upTrend||upMomentum)&&upRSI&&volumeOK&&notExtendedUp;
+  const downSetup=downScore>=4&&downPattern&&(downTrend||downMomentum)&&downRSI&&volumeOK&&notExtendedDown;
   const remaining=close-(p.t+5000);
   const timeOK=remaining>25000;
   const stamp=p.t+4999;
