@@ -972,6 +972,21 @@ function mountBtcLiveCharts(desk){
    c.strokeStyle='#ffc776';c.setLineDash([6,5]);c.beginPath();c.moveTo(16,y(target));c.lineTo(w-84,y(target));c.stroke();c.setLineDash([]);
   }
   if(sticks){
+   c.font='bold 43px monospace';
+   c.fillStyle='#b8a9dd12';
+   c.fillText('BTCUSD | 5s',w*.23,h*.49);
+   const peakVolume=Math.max(0,...points.map(p=>p.volume));
+   for(const p of points){
+    c.fillStyle=p.close>=p.open?'#58e7ae':'#ff789c';
+    if(peakVolume>0&&p.volume>0){
+     const height=36*p.volume/peakVolume;
+     c.globalAlpha=.48;
+     c.fillRect(x(p.t)-3,h-18-height,8,height);
+     c.globalAlpha=1;
+    }
+    c.fillRect(x(p.t),y(p.high),2,Math.max(1,y(p.low)-y(p.high)));
+    c.fillRect(x(p.t)-3,Math.min(y(p.open),y(p.close)),8,Math.max(2,Math.abs(y(p.open)-y(p.close))));
+   }
    // Pattern names are intentionally hidden. The chart only displays
    // actionable BUY UP/DOWN, SELL UP/DOWN and FLIP markers below.
    // Keep every action attached to the exact 5-second candle that was live
@@ -1008,21 +1023,6 @@ function mountBtcLiveCharts(desk){
     c.fillText(event.label,left+7,py+13);
     c.fillStyle=style.edge;c.beginPath();c.arc(px,anchorY,4,0,Math.PI*2);c.fill();
    });
-   c.font='bold 43px monospace';
-   c.fillStyle='#b8a9dd12';
-   c.fillText('BTCUSD | 5s',w*.23,h*.49);
-   const peakVolume=Math.max(0,...points.map(p=>p.volume));
-   for(const p of points){
-    c.fillStyle=p.close>=p.open?'#58e7ae':'#ff789c';
-    if(peakVolume>0&&p.volume>0){
-     const height=36*p.volume/peakVolume;
-     c.globalAlpha=.48;
-     c.fillRect(x(p.t)-3,h-18-height,8,height);
-     c.globalAlpha=1;
-    }
-    c.fillRect(x(p.t),y(p.high),2,Math.max(1,y(p.low)-y(p.high)));
-    c.fillRect(x(p.t)-3,Math.min(y(p.open),y(p.close)),8,Math.max(2,Math.abs(y(p.open)-y(p.close))));
-   }
   }else{
    if(Number.isFinite(width)){
     c.fillStyle='#8c8bff35';c.beginPath();
