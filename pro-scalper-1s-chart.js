@@ -170,6 +170,105 @@ function detectCandleSignals(values){
   if(megaphoneUp)add(i,'up','MEGAPHONE BREAKOUT');
   else if(megaphoneDown)add(i,'down','MEGAPHONE BREAKDOWN');
  }
+
+ // Expanded candle, structure, momentum, and price-action library.
+ // Signals are confirmed on the current completed candle; all calculations use prior bars only.
+ const candleStart=Math.max(20,values.length-500);
+ const pivots=[];
+ for(let j=Math.max(2,candleStart-80);j<values.length-2;j++){
+  const x=values[j],left=values[j-1],left2=values[j-2],right=values[j+1],right2=values[j+2];
+  if(x.high>left.high&&x.high>left2.high&&x.high>=right.high&&x.high>=right2.high)pivots.push({i:j,type:'H',price:x.high});
+  if(x.low<left.low&&x.low<left2.low&&x.low<=right.low&&x.low<=right2.low)pivots.push({i:j,type:'L',price:x.low});
+ }
+ const near=(x,y,tolerance)=>Math.abs(x-y)<=Math.max(Math.abs(y)*tolerance,1e-10);
+ for(let i=candleStart;i<values.length;i++){
+  const x=values[i],p=values[i-1],p2=values[i-2],s=candleShape(x),ps=candleShape(p);
+  const body=Math.abs(x.close-x.open),prevBody=Math.abs(p.close-p.open);
+  const bullishEngulf=s.bull&&ps.bear&&x.open<=p.close&&x.close>=p.open&&body>prevBody*.9;
+  const bearishEngulf=s.bear&&ps.bull&&x.open>=p.close&&x.close<=p.open&&body>prevBody*.9;
+  if(bullishEngulf)add(i,'up','BULLISH ENGULFING');
+  else if(bearishEngulf)add(i,'down','BEARISH ENGULFING');
+  const insideBull=ps.bear&&s.bull&&x.open>p.close&&x.close<p.open&&x.close>(p.open+p.close)/2;
+  const insideBear=ps.bull&&s.bear&&x.open<p.close&&x.close>p.open&&x.close<(p.open+p.close)/2;
+  if(insideBull)add(i,'up','BULLISH HARAMI');
+  else if(insideBear)add(i,'down','BEARISH HARAMI');
+  if(s.lower>=s.range*.62&&s.body<=s.range*.28&&s.upper<=s.range*.18&&x.close>=x.low+s.range*.65)add(i,'up','BULLISH PIN BAR');
+  else if(s.upper>=s.range*.62&&s.body<=s.range*.28&&s.lower<=s.range*.18&&x.close<=x.low+s.range*.35)add(i,'down','BEARISH PIN BAR');
+  if(s.lower>=s.range*.7&&s.body<=s.range*.08)add(i,'up','DRAGONFLY DOJI');
+  else if(s.upper>=s.range*.7&&s.body<=s.range*.08)add(i,'down','GRAVESTONE DOJI');
+  if(i>=3){
+   const a=values[i-3],b=values[i-2],cc=values[i-1];
+   const soldier=candleShape(a).bull&&candleShape(b).bull&&candleShape(cc).bull&&a.close<b.close&&b.close<cc.close&&candleShape(a).body>a.high-a.low?.45: false;
+   const crow=candleShape(a).bear&&candleShape(b).bear&&candleShape(cc).bear&&a.close>b.close&&b.close>cc.close;
+   if(soldier&&x.close>cc.close)add(i,'up','THREE WHITE SOLDIERS');
+   else if(crow&&x.close<cc.close)add(i,'down','THREE BLACK CROWS');
+   const piercing=candleShape(b).bear&&candleShape(cc).bull&&cc.open<b.close&&cc.close>(b.open+b.close)/2&&cc.close<b.open;
+   const darkCloud=candleShape(b).bull&&candleShape(cc).bear&&cc.open>b.close&&cc.close<(b.open+b.close)/2&&cc.close>b.open;
+   if(piercing&&x.close>cc.close)add(i,'up','PIERCING LINE');
+   else if(darkCloud&&x.close<cc.close)add(i,'down','DARK CLOUD COVER');
+  }
+  const local=values.slice(Math.max(0,i-24),i);
+  const hi=Math.max(...local.map(z=>z.high)),lo=Math.min(...local.map(z=>z.low));
+  const priorHigh=Math.max(...values.slice(Math.max(0,i-12),i-1).map(z=>z.high));
+  const priorLow=Math.min(...values.slice(Math.max(0,i-12),i-1).map(z=>z.low));
+  // Liquidity sweep and rejection: wick takes a prior extreme, then closes back inside.
+  if(x.low<priorLow&&x.close>priorLow&&s.lower>s.body*1.2)add(i,'up','BULLISH LIQUIDITY SWEEP');
+  else if(x.high>priorHigh&&x.close<priorHigh&&s.upper>s.body*1.2)add(i,'down','BEARISH LIQUIDITY SWEEP');
+  // Break-and-retest of a recently confirmed range edge.
+  const rangeHigh=Math.max(...values.slice(Math.max(0,i-18),i-3).map(z=>z.high));
+  const rangeLow=Math.min(...values.slice(Math.max(0,i-18),i-3).map(z=>z.low));
+  if(p.close>rangeHigh&&x.low<=rangeHigh&&x.close>rangeHigh)add(i,'up','BULLISH BREAK-RETEST');
+  else if(p.close<rangeLow&&x.high>=rangeLow&&x.close<rangeLow)add(i,'down','BEARISH BREAK-RETEST');
+  // Repeated pivot tests: double tops/bottoms and three-tap levels.
+  const recentH=pivots.filter(v=>v.type==='H'&&v.i>=i-55&&v.i<i-2);
+  const recentL=pivots.filter(v=>v.type==='L'&&v.i>=i-55&&v.i<i-2);
+  if(recentH.length>=2){
+   const h1=recentH.at(-1),h0=recentH.at(-2);
+   if(near(h1.price,h0.price,.0015)&&x.close<Math.min(h1.price,h0.price)&&x.close<p.close)add(i,'down','DOUBLE TOP CONFIRMED');
+  }
+  if(recentL.length>=2){
+   const l1=recentL.at(-1),l0=recentL.at(-2);
+   if(near(l1.price,l0.price,.0015)&&x.close>Math.max(l1.price,l0.price)&&x.close>p.close)add(i,'up','DOUBLE BOTTOM CONFIRMED');
+  }
+  // Head-and-shoulders / inverse: three alternating pivot shoulders with neckline break.
+  const seq=pivots.filter(v=>v.i>=i-90&&v.i<i-2).slice(-5);
+  if(seq.length===5&&seq[0].type==='H'&&seq[1].type==='L'&&seq[2].type==='H'&&seq[3].type==='L'&&seq[4].type==='H'){
+   const [sh1,n1,head,n2,sh2]=seq;
+   if(head.price>sh1.price*1.001&&head.price>sh2.price*1.001&&near(sh1.price,sh2.price,.006)&&x.close<Math.min(n1.price,n2.price))add(i,'down','HEAD & SHOULDERS BREAK');
+  }
+  if(seq.length===5&&seq[0].type==='L'&&seq[1].type==='H'&&seq[2].type==='L'&&seq[3].type==='H'&&seq[4].type==='L'){
+   const [sh1,n1,head,n2,sh2]=seq;
+   if(head.price<sh1.price*.999&&head.price<sh2.price*.999&&near(sh1.price,sh2.price,.006)&&x.close>Math.max(n1.price,n2.price))add(i,'up','INVERSE HEAD & SHOULDERS');
+  }
+  // Flag / pennant continuation after an impulse, followed by a range break.
+  const impulse=values.slice(Math.max(0,i-14),i-6);
+  const flag=values.slice(i-6,i);
+  if(impulse.length>=6&&flag.length>=4){
+   const impulseMove=impulse.at(-1).close-impulse[0].open;
+   const flagMove=flag.at(-1).close-flag[0].open;
+   const fhi=Math.max(...flag.map(z=>z.high)),flo=Math.min(...flag.map(z=>z.low));
+   if(impulseMove>0&&impulseMove/Math.max(impulse[0].open,1)>.001&&Math.abs(flagMove)<Math.abs(impulseMove)*.55&&x.close>fhi)add(i,'up','BULL FLAG / PENNANT BREAK');
+   else if(impulseMove<0&&Math.abs(impulseMove)/Math.max(impulse[0].open,1)>.001&&Math.abs(flagMove)<Math.abs(impulseMove)*.55&&x.close<flo)add(i,'down','BEAR FLAG / PENNANT BREAK');
+  }
+  // Triangle / wedge compression: contracting swing envelope then directional breakout.
+  const comp=values.slice(i-12,i);
+  const compHigh=Math.max(...comp.map(z=>z.high)),compLow=Math.min(...comp.map(z=>z.low));
+  const early=comp.slice(0,6),late=comp.slice(6);
+  const earlyRange=Math.max(...early.map(z=>z.high))-Math.min(...early.map(z=>z.low));
+  const lateRange=Math.max(...late.map(z=>z.high))-Math.min(...late.map(z=>z.low));
+  if(earlyRange>0&&lateRange<earlyRange*.72&&x.close>compHigh)add(i,'up','TRIANGLE / WEDGE UPSIDE BREAK');
+  else if(earlyRange>0&&lateRange<earlyRange*.72&&x.close<compLow)add(i,'down','TRIANGLE / WEDGE DOWNSIDE BREAK');
+  // RSI divergence from confirmed price pivots.
+  const rs=rsi(values.slice(Math.max(0,i-35),i+1));
+  if(rs.length>=8){
+   const rsiAt=idx=>{const t=values[idx].time;let best=rs[0];for(const q of rs)if(Math.abs(q.time-t)<Math.abs(best.time-t))best=q;return best.value;};
+   const lows2=pivots.filter(v=>v.type==='L'&&v.i>=i-35&&v.i<i-2).slice(-2);
+   const highs2=pivots.filter(v=>v.type==='H'&&v.i>=i-35&&v.i<i-2).slice(-2);
+   if(lows2.length===2&&lows2[1].price<lows2[0].price&&rsiAt(lows2[1].i)>rsiAt(lows2[0].i)+2&&x.close>p.close)add(i,'up','BULLISH RSI DIVERGENCE');
+   if(highs2.length===2&&highs2[1].price>highs2[0].price&&rsiAt(highs2[1].i)<rsiAt(highs2[0].i)-2&&x.close<p.close)add(i,'down','BEARISH RSI DIVERGENCE');
+  }
+ }
+
  return out;
 }
 function updateMarkers(){
