@@ -752,7 +752,7 @@ function mountBtcLiveCharts(desk){
  // Older builds compacted this list to one event per Kalshi ticker, overwriting
  // BUY/FLIP/SELL history as new calls arrived.
  function persistSignalEvents(){
-  try{localStorage.setItem(signalStoreKey,JSON.stringify({events:signalEvents.slice(-80),state:signalState}));}catch{}
+  try{localStorage.setItem(signalStoreKey,JSON.stringify({events:signalEvents.slice(-500),state:signalState}));}catch{}
  }
  function kalshiEntryPercent(ticker,direction,now=Date.now()){
   const row=latestPositionQuotes.find(item=>item.asset==='BTC'),market=row?.market;
