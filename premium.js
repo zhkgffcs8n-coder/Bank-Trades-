@@ -745,17 +745,12 @@ function mountBtcLiveCharts(desk){
  let signalState={ticker:'',action:'',direction:'',observed:false};
  try{
   const saved=JSON.parse(localStorage.getItem(signalStoreKey)||'{}');
-  if(Array.isArray(saved.events))signalEvents.push(...saved.events.filter(e=>e&&Number.isFinite(e.at)&&typeof e.label==='string'&&e.ticker!=='BTC-5S-CHART').slice(-80));
+  if(Array.isArray(saved.events))signalEvents.push(...saved.events.filter(e=>e&&Number.isFinite(e.at)&&typeof e.label==='string'&&e.ticker!=='BTC-5S-CHART').slice(-500));
   if(saved.state&&typeof saved.state==='object')signalState=saved.state;
  }catch{}
- // Clean legacy stacked markers saved by earlier chart builds on page load.
- const compactedEvents=new Map();
- for(const event of signalEvents){
-  const candleAt=Number.isFinite(event.candleAt)?event.candleAt:Math.floor(event.at/5000)*5000;
-  // Keep only the latest decision for each Kalshi 15-minute market round.
-  compactedEvents.set(String(event.ticker||'')||String(candleAt),{...event,candleAt});
- }
- signalEvents.splice(0,signalEvents.length,...[...compactedEvents.values()].sort((a,b)=>a.candleAt-b.candleAt).slice(-80));
+ // Preserve each saved decision as an independent historical candle marker.
+ // Older builds compacted this list to one event per Kalshi ticker, overwriting
+ // BUY/FLIP/SELL history as new calls arrived.
  function persistSignalEvents(){
   try{localStorage.setItem(signalStoreKey,JSON.stringify({events:signalEvents.slice(-80),state:signalState}));}catch{}
  }
@@ -772,15 +767,14 @@ function mountBtcLiveCharts(desk){
   const candleAt=Math.floor(at/5000)*5000;
   const candle=candles.find(item=>item.t===candleAt)||candles.at(-1);
   const eventCandle=candle?.t??candleAt;
-  // One visible decision per BTC 5-second candle and Kalshi round.
-  // Multiple producers may report the same transition; update that candle's
-  // marker instead of stacking another label on top of it.
-  const existing=signalEvents.findIndex(e=>e&&e.ticker===ticker);
   const shownLabel=Number.isFinite(marketPercent)&&marketPercent>=0&&marketPercent<=100?label+' · '+marketPercent.toFixed(1)+'%':label;
+  // Deduplicate only the same action on the same 5-second candle and round.
+  // A later BUY, SELL, or FLIP on that round is a separate historical event.
+  const existing=signalEvents.findIndex(e=>e&&e.ticker===ticker&&e.candleAt===eventCandle&&e.kind===kind);
   const next={at,candleAt:eventCandle,price:candle?.close??null,label:shownLabel,kind,ticker,marketPercent:Number.isFinite(marketPercent)?marketPercent:null};
   if(existing>=0)signalEvents[existing]=next;else signalEvents.push(next);
   signalEvents.sort((a,b)=>a.candleAt-b.candleAt||a.at-b.at);
-  while(signalEvents.length>80)signalEvents.shift();
+  while(signalEvents.length>500)signalEvents.shift();
   persistSignalEvents();
  }
  function consumeBtcSignal(sig){
@@ -1029,7 +1023,7 @@ function mountBtcLiveCharts(desk){
    const visibleEvents=signalEvents.filter(e=>{
     const t=Number.isFinite(e.candleAt)?e.candleAt:e.at;
     return t>=points[0].t&&t<=points.at(-1).t;
-   }).slice(-24);
+   });
    const laneRight=[-Infinity,-Infinity,-Infinity,-Infinity];
    const palette={
     'buy-up':{bg:'#0b4a35',edge:'#39e6a1',fg:'#b8ffdf'},
