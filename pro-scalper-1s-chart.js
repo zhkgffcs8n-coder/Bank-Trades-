@@ -10,8 +10,6 @@ const libraries=[
 ];
 let chart,candles,ema9Series,ema21Series,ema50Series,ema200Series,vwapSeries,volumeSeries,rsiChart,rsiSeries,macdSeries;
 let candlesData=[],lastCandleAt=0,position=null,pollTimer=null,pollBusy=false,libraryIndex=0,markers=[];
-// Keep every chart signal by its original candle timestamp. Repainting live OHLC data must never clear prior calls.
-const signalMarkerHistory=new Map();
 const lines={support:null,resistance:null,target1:null,target2:null,stop:null};
 const toggles={ema9:true,ema21:true,ema50:false,ema200:false,vwap:true,volume:true,levels:true,targets:true,rsi:true,macd:false};
 const controls=document.createElement('div');
@@ -107,7 +105,7 @@ function detectCandleSignals(values){
  return out;
 }
 function updateMarkers(){
- const signals=detectCandleSignals(candlesData);
+ const signals=detectCandleSignals(candlesData),next=[];
  let previousDirection=null,lastSignalIndex=-99;
  for(const signal of signals){
   const direction=signal.direction;
@@ -115,38 +113,23 @@ function updateMarkers(){
   const flipped=previousDirection!==null&&direction!==previousDirection;
   const activeSide=position&&['up','down'].includes(String(position.side).toLowerCase())?String(position.side).toLowerCase():null;
   const exitSide=flipped?previousDirection:(activeSide&&activeSide!==direction?activeSide:null);
-  const prefix=exitSide?(exitSide==='up'?'SELL UP → ':'SELL DOWN → '):'';
+  const prefix=exitSide?(exitSide==='up'?'SELL UP → ':'SELL DOWN → '):(flipped?'':'');
   const action=flipped?'FLIP BUY '+direction.toUpperCase():'BUY '+direction.toUpperCase();
-  const marker={
+  next.push({
    time:signal.time,
    position:direction==='up'?'belowBar':'aboveBar',
    color:direction==='up'?'#35dda0':'#ff6b7f',
    shape:direction==='up'?'arrowUp':'arrowDown',
    text:prefix+action+' · '+signal.name
-  };
-  const key='candle:'+signal.time+':'+direction+':'+signal.name;
-  if(!signalMarkerHistory.has(key))signalMarkerHistory.set(key,marker);
+  });
   previousDirection=direction;lastSignalIndex=signal.index;
  }
- // Persist Pro Scalper entry and exit markers even after the active position changes or closes.
  if(position&&Number.isFinite(Number(position.entryAt))){
-  const side=String(position.side||'').toLowerCase();
-  const time=Math.floor(Number(position.entryAt)/1000);
-  const key='position-entry:'+time+':'+side;
-  if(!signalMarkerHistory.has(key))signalMarkerHistory.set(key,{
-   time,position:side==='up'?'belowBar':'aboveBar',
-   color:side==='up'?'#35dda0':'#ff6b7f',
-   shape:side==='up'?'arrowUp':'arrowDown',
-   text:side==='up'?'PRO SCALPER BUY UP':'PRO SCALPER BUY DOWN'
-  });
+  next.push({time:Math.floor(Number(position.entryAt)/1000),position:position.side==='up'?'belowBar':'aboveBar',color:position.side==='up'?'#35dda0':'#ff6b7f',shape:position.side==='up'?'arrowUp':'arrowDown',text:position.side==='up'?'PRO SCALPER BUY UP':'PRO SCALPER BUY DOWN'});
  }
- if(position?.exit&&Number.isFinite(Number(position.exitAt))){
-  const time=Math.floor(Number(position.exitAt)/1000),key='position-exit:'+time;
-  if(!signalMarkerHistory.has(key))signalMarkerHistory.set(key,{
-   time,position:'aboveBar',color:'#ffd166',shape:'circle',text:'PRO SCALPER EXIT'
-  });
- }
- markers=[...signalMarkerHistory.values()].sort((a,b)=>a.time-b.time);
+ if(position?.exit&&Number.isFinite(Number(position.exitAt)))next.push({time:Math.floor(Number(position.exitAt)/1000),position:'aboveBar',color:'#ffd166',shape:'circle',text:'PRO SCALPER EXIT'});
+ next.sort((a,b)=>a.time-b.time);
+ markers=next.slice(-24);
  candles.setMarkers(markers);
 }
 function mergeCandles(rows){
