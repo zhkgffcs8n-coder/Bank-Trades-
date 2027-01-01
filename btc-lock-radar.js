@@ -56,6 +56,20 @@ function paintOfficialCalls(){
   officialCallPanel.append(empty);
  }
 }
+async function migrateLegacyOfficialCalls(){
+ let saved=[];
+ try{const parsed=JSON.parse(localStorage.getItem('bt:official-pro-scalper-call-history:v1')||'[]');if(Array.isArray(parsed))saved=parsed}catch{}
+ for(const row of saved){
+  if(!row||!['WIN','LOSS'].includes(row.result)||!['BTC','ETH','SOL','XRP','DOGE','BNB','HYPE','ZEC'].includes(row.asset)||
+     typeof row.ticker!=='string'||!['up','down'].includes(row.side)||!Number.isFinite(row.entry)||!Number.isSafeInteger(row.at))continue;
+  try{
+   await fetch('/.netlify/functions/pro-scalper-history',{method:'POST',credentials:'same-origin',
+    headers:{'Content-Type':'application/json'},body:JSON.stringify({legacy:true,asset:row.asset,ticker:row.ticker,
+     side:row.side,entry:row.entry,at:row.at,expiresAt:Number.isSafeInteger(row.expiresAt)?row.expiresAt:row.at+900000,result:row.result}),
+    signal:AbortSignal.timeout(6000)});
+  }catch{}
+ }
+}
 async function refreshOfficialCalls(){
  if(officialHistoryBusy)return;
  officialHistoryBusy=true;
@@ -89,7 +103,7 @@ async function saveOfficialCall(d){
 }
 window.addEventListener('banktrades:scalper-voice',({detail})=>{if(detail?.stage==='entry')void saveOfficialCall(detail)});
 paintOfficialCalls();
-void refreshOfficialCalls();
+void migrateLegacyOfficialCalls().then(refreshOfficialCalls);
 setInterval(()=>{if(!document.hidden)void refreshOfficialCalls()},30000);
 const v8Readouts=document.createElement('div');
 const v8Radar=document.createElement('p');
