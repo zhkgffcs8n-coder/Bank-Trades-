@@ -9,6 +9,60 @@ const scalpPrices=document.createElement('div');
 scalpPrices.className='bt-scalp-prices';
 scalpPrices.innerHTML='<div data-price-entry><span>BUY IN · ASK</span><strong data-entry-percent>—%</strong></div><div data-price-cash><span data-cash-label>CASH OUT · WAIT</span><strong data-cash-percent></strong></div>';
 scalper.querySelector('[data-action]').after(scalpPrices);
+const officialCallTracker=document.createElement('details');
+officialCallTracker.className='bt-command-research';
+officialCallTracker.style.cssText='margin:14px 0;padding:12px;border:1px solid #36536f;border-radius:12px;background:#081525;color:#f8fafc';
+const officialCallSummary=document.createElement('summary');
+officialCallSummary.style.cssText='cursor:pointer;font-weight:800;color:#dbeafe';
+const officialCallPanel=document.createElement('div');
+officialCallPanel.style.cssText='padding-top:12px';
+officialCallTracker.append(officialCallSummary,officialCallPanel);
+scalpPrices.after(officialCallTracker);
+const officialCallKey='bt:official-pro-scalper-call-history:v1';
+let officialCalls=[];
+try{const saved=JSON.parse(localStorage.getItem(officialCallKey)||'[]');if(Array.isArray(saved))officialCalls=saved.filter(x=>x&&typeof x.ticker==='string'&&['up','down'].includes(x.side)).slice(0,300)}catch{}
+function saveOfficialCalls(){try{localStorage.setItem(officialCallKey,JSON.stringify(officialCalls.slice(0,300)))}catch{}}
+function paintOfficialCalls(){
+ const settled=officialCalls.filter(x=>x.result==='WIN'||x.result==='LOSS');
+ const wins=settled.filter(x=>x.result==='WIN').length,losses=settled.length-wins;
+ let streak=0,last=settled.at(-1)?.result;
+ if(last)for(let i=settled.length-1;i>=0&&settled[i].result===last;i--)streak++;
+ const rate=settled.length?(wins/settled.length*100).toFixed(1)+'%':'—';
+ officialCallSummary.textContent='OFFICIAL CALL TRACKER · '+wins+'W / '+losses+'L · '+rate+' WIN RATE · '+(last==='WIN'?'🔥 '+streak+' WIN STREAK':last==='LOSS'?streak+' LOSS STREAK':'NO STREAK YET');
+ officialCallPanel.replaceChildren();
+ const totals=document.createElement('p');totals.className='premium-foot';
+ totals.textContent='Recorded official calls: '+officialCalls.length+' · Completed: '+settled.length+' · Pending: '+officialCalls.filter(x=>x.result==='PENDING').length+' · Results use the official call’s recorded exit bid versus its entry ask.';
+ officialCallPanel.append(totals);
+ for(const row of officialCalls.slice(0,40)){
+  const line=document.createElement('div');
+  const color=row.result==='WIN'?'#22c55e':row.result==='LOSS'?'#f87171':'#fbbf24';
+  line.style.cssText='margin:7px 0;padding:10px;border:1px solid '+color+'66;border-left:4px solid '+color+';border-radius:9px;background:#0c1b2e';
+  const head=document.createElement('strong');head.style.color=color;
+  head.textContent=row.asset+' · '+row.side.toUpperCase()+' · '+row.result;
+  const sub=document.createElement('div');sub.className='premium-foot';
+  sub.textContent='Entry '+(Number.isFinite(row.entry)?row.entry.toFixed(1)+'%':'—')+
+   (Number.isFinite(row.exitBid)?' · Exit bid '+row.exitBid.toFixed(1)+'%':'')+
+   ' · '+row.ticker+' · '+new Date(row.at).toLocaleString();
+  line.append(head,sub);officialCallPanel.append(line);
+ }
+ if(!officialCalls.length){const empty=document.createElement('p');empty.className='premium-foot';empty.textContent='Waiting for the next official Pro Scalper BUY call. Research-only signals are not recorded.';officialCallPanel.append(empty)}
+}
+window.addEventListener('banktrades:scalper-voice',({detail:d})=>{
+ if(!d||!['entry','exit'].includes(d.stage)||!['BTC','ETH','SOL','XRP','DOGE','BNB','HYPE','ZEC'].includes(d.asset)||typeof d.ticker!=='string'||!['up','down'].includes(d.side))return;
+ if(d.stage==='entry'){
+  if(officialCalls.some(x=>x.ticker===d.ticker&&x.asset===d.asset&&x.side===d.side))return;
+  officialCalls.unshift({asset:d.asset,ticker:d.ticker,side:d.side,entry:Number.isFinite(d.entry)?d.entry:null,at:Date.now(),result:'PENDING'});
+ }else{
+  const row=officialCalls.find(x=>x.ticker===d.ticker&&x.asset===d.asset&&x.side===d.side&&x.result==='PENDING');
+  if(row){
+   const bid=Number.isFinite(d.exitBid)?d.exitBid:Number.isFinite(d.bid)?d.bid:null;
+   if(bid!==null){row.exitBid=bid;row.result=bid>row.entry?'WIN':bid<row.entry?'LOSS':'LOSS';row.closedAt=Date.now()}
+  }
+ }
+ saveOfficialCalls();paintOfficialCalls();
+});
+paintOfficialCalls();
+
 const entryPercent=scalpPrices.querySelector('[data-entry-percent]');
 const cashPercent=scalpPrices.querySelector('[data-cash-percent]');
 const cashLabel=scalpPrices.querySelector('[data-cash-label]');
