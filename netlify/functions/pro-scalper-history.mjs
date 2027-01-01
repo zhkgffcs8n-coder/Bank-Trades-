@@ -27,10 +27,17 @@ export default async function(req){
   const raw=await req.text();if(raw.length>4000)fail(413,'Record too large');
   let body;try{body=JSON.parse(raw)}catch{fail(400,'Invalid JSON')}
   const row={asset:body?.asset,ticker:body?.ticker,side:body?.side,
-   entry:Number(body?.entry),at:body?.at,expiresAt:body?.expiresAt};
-  if(!validProScalperCall(row)||Date.now()-row.at>86400000)fail(400,'Invalid Pro Scalper call');
+   entry:Number(body?.entry),at:body?.at,expiresAt:body?.expiresAt??(Number(body?.at)+900000)};
+  if(!validProScalperCall(row))fail(400,'Invalid Pro Scalper call');
   const key=prefix+row.ticker;
   const existing=await store.get(key,{type:'json'});
+  if(body?.legacy===true){
+   if(!['WIN','LOSS'].includes(body.result))fail(400,'Invalid legacy result');
+   if(!existing)await store.setJSON(key,{...row,result:body.result,source:'LEGACY_BROWSER_HISTORY',
+    verification:'LEGACY_CLIENT_RECORDED',recordedAt:Date.now()},{onlyIfNew:true});
+   return json({saved:true,existing:!!existing},existing?200:201);
+  }
+  if(Date.now()-row.at>86400000)fail(400,'Invalid Pro Scalper call');
   if(!existing)await store.setJSON(key,{...row,result:'PENDING',source:'OFFICIAL PRO SCALPER',recordedAt:Date.now()},{onlyIfNew:true});
   const saved=existing||await store.get(key,{type:'json'});
   if(saved?.result==='PENDING')await store.setJSON('pending/'+String(row.expiresAt).padStart(13,'0')+'/'+user.id+'/'+row.ticker,{historyKey:key,ticker:row.ticker,expiresAt:row.expiresAt},{onlyIfNew:true});
