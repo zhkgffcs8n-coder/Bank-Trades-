@@ -160,6 +160,9 @@ pre{white-space:pre-wrap;word-break:break-word;color:#d5e4ff;font-size:12px}
 <div id="crossCoinPrices" hidden></div>
 <small id="crossCoinMarkets"></small>
 <div id="crossCoinLiveBooks" aria-label="Live Kalshi UP and DOWN bids for all coins"></div>
+<h3 style="margin:12px 0 6px">COMMODITY CALLS · LIVE KALSHI YES / NO</h3>
+<p id="crossCommodityStatus" role="status">Scanning live Kalshi commodity contracts…</p>
+<div id="crossCommodityCards" aria-label="Live Kalshi commodity calls"></div>
 </section><section class="premium-market-strip" id="premiumStrip"><div class="premium-tile">Connecting to Kalshi…</div></section><script>
 (() => {
   const call = document.getElementById('crossCoinCall');
@@ -526,6 +529,60 @@ pre{white-space:pre-wrap;word-break:break-word;color:#d5e4ff;font-size:12px}
       paintCrossBookCards();
     });
   }
+
+
+  // Independent commodity caller: uses live Kalshi event-market quotes and
+  // deliberately emits YES/NO calls (not UP/DOWN) because commodity contracts
+  // are threshold/event questions whose semantics vary by market.
+  const commodityHost=document.getElementById('crossCommodityCards');
+  const commodityStatus=document.getElementById('crossCommodityStatus');
+  const commodityNames=['GOLD','SILVER','PLATINUM','PALLADIUM','COPPER','OIL','NATURAL GAS'];
+  const commodityCards=new Map();
+  for(const name of commodityNames){
+    const card=document.createElement('div');card.className='cross-live-card';
+    const title=document.createElement('strong');title.textContent=name+' · KALSHI LIVE';
+    const signal=document.createElement('div');signal.className='cross-live-call stale';signal.textContent='SCANNING CONTRACTS';
+    const market=document.createElement('small');market.textContent='Waiting for an active near-term contract';
+    const quotes=document.createElement('div');quotes.className='cross-live-prices';
+    const make=(label,kind)=>{const box=document.createElement('div');box.className='cross-live-side '+kind;const cap=document.createElement('span');cap.textContent=label;const value=document.createElement('b');value.textContent='—¢';box.append(cap,value);quotes.append(box);return value;};
+    const yes=make('YES BID','up'),no=make('NO BID','down');
+    card.append(title,signal,quotes,market);commodityHost.append(card);
+    commodityCards.set(name,{signal,market,yes,no});
+  }
+  let commodityPollBusy=false;
+  async function refreshCommodityCalls(){
+    if(commodityPollBusy)return;commodityPollBusy=true;
+    try{
+      const response=await fetch('/api/data?mode=commodities',{cache:'no-store',signal:AbortSignal.timeout(9000)});
+      if(!response.ok)throw Error('Kalshi commodity feed HTTP '+response.status);
+      const data=await response.json(),now=Date.now(),found=new Map();
+      for(const event of data.events||[])for(const m of event.markets||[]){
+        const close=Date.parse(m.close_time||m.expiration_time);
+        if(!Number.isFinite(close)||close<=now||close>now+16*60*1000)continue;
+        const name=event.commodity;
+        if(!commodityCards.has(name))continue;
+        const price=(key)=>m[key+'_dollars']!=null?Number(m[key+'_dollars'])*100:Number(m[key]);
+        const yesBid=price('yes_bid'),noBid=price('no_bid'),yesAsk=price('yes_ask'),noAsk=price('no_ask');
+        if(![yesBid,noBid,yesAsk,noAsk].every(v=>Number.isFinite(v)&&v>=0&&v<=100)||yesAsk<yesBid||noAsk<noBid)continue;
+        const candidate={ticker:m.ticker,title:m.title||event.title,close,yesBid,noBid,yesAsk,noAsk};
+        if(!found.has(name)||close<found.get(name).close)found.set(name,candidate);
+      }
+      for(const name of commodityNames){
+        const cell=commodityCards.get(name),m=found.get(name);
+        if(!m){cell.signal.textContent='NO NEAR-TERM CONTRACT';cell.signal.className='cross-live-call stale';cell.market.textContent='No active Kalshi contract closing within 16 minutes was found in the current event scan.';cell.yes.textContent='—¢';cell.no.textContent='—¢';continue;}
+        const yesLean=m.yesAsk>m.noAsk,side=yesLean?'YES':'NO',bid=yesLean?m.yesBid:m.noBid,ask=yesLean?m.yesAsk:m.noAsk;
+        const valid=ask>0&&ask<100&&bid<=ask&&ask-bid<=8;
+        cell.signal.textContent=valid?'BUY '+side+' · '+ask.toFixed(1)+'¢':'WATCH '+side+' · '+ask.toFixed(1)+'¢';
+        cell.signal.className='cross-live-call '+(valid?(yesLean?'up':'down'):'stale');
+        cell.yes.textContent=m.yesBid.toFixed(1)+'¢';cell.no.textContent=m.noBid.toFixed(1)+'¢';
+        cell.market.textContent=m.title+' · '+Math.max(0,Math.floor((m.close-now)/1000))+'s to close · '+m.ticker;
+      }
+      commodityStatus.textContent='Kalshi commodity scan · '+found.size+'/'+commodityNames.length+' commodities with active contracts closing within 16 minutes · refreshed '+new Date().toLocaleTimeString();
+    }catch(error){commodityStatus.textContent='COMMODITY FEED UNAVAILABLE · '+String(error.message||error).slice(0,120);}
+    finally{commodityPollBusy=false;}
+  }
+  void refreshCommodityCalls();
+  setInterval(()=>void refreshCommodityCalls(),5000);
 
 
   setInterval(() => {
