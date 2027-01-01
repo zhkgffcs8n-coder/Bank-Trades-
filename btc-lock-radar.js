@@ -25,6 +25,7 @@ function paintScalpPrices(position,exit){
 const researchReadouts=document.createElement('div');
 const officialCallTracker=document.createElement('details');
 officialCallTracker.className='bt-command-research';
+officialCallTracker.open=true; // Keep wins/losses visible without requiring the user to expand the panel.
 officialCallTracker.style.cssText='margin:14px 0;padding:12px;border:1px solid #36536f;border-radius:12px;background:#081525;color:#f8fafc';
 const officialCallSummary=document.createElement('summary');
 officialCallSummary.style.cssText='cursor:pointer;font-weight:800;color:#dbeafe';
