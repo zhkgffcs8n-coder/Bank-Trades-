@@ -28,11 +28,12 @@ export default async function(req){
   let body;try{body=JSON.parse(raw)}catch{fail(400,'Invalid JSON')}
   const row={asset:body?.asset,ticker:body?.ticker,side:body?.side,
    entry:Number(body?.entry),at:body?.at,expiresAt:body?.expiresAt};
-  if(!validProScalperCall(row))fail(400,'Invalid Pro Scalper call');
+  if(!validProScalperCall(row)||Date.now()-row.at>86400000)fail(400,'Invalid Pro Scalper call');
   const key=prefix+row.ticker;
   const existing=await store.get(key,{type:'json'});
-  if(existing)return json({saved:true,existing:true});
-  await store.setJSON(key,{...row,result:'PENDING',source:'OFFICIAL PRO SCALPER',recordedAt:Date.now()},{onlyIfNew:true});
-  return json({saved:true},201);
+  if(!existing)await store.setJSON(key,{...row,result:'PENDING',source:'OFFICIAL PRO SCALPER',recordedAt:Date.now()},{onlyIfNew:true});
+  const saved=existing||await store.get(key,{type:'json'});
+  if(saved?.result==='PENDING')await store.setJSON('pending/'+String(row.expiresAt).padStart(13,'0')+'/'+user.id+'/'+row.ticker,{historyKey:key,ticker:row.ticker,expiresAt:row.expiresAt},{onlyIfNew:true});
+  return json({saved:true,existing:!!existing},existing?200:201);
  }catch(error){return errorResponse(error)}
 }
