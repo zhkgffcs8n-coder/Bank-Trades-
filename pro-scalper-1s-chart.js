@@ -10,6 +10,7 @@ const libraries=[
 ];
 let chart,candles,ema9Series,ema21Series,ema50Series,ema200Series,vwapSeries,volumeSeries,rsiChart,rsiSeries,macdSeries;
 let candlesData=[],lastCandleAt=0,position=null,pollTimer=null,pollBusy=false,libraryIndex=0,markers=[];
+let activeMarket={kind:'crypto',asset:'BTC'},commodityTicker=null,commodityDiscoveryAt=0;
 const lines={support:null,resistance:null,target1:null,target2:null,stop:null};
 const toggles={ema9:true,ema21:true,ema50:false,ema200:false,vwap:true,volume:true,levels:true,targets:true,rsi:true,macd:false};
 const controls=document.createElement('div');
@@ -114,7 +115,7 @@ function updateMarkers(){
   const activeSide=position&&['up','down'].includes(String(position.side).toLowerCase())?String(position.side).toLowerCase():null;
   const exitSide=flipped?previousDirection:(activeSide&&activeSide!==direction?activeSide:null);
   const prefix=exitSide?(exitSide==='up'?'SELL UP → ':'SELL DOWN → '):(flipped?'':'');
-  const action=flipped?'FLIP BUY '+direction.toUpperCase():'BUY '+direction.toUpperCase();
+  const action=activeMarket.kind==='crypto'&&activeMarket.asset==='BTC'?(flipped?'FLIP BUY '+direction.toUpperCase():'BUY '+direction.toUpperCase()):'PATTERN '+direction.toUpperCase();
   next.push({
    time:signal.time,
    position:direction==='up'?'belowBar':'aboveBar',
@@ -146,45 +147,112 @@ function mergeCandles(rows){
  if(added||candlesData.length){candles.setData(candlesData);renderIndicators();calculateLevels();chart.timeScale().scrollToRealTime();}
  return added;
 }
+async function fetchCommodityTicker(asset){
+ const response=await fetch('/api/data?mode=commodities',{cache:'no-store'});
+ if(!response.ok)throw Error('Commodity discovery HTTP '+response.status);
+ const data=await response.json();
+ const markets=(data.events||[]).filter(x=>x.commodity===asset).flatMap(x=>(x.markets||[]).map(m=>({...m,eventTitle:x.title})));
+ markets.sort((a,b)=>Date.parse(a.close_time||a.expiration_time||'')-Date.parse(b.close_time||b.expiration_time||''));
+ const found=markets.find(m=>typeof m.ticker==='string'&&/^[A-Z0-9-]{6,100}$/.test(m.ticker));
+ if(!found)throw Error('No open '+asset+' Kalshi contract found in the current discovery scan');
+ return found.ticker;
+}
+function clearMarketChart(){
+ candlesData=[];lastCandleAt=0;position=null;commodityTicker=null;commodityDiscoveryAt=0;
+ candles?.setData([]);ema9Series?.setData([]);ema21Series?.setData([]);ema50Series?.setData([]);ema200Series?.setData([]);
+ vwapSeries?.setData([]);volumeSeries?.setData([]);rsiSeries?.setData([]);macdSeries?.setData([]);
+ for(const key of Object.keys(lines)){if(lines[key])candles?.removePriceLine(lines[key]);lines[key]=null;}
+ candles?.setMarkers([]);
+}
+function selectChartMarket(detail){
+ if(!detail||!['crypto','commodity'].includes(detail.kind))return;
+ const asset=String(detail.asset||'').toUpperCase();
+ if(detail.kind==='crypto'&&!/^(BTC|ETH|SOL|XRP|DOGE|BNB|HYPE|ZEC)$/.test(asset))return;
+ if(detail.kind==='commodity'&&!/^(GOLD|SILVER|PLATINUM|PALLADIUM|COPPER|OIL|NATURAL GAS)$/.test(asset))return;
+ if(activeMarket.kind===detail.kind&&activeMarket.asset===asset)return;
+ activeMarket={kind:detail.kind,asset};clearTimeout(pollTimer);clearMarketChart();
+ const title=document.querySelector('#proScalperOneSecondChart h2');
+ if(title)title.textContent=detail.kind==='crypto'&&asset==='BTC'?'PRO SCALPER · BTCUSD 1-SECOND':detail.kind==='crypto'?asset+' · 1-MIN SPOT CHART':asset+' · KALSHI CONTRACT CHART';
+ if(chart)chart.applyOptions({timeScale:{timeVisible:true,secondsVisible:detail.kind==='crypto'&&asset==='BTC'}});
+ if(detail.kind==='crypto'&&asset==='BTC'){
+  setStatus('AUTHENTICATING BTC TRADINGVIEW 1S FEED');
+  note.textContent='BTC official Pro Scalper chart restored. TradingView CRYPTO:BTCUSD 1-second feed remains unchanged.';
+ }else if(detail.kind==='crypto'){
+  setStatus('LOADING '+asset+' SPOT CANDLES');
+  note.textContent='Coinbase '+asset+'-USD completed 1-minute candles. This is a chart feed, not a new official Pro Scalper signal source.';
+ }else{
+  setStatus('LOADING '+asset+' CONTRACT DATA');
+  note.textContent='Kalshi YES-bid contract candles · research chart only. Commodity selection does not change or create official Pro Scalper calls.';
+ }
+ poll();
+}
+window.addEventListener('banktrades:chart-market-select',event=>selectChartMarket(event.detail));
 async function poll(){
  if(pollBusy||document.hidden)return;pollBusy=true;
+ let nextDelay=850;
  try{
-  const url='/.netlify/functions/tradingview-btc-feed?since='+lastCandleAt+'&limit=300';
-  const response=await fetch(url,{cache:'no-store',credentials:'same-origin',headers:{'Accept':'application/json'}});
-  if(!response.ok)throw Error('TradingView feed HTTP '+response.status);
-  const data=await response.json(),latest=data.latest;
-  const added=mergeCandles(data.candles||[]);
-  if(candlesData.length)lastCandleAt=candlesData.at(-1).time*1000;
-  if(latest&&Number.isFinite(latest.candleCloseAt)){
-   const age=Math.max(0,Number(data.serverTime||Date.now())-latest.candleCloseAt);
-   const delivery=Math.max(0,Number(latest.receivedAt||latest.candleCloseAt)-latest.candleCloseAt);
-   if([latest.open,latest.high,latest.low,latest.close,latest.volume].every(Number.isFinite)&&latest.candleCloseAt>lastCandleAt){
-    mergeCandles([latest]);lastCandleAt=latest.candleCloseAt;
-   }
-   if(![latest.open,latest.high,latest.low,latest.close,latest.volume].every(Number.isFinite)){
-    setStatus('TRADINGVIEW ALERT LIVE · OHLC NEEDED');note.textContent='TradingView is reaching the webhook, but this alert has no OHLC candle fields yet. Update the TradingView Pine alert to the new OHLC payload.';
-   }else if(age<=3000){
-    setStatus('TRADINGVIEW LIVE · '+age+'ms OLD',true);
-    note.textContent='CRYPTO:BTCUSD · 1-second candles · webhook delay '+delivery+'ms · '+candlesData.length+' candles cached · '+added+' new candle(s) this refresh.';
+  if(activeMarket.kind==='crypto'&&activeMarket.asset==='BTC'){
+   const url='/.netlify/functions/tradingview-btc-feed?since='+lastCandleAt+'&limit=300';
+   const response=await fetch(url,{cache:'no-store',credentials:'same-origin',headers:{'Accept':'application/json'}});
+   if(!response.ok)throw Error('TradingView feed HTTP '+response.status);
+   const data=await response.json(),latest=data.latest;
+   const added=mergeCandles(data.candles||[]);
+   if(candlesData.length)lastCandleAt=candlesData.at(-1).time*1000;
+   if(latest&&Number.isFinite(latest.candleCloseAt)){
+    const age=Math.max(0,Number(data.serverTime||Date.now())-latest.candleCloseAt);
+    const delivery=Math.max(0,Number(latest.receivedAt||latest.candleCloseAt)-latest.candleCloseAt);
+    if([latest.open,latest.high,latest.low,latest.close,latest.volume].every(Number.isFinite)&&latest.candleCloseAt>lastCandleAt){
+     mergeCandles([latest]);lastCandleAt=latest.candleCloseAt;
+    }
+    if(![latest.open,latest.high,latest.low,latest.close,latest.volume].every(Number.isFinite)){
+     setStatus('TRADINGVIEW ALERT LIVE · OHLC NEEDED');note.textContent='TradingView is reaching the webhook, but this alert has no OHLC candle fields yet. Update the TradingView Pine alert to the new OHLC payload.';
+    }else if(age<=3000){
+     setStatus('TRADINGVIEW LIVE · '+age+'ms OLD',true);
+     note.textContent='CRYPTO:BTCUSD · 1-second candles · webhook delay '+delivery+'ms · '+candlesData.length+' candles cached · '+added+' new candle(s) this refresh.';
+    }else{
+     setStatus('TRADINGVIEW FEED STALE · '+age+'ms');note.textContent='Last confirmed TradingView candle is '+age+'ms old. Waiting for the next 1-second alert.';
+    }
    }else{
-    setStatus('TRADINGVIEW FEED STALE · '+age+'ms');
-    note.textContent='Last confirmed TradingView candle is '+age+'ms old. Waiting for the next 1-second alert.';
+    setStatus('WAITING FOR TRADINGVIEW 1S ALERT');
+    note.textContent='Authenticated feed is reachable. Waiting for the first TradingView OHLC candle; no substitute price feed is used.';
    }
+   if(Object.prototype.hasOwnProperty.call(data,'position'))position=data.position;updateMarkers();
+   alerts.replaceChildren();
+   const last=candlesData.at(-1);
+   if(last)pill('BTCUSD '+last.close.toLocaleString('en-US',{maximumFractionDigits:2}),'#dcecff');
+   if(latest)pill('TV '+latest.direction+' · BULL '+latest.bullScore+' / BEAR '+latest.bearScore,latest.direction==='UP'?'#50e6b4':latest.direction==='DOWN'?'#ff8091':'#ffd477');
+   if(position)pill('PRO SCALPER '+String(position.side||'').toUpperCase()+' · '+position.ticker,'#50e6b4');
+   if(!position)pill('PRO SCALPER · NO ACTIVE CALL');
+  }else if(activeMarket.kind==='crypto'){
+   nextDelay=10000;
+   const response=await fetch('/api/data?mode=asset-candles&asset='+encodeURIComponent(activeMarket.asset)+'&granularity=60',{cache:'no-store'});
+   if(!response.ok)throw Error(activeMarket.asset+' spot candle HTTP '+response.status);
+   const data=await response.json();
+   const rows=(data.candles||[]).map(x=>({candleCloseAt:Number(x.t)*1000,open:Number(x.open),high:Number(x.high),low:Number(x.low),close:Number(x.close),volume:Number(x.volume)}));
+   mergeCandles(rows);lastCandleAt=(candlesData.at(-1)?.time||0)*1000;updateMarkers();
+   const age=Date.now()-Date.parse(data.fetched_at||'');
+   setStatus(Number.isFinite(age)&&age<30000?activeMarket.asset+' · 1M SPOT LIVE':'SPOT FEED STALE',Number.isFinite(age)&&age<30000);
+   note.textContent='Coinbase '+activeMarket.asset+'-USD completed 1-minute candles · '+candlesData.length+' candles · independent spot reference, not Kalshi settlement.';
+   alerts.replaceChildren();const last=candlesData.at(-1);if(last)pill(activeMarket.asset+' $'+last.close.toLocaleString('en-US',{maximumFractionDigits:6}));
+   pill('1-MIN SPOT · RESEARCH ONLY','#ffd477');
   }else{
-   setStatus('WAITING FOR TRADINGVIEW 1S ALERT');
-   note.textContent='Authenticated feed is reachable. Waiting for the first TradingView OHLC candle; no substitute price feed is used.';
+   nextDelay=15000;
+   if(!commodityTicker||Date.now()-commodityDiscoveryAt>60000){commodityTicker=await fetchCommodityTicker(activeMarket.asset);commodityDiscoveryAt=Date.now();}
+   const response=await fetch('/api/data?mode=market-candles&ticker='+encodeURIComponent(commodityTicker),{cache:'no-store'});
+   if(!response.ok)throw Error(activeMarket.asset+' contract candle HTTP '+response.status);
+   const data=await response.json();
+   const rows=(data.candles||[]).map(x=>({candleCloseAt:Number(x.end_period_ts)*1000,open:Number(x.open),high:Number(x.high),low:Number(x.low),close:Number(x.close),volume:Number(x.volume)}));
+   mergeCandles(rows);lastCandleAt=(candlesData.at(-1)?.time||0)*1000;updateMarkers();
+   const age=Date.now()-Date.parse(data.fetched_at||'');
+   setStatus(Number.isFinite(age)&&age<30000?activeMarket.asset+' · KALSHI CONTRACT LIVE':'CONTRACT FEED STALE',Number.isFinite(age)&&age<30000);
+   note.textContent=activeMarket.asset+' · '+commodityTicker+' · YES-bid contract candles, not underlying commodity spot price and not an official Pro Scalper call.';
+   alerts.replaceChildren();const last=candlesData.at(-1);if(last)pill(activeMarket.asset+' YES BID '+(last.close*100).toFixed(1)+'¢');
+   pill('KALSHI CONTRACT · RESEARCH ONLY','#ffd477');
   }
-  if(Object.prototype.hasOwnProperty.call(data,'position'))position=data.position;updateMarkers();
-  alerts.replaceChildren();
-  const last=candlesData.at(-1);
-  if(last)pill('BTCUSD '+last.close.toLocaleString('en-US',{maximumFractionDigits:2}),'#dcecff');
-  if(latest)pill('TV '+latest.direction+' · BULL '+latest.bullScore+' / BEAR '+latest.bearScore,latest.direction==='UP'?'#50e6b4':latest.direction==='DOWN'?'#ff8091':'#ffd477');
-  if(position)pill('PRO SCALPER '+String(position.side||'').toUpperCase()+' · '+position.ticker,'#50e6b4');
-  if(!position)pill('PRO SCALPER · NO ACTIVE CALL');
  }catch(error){
-  setStatus('TRADINGVIEW FEED ERROR · RETRYING');
+  setStatus('MARKET FEED ERROR · RETRYING');
   note.textContent=String(error?.message||error);
- }finally{pollBusy=false;pollTimer=setTimeout(poll,850);}
+ }finally{pollBusy=false;pollTimer=setTimeout(poll,nextDelay);}
 }
 function mount(){
  try{
