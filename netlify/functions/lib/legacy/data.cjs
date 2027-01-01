@@ -175,7 +175,7 @@ exports.handler=async event=>{
           const hit=names.find(n=>new RegExp('\\b'+n.replace(' ','\\s+')+'\\b','i').test(title));
           if(!hit)continue;
           const markets=(e.markets||[]).filter(m=>m.status==='active'||m.status==='open').map(m=>({
-            ticker:m.ticker,title:m.title,yes_bid:m.yes_bid,yes_ask:m.yes_ask,
+            ticker:m.ticker,series_ticker:m.series_ticker||e.series_ticker||null,title:m.title,yes_bid:m.yes_bid,yes_ask:m.yes_ask,
             no_bid:m.no_bid,no_ask:m.no_ask,close_time:m.close_time,
             expiration_time:m.expiration_time,volume:m.volume
           }));
@@ -187,6 +187,23 @@ exports.handler=async event=>{
       return reply(200,{source:'Kalshi public events API',fetched_at:new Date().toISOString(),
         search_scope:'First 400 currently open events; results are not exhaustive',
         commodities:names,events:matches,research_only:true});
+    }
+
+    if(q.mode==='market-candles'){
+      const ticker=String(q.ticker||'');
+      if(!/^[A-Z0-9-]{6,100}$/.test(ticker))return reply(400,{error:'Invalid market ticker'});
+      const end=Math.floor(Date.now()/1000),start=end-6*3600;
+      const params=new URLSearchParams({market_tickers:ticker,start_ts:String(start),end_ts:String(end),period_interval:'1'});
+      const data=await get(base+'/markets/candlesticks?'+params.toString(),7000);
+      const market=(data.markets||[]).find(row=>row.market_ticker===ticker);
+      if(!market)throw Error('Market candles unavailable');
+      const candles=(market.candlesticks||[]).map(c=>{
+        const p=c.yes_bid||c.price||{};
+        const value=(obj,key)=>Number(obj[key+'_dollars']??obj[key]);
+        const open=value(p,'open'),high=value(p,'high'),low=value(p,'low'),close=value(p,'close');
+        return {end_period_ts:c.end_period_ts,open,high,low,close,volume:Number(c.volume_fp??c.volume??0)};
+      }).filter(c=>Number.isFinite(c.end_period_ts)&&[c.open,c.high,c.low,c.close].every(Number.isFinite)&&c.open>0&&c.high>0&&c.low>0&&c.close>0);
+      return reply(200,{ticker,source:'Kalshi YES bid contract candles · research chart, not spot or settlement oracle',fetched_at:new Date().toISOString(),candles});
     }
 
     if(q.mode==='orderbook'){
