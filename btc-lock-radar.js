@@ -9,6 +9,22 @@ const scalpPrices=document.createElement('div');
 scalpPrices.className='bt-scalp-prices';
 scalpPrices.innerHTML='<div data-price-entry><span>BUY IN · ASK</span><strong data-entry-percent>—%</strong></div><div data-price-cash><span data-cash-label>CASH OUT · WAIT</span><strong data-cash-percent></strong></div>';
 scalper.querySelector('[data-action]').after(scalpPrices);
+
+});
+paintOfficialCalls();
+
+const entryPercent=scalpPrices.querySelector('[data-entry-percent]');
+const cashPercent=scalpPrices.querySelector('[data-cash-percent]');
+const cashLabel=scalpPrices.querySelector('[data-cash-label]');
+function paintScalpPrices(position,exit){
+  const active=position&&Number.isFinite(position.entry);
+  entryPercent.textContent=active?position.entry.toFixed(1)+'%':'—%';
+  const cash=exit?position.exitBid:undefined;
+  cashPercent.textContent=active&&Number.isFinite(cash)?cash.toFixed(1)+'%':'';
+  cashLabel.textContent=cash!=null?'CASH OUT · EXIT CALL':'CASH OUT · WAIT';
+  scalpPrices.dataset.side=active?position.side:'';
+  scalpPrices.dataset.closed=String(cash!=null);
+}
 const researchReadouts=document.createElement('div');
 const officialCallTracker=document.createElement('details');
 officialCallTracker.className='bt-command-research';
@@ -56,21 +72,6 @@ window.addEventListener('banktrades:scalper-voice',({detail:d})=>{
   }
  }
  saveOfficialCalls();paintOfficialCalls();
-});
-paintOfficialCalls();
-
-const entryPercent=scalpPrices.querySelector('[data-entry-percent]');
-const cashPercent=scalpPrices.querySelector('[data-cash-percent]');
-const cashLabel=scalpPrices.querySelector('[data-cash-label]');
-function paintScalpPrices(position,exit){
-  const active=position&&Number.isFinite(position.entry);
-  entryPercent.textContent=active?position.entry.toFixed(1)+'%':'—%';
-  const cash=exit?position.exitBid:undefined;
-  cashPercent.textContent=active&&Number.isFinite(cash)?cash.toFixed(1)+'%':'';
-  cashLabel.textContent=cash!=null?'CASH OUT · EXIT CALL':'CASH OUT · WAIT';
-  scalpPrices.dataset.side=active?position.side:'';
-  scalpPrices.dataset.closed=String(cash!=null);
-}
 const v8Readouts=document.createElement('div');
 const v8Radar=document.createElement('p');
 v8Radar.className='premium-foot';
