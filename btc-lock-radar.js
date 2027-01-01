@@ -33,45 +33,78 @@ const officialCallPanel=document.createElement('div');
 officialCallPanel.style.cssText='padding-top:12px';
 officialCallTracker.append(officialCallSummary,officialCallPanel);
 scalpPrices.after(officialCallTracker);
-const officialCallKey='bt:official-pro-scalper-call-history:v1';
 let officialCalls=[];
-try{const saved=JSON.parse(localStorage.getItem(officialCallKey)||'[]');if(Array.isArray(saved))officialCalls=saved.filter(x=>x&&typeof x.ticker==='string'&&['up','down'].includes(x.side)).slice(0,300)}catch{}
-function saveOfficialCalls(){try{localStorage.setItem(officialCallKey,JSON.stringify(officialCalls.slice(0,300)))}catch{}}
+let officialHistoryReady=false,officialHistoryBusy=false;
+officialCallPanel.style.cssText='padding-top:12px;max-height:320px;overflow-y:auto';
 function paintOfficialCalls(){
  const settled=officialCalls.filter(x=>x.result==='WIN'||x.result==='LOSS');
  const wins=settled.filter(x=>x.result==='WIN').length,losses=settled.length-wins;
- let streak=0,last=settled.at(-1)?.result;
- if(last)for(let i=settled.length-1;i>=0&&settled[i].result===last;i--)streak++;
- const rate=settled.length?(wins/settled.length*100).toFixed(1)+'%':'—';
- const streakLabel=last==='WIN'?streak+' WIN STREAK':last==='LOSS'?streak+' LOSS STREAK':'NO STREAK';
- officialCallSummary.textContent='WINS & LOSSES · '+wins+'W · '+losses+'L · '+rate+(last?' · '+streakLabel:'');
+ officialCallSummary.textContent='WINS & LOSSES · '+wins+'W · '+losses+'L';
  officialCallPanel.replaceChildren();
- for(const row of officialCalls.slice(0,40)){
+ for(const row of settled){
   const line=document.createElement('div');
-  const color=row.result==='WIN'?'#22c55e':row.result==='LOSS'?'#f87171':'#fbbf24';
+  const color=row.result==='WIN'?'#22c55e':'#f87171';
   line.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:12px;margin:6px 0;padding:10px 12px;border:1px solid '+color+'66;border-left:4px solid '+color+';border-radius:9px;background:#0c1b2e';
   const call=document.createElement('strong');call.style.color='#e5edf8';
   call.textContent=row.asset+' · '+row.side.toUpperCase();
   const result=document.createElement('strong');result.style.color=color;result.textContent=row.result;
   line.append(call,result);officialCallPanel.append(line);
  }
- if(!officialCalls.length){const empty=document.createElement('p');empty.className='premium-foot';empty.textContent='Waiting for official Pro Scalper results.';officialCallPanel.append(empty)}
-}
-window.addEventListener('banktrades:scalper-voice',({detail:d})=>{
- if(!d||!['entry','exit'].includes(d.stage)||!['BTC','ETH','SOL','XRP','DOGE','BNB','HYPE','ZEC'].includes(d.asset)||typeof d.ticker!=='string'||!['up','down'].includes(d.side))return;
- if(d.stage==='entry'){
-  if(officialCalls.some(x=>x.ticker===d.ticker&&x.asset===d.asset&&x.side===d.side))return;
-  officialCalls.unshift({asset:d.asset,ticker:d.ticker,side:d.side,entry:Number.isFinite(d.entry)?d.entry:null,at:Date.now(),result:'PENDING'});
- }else{
-  const row=officialCalls.find(x=>x.ticker===d.ticker&&x.asset===d.asset&&x.side===d.side&&x.result==='PENDING');
-  if(row){
-   const bid=Number.isFinite(d.exitBid)?d.exitBid:Number.isFinite(d.bid)?d.bid:null;
-   if(bid!==null&&Number.isFinite(row.entry)){row.exitBid=bid;row.result=bid>row.entry?'WIN':bid<row.entry?'LOSS':'BREAK EVEN';row.closedAt=Date.now()}
-  }
+ if(!settled.length){
+  const empty=document.createElement('p');empty.className='premium-foot';
+  empty.textContent=officialHistoryReady?'No settled Pro Scalper rounds yet.':'Loading saved results…';
+  officialCallPanel.append(empty);
  }
- saveOfficialCalls();paintOfficialCalls();
-});
+}
+async function migrateLegacyOfficialCalls(){
+ let saved=[];
+ try{const parsed=JSON.parse(localStorage.getItem('bt:official-pro-scalper-call-history:v1')||'[]');if(Array.isArray(parsed))saved=parsed}catch{}
+ for(const row of saved){
+  if(!row||!['WIN','LOSS'].includes(row.result)||!['BTC','ETH','SOL','XRP','DOGE','BNB','HYPE','ZEC'].includes(row.asset)||
+     typeof row.ticker!=='string'||!['up','down'].includes(row.side)||!Number.isFinite(row.entry)||!Number.isSafeInteger(row.at))continue;
+  try{
+   await fetch('/.netlify/functions/pro-scalper-history',{method:'POST',credentials:'same-origin',
+    headers:{'Content-Type':'application/json'},body:JSON.stringify({legacy:true,asset:row.asset,ticker:row.ticker,
+     side:row.side,entry:row.entry,at:row.at,expiresAt:Number.isSafeInteger(row.expiresAt)?row.expiresAt:row.at+900000,result:row.result}),
+    signal:AbortSignal.timeout(6000)});
+  }catch{}
+ }
+}
+async function refreshOfficialCalls(){
+ if(officialHistoryBusy)return;
+ officialHistoryBusy=true;
+ try{
+  const response=await fetch('/.netlify/functions/pro-scalper-history',{cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(8000)});
+  if(!response.ok)throw Error('History unavailable');
+  const data=await response.json();
+  if(!Array.isArray(data.records))throw Error('Invalid history response');
+  officialCalls=data.records.filter(x=>x&&['WIN','LOSS','PENDING'].includes(x.result)&&
+   typeof x.ticker==='string'&&['up','down'].includes(x.side)).sort((a,b)=>Number(b.at)-Number(a.at));
+  officialHistoryReady=true;
+  paintOfficialCalls();
+ }catch{
+  officialCallPanel.replaceChildren();
+  const empty=document.createElement('p');empty.className='premium-foot';
+  empty.textContent='Saved results temporarily unavailable · retrying';
+  officialCallPanel.append(empty);
+ }finally{officialHistoryBusy=false}
+}
+async function saveOfficialCall(d){
+ if(!d||d.stage!=='entry'||!['BTC','ETH','SOL','XRP','DOGE','BNB','HYPE','ZEC'].includes(d.asset)||
+    typeof d.ticker!=='string'||!['up','down'].includes(d.side)||!Number.isFinite(d.entry))return;
+ try{
+  await fetch('/.netlify/functions/pro-scalper-history',{method:'POST',credentials:'same-origin',
+   headers:{'Content-Type':'application/json'},body:JSON.stringify({asset:d.asset,ticker:d.ticker,side:d.side,
+    entry:d.entry,at:Number.isSafeInteger(d.entryAt)?d.entryAt:Date.now(),
+    expiresAt:Number.isSafeInteger(d.expiresAt)?d.expiresAt:Date.now()+900000}),
+   signal:AbortSignal.timeout(8000)});
+ }catch{}
+ void refreshOfficialCalls();
+}
+window.addEventListener('banktrades:scalper-voice',({detail})=>{if(detail?.stage==='entry')void saveOfficialCall(detail)});
 paintOfficialCalls();
+void migrateLegacyOfficialCalls().then(refreshOfficialCalls);
+setInterval(()=>{if(!document.hidden)void refreshOfficialCalls()},30000);
 const v8Readouts=document.createElement('div');
 const v8Radar=document.createElement('p');
 v8Radar.className='premium-foot';
