@@ -940,6 +940,39 @@ function selectCoin(coin){
   evaluate();
   if(coin==='BTC')refreshBtcEntryInputs();
 }
+// The top-of-chart market selector is the single source of user selection.
+window.addEventListener('banktrades:chart-market-select',({detail})=>{
+  const asset=detail?.asset,kind=detail?.kind;
+  if(typeof asset!=='string')return;
+  const root=document.getElementById('multiMarketChartSelector');
+  if(root){
+    for(const item of root.querySelectorAll('.market-switch')){
+      const active=item.dataset.kind===kind&&item.dataset.asset===asset;
+      item.classList.toggle('active',active);
+      item.setAttribute('aria-pressed',String(active));
+    }
+    const label=document.getElementById('selectedChartMarket');
+    if(label)label.textContent=asset+' · '+(kind==='crypto'&&asset==='BTC'?'OFFICIAL BTC CHART':kind==='crypto'?'CRYPTO RESEARCH':'COMMODITY RESEARCH');
+  }
+  if(kind==='crypto'&&coins.includes(asset)){
+    if(selectedCoin!==asset||selectedCommodity!==null)selectCoin(asset);
+    window.dispatchEvent(new CustomEvent('banktrades:select',{detail:asset}));
+    return;
+  }
+  if(kind==='commodity'&&['GOLD','SILVER','PLATINUM','PALLADIUM','COPPER','OIL','NATURAL GAS'].includes(asset)){
+    selectedCommodity=asset;
+    window.dispatchEvent(new Event('banktrades:scalper-voice-reset'));
+    for(const button of buttons){
+      button.setAttribute('aria-pressed','false');
+      button.style.background='transparent';
+      button.style.border='1px solid rgba(255,255,255,.35)';
+      button.style.color='#f8fafc';
+    }
+    showScalp('COMMODITY RESEARCH · '+asset+' · Crypto Pro Scalper is not a commodity signal engine');
+    document.querySelector('[data-protab="commodities"]')?.click();
+    document.getElementById('commodityRefresh')?.click();
+  }
+});
 function mountScalper(){
   const feed=document.getElementById('btVerifiedAlertFeed');
   if(!feed)return false;
@@ -985,9 +1018,13 @@ function mountScalper(){
     tools.append(column('right',scalper),marketColumn);
     row.append(column('left',feed),column('middle',terminal),tools);
     const attachMarketContext=()=>{
+      const selector=document.getElementById('multiMarketChartSelector');
       const desk=document.getElementById('btcMarketDesk');
-      if(!desk||desk.parentElement===marketColumn)return Boolean(desk);
-      marketColumn.append(desk);
+      if(!selector||!desk)return false;
+      // Keep the crypto + commodity controls immediately above the live market
+      // context and 5-second chart, even after the command layout relocates it.
+      if(selector.parentElement!==marketColumn)marketColumn.append(selector);
+      if(desk.parentElement!==marketColumn)marketColumn.append(desk);
       return true;
     };
     if(!attachMarketContext()){
