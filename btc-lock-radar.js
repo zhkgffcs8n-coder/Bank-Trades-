@@ -980,6 +980,8 @@ function mountScalper(){
         for(const coinButton of buttons){coinButton.setAttribute('aria-pressed','false');coinButton.style.background='transparent';coinButton.style.border='1px solid rgba(255,255,255,.35)';coinButton.style.color='#f8fafc';}
         for(const other of commodityPicker.querySelectorAll('button')){const on=other===button;other.setAttribute('aria-pressed',String(on));other.style.background=on?'#8a7300':'#0c1b2e';other.style.border=on?'3px solid #ffd400':'1px solid #64748b';other.style.color=on?'#fff7a8':'#dbeafe';}
         window.dispatchEvent(new CustomEvent('banktrades:chart-market-select',{detail:{kind:'commodity',asset}}));
+        document.querySelector('[data-protab="commodities"]')?.click();
+        document.getElementById('commodityRefresh')?.click();
         document.getElementById('pro-commodities')?.scrollIntoView({behavior:'smooth',block:'nearest'});
       });
       commodityPicker.append(button);
