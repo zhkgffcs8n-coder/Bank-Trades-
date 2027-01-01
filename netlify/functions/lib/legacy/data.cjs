@@ -162,31 +162,43 @@ exports.handler=async event=>{
     }
 
     if(q.mode==='commodities'){
-      // Search live Kalshi events by commodity keywords rather than assuming series tickers.
-      const names=['GOLD','SILVER','PLATINUM','PALLADIUM','COPPER','OIL','NATURAL GAS'];
-      const matches=[];
-      let cursor='';
-      for(let page=0;page<6;page++){
-        const params=new URLSearchParams({status:'open',limit:'200',with_nested_markets:'true'});
-        if(cursor)params.set('cursor',cursor);
-        const data=await get(base+'/events?'+params.toString(),4500);
-        for(const e of data.events||[]){
-          const title=[e.title,e.subtitle,e.event_ticker,e.series_ticker].filter(Boolean).join(' ');
-          const hit=names.find(n=>new RegExp('\\b'+n.replace(' ','\\s+')+'\\b','i').test(title));
-          if(!hit)continue;
-          const markets=(e.markets||[]).filter(m=>m.status==='active'||m.status==='open').map(m=>({
-            ticker:m.ticker,series_ticker:m.series_ticker||e.series_ticker||null,title:m.title,yes_bid:m.yes_bid,yes_ask:m.yes_ask,
-            no_bid:m.no_bid,no_ask:m.no_ask,close_time:m.close_time,
-            expiration_time:m.expiration_time,volume:m.volume
-          }));
-          if(markets.length)matches.push({commodity:hit,event_ticker:e.event_ticker,title,markets});
-        }
-        cursor=data.cursor||'';
-        if(!cursor)break;
-      }
-      return reply(200,{source:'Kalshi public events API',fetched_at:new Date().toISOString(),
-        search_scope:'Up to 1200 currently open events; results are not exhaustive',
-        commodities:names,events:matches,research_only:true});
+      // Query the actual 15-minute commodity series directly. The general
+      // events endpoint can omit nested markets and does not reliably label
+      // the commodity on each event.
+      const series=[
+        ['GOLD','KXGOLD15M'],['SILVER','KXSILVER15M'],
+        ['PLATINUM','KXPLATINUM15M'],['PALLADIUM','KXPALLADIUM15M'],
+        ['COPPER','KXCOPPER15M'],['OIL','KXWTI15M'],
+        ['NATURAL GAS','KXNATGAS15M'],['BRENT','KXBRENT15M']
+      ];
+      const now=Date.now();
+      const results=await Promise.all(series.map(async([commodity,series_ticker])=>{
+        try{
+          const params=new URLSearchParams({series_ticker,status:'open',limit:'30'});
+          const data=await get(base+'/markets?'+params.toString(),6500);
+          const markets=(data.markets||[]).map(m=>({
+            ticker:m.ticker,series_ticker:m.series_ticker||series_ticker,
+            title:m.title||commodity,subtitle:m.subtitle||null,
+            status:m.status||'open',open_time:m.open_time||null,
+            close_time:m.close_time||m.expiration_time||m.expected_expiration_time||null,
+            expected_expiration_time:m.expected_expiration_time||null,
+            yes_bid:m.yes_bid,yes_bid_dollars:m.yes_bid_dollars,
+            yes_ask:m.yes_ask,yes_ask_dollars:m.yes_ask_dollars,
+            no_bid:m.no_bid,no_bid_dollars:m.no_bid_dollars,
+            no_ask:m.no_ask,no_ask_dollars:m.no_ask_dollars,
+            volume:m.volume,volume_24h:m.volume_24h
+          })).filter(m=>{
+            const open=Date.parse(m.open_time),close=Date.parse(m.close_time);
+            return Number.isFinite(close)&&close>now&&(!Number.isFinite(open)||open<=now);
+          }).sort((a,b)=>Date.parse(a.close_time)-Date.parse(b.close_time));
+          return {commodity,series_ticker,markets,error:null};
+        }catch(error){return {commodity,series_ticker,markets:[],error:String(error.message||error).slice(0,120)};}
+      }));
+      const events=results.map(r=>({commodity:r.commodity,series_ticker:r.series_ticker,
+        title:r.commodity+' 15-minute',markets:r.markets}));
+      return reply(200,{source:'Kalshi public 15-minute commodity series',fetched_at:new Date().toISOString(),
+        refresh_hint_ms:1000,entry_window_seconds:120,commodities:series.map(x=>x[0]),
+        results,events,research_only:true});
     }
 
     if(q.mode==='market-candles'){
