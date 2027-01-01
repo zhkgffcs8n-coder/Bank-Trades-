@@ -28,24 +28,19 @@ function paintOfficialCalls(){
  let streak=0,last=settled.at(-1)?.result;
  if(last)for(let i=settled.length-1;i>=0&&settled[i].result===last;i--)streak++;
  const rate=settled.length?(wins/settled.length*100).toFixed(1)+'%':'—';
- officialCallSummary.textContent='OFFICIAL CALL TRACKER · '+wins+'W / '+losses+'L · '+rate+' WIN RATE · '+(last==='WIN'?'🔥 '+streak+' WIN STREAK':last==='LOSS'?streak+' LOSS STREAK':'NO STREAK YET');
+ const streakLabel=last==='WIN'?streak+' WIN STREAK':last==='LOSS'?streak+' LOSS STREAK':'NO STREAK';
+ officialCallSummary.textContent='WINS & LOSSES · '+wins+'W · '+losses+'L · '+rate+(last?' · '+streakLabel:'');
  officialCallPanel.replaceChildren();
- const totals=document.createElement('p');totals.className='premium-foot';
- totals.textContent='Recorded official calls: '+officialCalls.length+' · Completed: '+settled.length+' · Pending: '+officialCalls.filter(x=>x.result==='PENDING').length+' · Results use the official call’s recorded exit bid versus its entry ask.';
- officialCallPanel.append(totals);
  for(const row of officialCalls.slice(0,40)){
   const line=document.createElement('div');
   const color=row.result==='WIN'?'#22c55e':row.result==='LOSS'?'#f87171':'#fbbf24';
-  line.style.cssText='margin:7px 0;padding:10px;border:1px solid '+color+'66;border-left:4px solid '+color+';border-radius:9px;background:#0c1b2e';
-  const head=document.createElement('strong');head.style.color=color;
-  head.textContent=row.asset+' · '+row.side.toUpperCase()+' · '+row.result;
-  const sub=document.createElement('div');sub.className='premium-foot';
-  sub.textContent='Entry '+(Number.isFinite(row.entry)?row.entry.toFixed(1)+'%':'—')+
-   (Number.isFinite(row.exitBid)?' · Exit bid '+row.exitBid.toFixed(1)+'%':'')+
-   ' · '+row.ticker+' · '+new Date(row.at).toLocaleString();
-  line.append(head,sub);officialCallPanel.append(line);
+  line.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:12px;margin:6px 0;padding:10px 12px;border:1px solid '+color+'66;border-left:4px solid '+color+';border-radius:9px;background:#0c1b2e';
+  const call=document.createElement('strong');call.style.color='#e5edf8';
+  call.textContent=row.asset+' · '+row.side.toUpperCase();
+  const result=document.createElement('strong');result.style.color=color;result.textContent=row.result;
+  line.append(call,result);officialCallPanel.append(line);
  }
- if(!officialCalls.length){const empty=document.createElement('p');empty.className='premium-foot';empty.textContent='Waiting for the next official Pro Scalper BUY call. Research-only signals are not recorded.';officialCallPanel.append(empty)}
+ if(!officialCalls.length){const empty=document.createElement('p');empty.className='premium-foot';empty.textContent='Waiting for official Pro Scalper results.';officialCallPanel.append(empty)}
 }
 window.addEventListener('banktrades:scalper-voice',({detail:d})=>{
  if(!d||!['entry','exit'].includes(d.stage)||!['BTC','ETH','SOL','XRP','DOGE','BNB','HYPE','ZEC'].includes(d.asset)||typeof d.ticker!=='string'||!['up','down'].includes(d.side))return;
@@ -112,6 +107,14 @@ const trackerTitle=document.createElement('summary');
 const trackerBody=document.createElement('div');
 superTracker.append(trackerTitle,trackerBody);
 v8Scoreboard.before(superTracker);
+const researchDetails=document.createElement('details');
+researchDetails.className='bt-command-research';
+researchDetails.style.cssText='margin-top:10px';
+const researchSummary=document.createElement('summary');
+researchSummary.textContent='Research diagnostics · optional';
+researchDetails.append(researchSummary);
+researchDetails.append(predatorSlot,superTracker,v8Scoreboard,legacyResearch);
+scalper.append(researchDetails);
 let trackerRequest=null, trackerAudit=null;
 const trackerPrice=price=>Number.isFinite(price)?(price*100).toFixed(1)+'%':'—';
 const trackerNet=net=>Number.isFinite(net)?(net*100).toFixed(1)+'¢':'—';
