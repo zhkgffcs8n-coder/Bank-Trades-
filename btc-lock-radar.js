@@ -93,7 +93,7 @@ async function saveOfficialCall(d){
  if(!d||!['entry','exit'].includes(d.stage)||!['BTC','ETH','SOL','XRP','DOGE','BNB','HYPE','ZEC'].includes(d.asset)||
     typeof d.ticker!=='string'||!['up','down'].includes(d.side)||!Number.isFinite(d.entry))return;
  const body={asset:d.asset,ticker:d.ticker,side:d.side,entry:d.entry,
-  at:Number.isSafeInteger(d.entryAt)?d.entryAt:Number.isSafeInteger(d.exitAt)?d.exitAt:Date.now(),
+  at:d.stage==='exit'?(Number.isSafeInteger(d.exitAt)?d.exitAt:Date.now()):(Number.isSafeInteger(d.entryAt)?d.entryAt:Date.now()),
   expiresAt:Number.isSafeInteger(d.expiresAt)?d.expiresAt:Date.now()+900000};
  if(d.stage==='exit'){
   if(!Number.isFinite(d.exitBid)||!['TAKE PROFIT','SELL FAST','TIME EXIT','EXIT · MOMENTUM REVERSED'].includes(d.exit))return;
