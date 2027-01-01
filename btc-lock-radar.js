@@ -9,6 +9,7 @@ const scalpPrices=document.createElement('div');
 scalpPrices.className='bt-scalp-prices';
 scalpPrices.innerHTML='<div data-price-entry><span>BUY IN · ASK</span><strong data-entry-percent>—%</strong></div><div data-price-cash><span data-cash-label>CASH OUT · WAIT</span><strong data-cash-percent></strong></div>';
 scalper.querySelector('[data-action]').after(scalpPrices);
+const researchReadouts=document.createElement('div');
 const officialCallTracker=document.createElement('details');
 officialCallTracker.className='bt-command-research';
 officialCallTracker.style.cssText='margin:14px 0;padding:12px;border:1px solid #36536f;border-radius:12px;background:#081525;color:#f8fafc';
@@ -70,7 +71,6 @@ function paintScalpPrices(position,exit){
   scalpPrices.dataset.side=active?position.side:'';
   scalpPrices.dataset.closed=String(cash!=null);
 }
-const researchReadouts=document.createElement('div');
 const v8Readouts=document.createElement('div');
 const v8Radar=document.createElement('p');
 v8Radar.className='premium-foot';
