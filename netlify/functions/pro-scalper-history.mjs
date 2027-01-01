@@ -13,15 +13,18 @@ export default async function(req){
   if(!['GET','POST'].includes(req.method))fail(405,'Method not allowed');
   const user=await member(),store=db(),prefix='users/'+user.id+'/';
   if(req.method==='GET'){
-   const records=[];
+   const entries=[];
    for await(const page of store.list({prefix,paginate:true})){
     for(const blob of page.blobs){
      const row=await store.get(blob.key,{type:'json'});
-     if(row)records.push(row);
+     if(row)entries.push({key:blob.key,row});
     }
    }
-   records.sort((a,b)=>Number(b.at)-Number(a.at));
-   return json({records,complete:true});
+   entries.sort((a,b)=>Number(b.row.at)-Number(a.row.at));
+   // User-requested clean restart: retain only the five most recent trades.
+   const stale=entries.slice(5);
+   for(const item of stale)await store.delete(item.key);
+   return json({records:entries.slice(0,5).map(item=>item.row),complete:true,retained:Math.min(entries.length,5),pruned:stale.length});
   }
   sameOrigin(req);
   const raw=await req.text();if(raw.length>4000)fail(413,'Record too large');
