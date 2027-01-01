@@ -39,7 +39,7 @@ officialCallPanel.style.cssText='padding-top:12px;max-height:320px;overflow-y:au
 function paintOfficialCalls(){
  const settled=officialCalls.filter(x=>x.result==='WIN'||x.result==='LOSS');
  const wins=settled.filter(x=>x.result==='WIN').length,losses=settled.length-wins;
- officialCallSummary.textContent='WINS & LOSSES · '+wins+'W · '+losses+'L';
+ officialCallSummary.textContent='WIN / LOSS';
  officialCallPanel.replaceChildren();
  for(const row of settled){
   const line=document.createElement('div');
@@ -982,7 +982,7 @@ function mountScalper(){
     const marketColumn=column('market');
     marketColumn.id='btCommandMarketContext';
     // Keep the official Pro Scalper panel unchanged; place live BTC context beside it.
-    tools.append(column('right',scalper),marketColumn);
+    const scalperColumn=column('right',picker,scalper);\n    tools.append(scalperColumn,marketColumn);
     row.append(column('left',feed),column('middle',terminal),tools);
     const attachMarketContext=()=>{
       const desk=document.getElementById('btcMarketDesk');
@@ -1020,7 +1020,7 @@ function mountScalper(){
       });
       commodityPicker.append(button);
     }
-    if(chartCard){chartCard.prepend(commodityPicker);chartCard.prepend(picker);}
+    if(chartCard){chartCard.prepend(commodityPicker);}
     const research=document.createElement('details');
     research.id='btLowerResearchTools';
     research.className='bt-lower-research-tools';
