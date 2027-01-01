@@ -897,9 +897,10 @@ let selectedCoin=coins.includes(savedCoin)?savedCoin:'BTC';
 let selectionVersion=0;
 let selectedCommodity=null;
 const picker=document.createElement('div');
+picker.id='btProScalperCoinPicker';
 picker.setAttribute('role','group');
-picker.setAttribute('aria-label','Coin for Pro Scalper and Lock & Flip Radar');
-picker.style.cssText='grid-column:1 / -1;display:grid;grid-template-columns:repeat(auto-fit,minmax(76px,1fr));gap:8px;margin:8px 0 0';
+picker.setAttribute('aria-label','All coin selectors · directly above Pro Scalper');
+picker.style.cssText='display:grid!important;visibility:visible!important;position:relative!important;z-index:5;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:0 0 10px;padding:8px;border:1px solid #22d3ee;border-radius:10px;background:#10243d;width:100%;box-sizing:border-box';
 const buttons=easyCoinButtons.map(source=>{
   const coin=source.dataset.quickAsset;
   const button=document.createElement('button');
@@ -907,7 +908,7 @@ const buttons=easyCoinButtons.map(source=>{
   button.dataset.coin=coin;
   const coinIcons={BTC:'₿',ETH:'◆',SOL:'◎',XRP:'✕',DOGE:'Ð',BNB:'⬡',HYPE:'H',ZEC:'ⓩ'};
   button.textContent=(coinIcons[coin]||'●')+' '+coin;
-  button.style.cssText='min-height:44px;white-space:nowrap;padding:4px;font-weight:800';
+  button.style.cssText='display:block!important;visibility:visible!important;min-width:0;min-height:42px;white-space:nowrap;padding:5px 3px;font-size:12px;font-weight:900;color:#f8fafc;background:#173553;border:1px solid #22d3ee;border-radius:8px;box-shadow:0 0 7px #22d3ee33';
   button.addEventListener('click',()=>selectCoin(coin));
   picker.append(button);
   return button;
@@ -987,8 +988,11 @@ function mountScalper(){
     const marketColumn=column('market');
     marketColumn.id='btCommandMarketContext';
     // Keep the official Pro Scalper panel unchanged; place live BTC context beside it.
-    const scalperColumn=column('right',picker,scalper);
+    const scalperColumn=column('right',scalper);
     tools.append(scalperColumn,marketColumn);
+    // Hard-mount the full coin selector as the first visible child of the
+    // Pro Scalper column; this does not alter the scalper panel or its logic.
+    scalperColumn.insertBefore(picker,scalperColumn.firstChild);
     row.append(column('left',feed),column('middle',terminal),tools);
     const attachMarketContext=()=>{
       const desk=document.getElementById('btcMarketDesk');
