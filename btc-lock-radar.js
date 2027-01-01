@@ -9,6 +9,20 @@ const scalpPrices=document.createElement('div');
 scalpPrices.className='bt-scalp-prices';
 scalpPrices.innerHTML='<div data-price-entry><span>BUY IN · ASK</span><strong data-entry-percent>—%</strong></div><div data-price-cash><span data-cash-label>CASH OUT · WAIT</span><strong data-cash-percent></strong></div>';
 scalper.querySelector('[data-action]').after(scalpPrices);
+
+const entryPercent=scalpPrices.querySelector('[data-entry-percent]');
+const cashPercent=scalpPrices.querySelector('[data-cash-percent]');
+const cashLabel=scalpPrices.querySelector('[data-cash-label]');
+function paintScalpPrices(position,exit){
+  const active=position&&Number.isFinite(position.entry);
+  entryPercent.textContent=active?position.entry.toFixed(1)+'%':'—%';
+  const cash=exit?position.exitBid:undefined;
+  cashPercent.textContent=active&&Number.isFinite(cash)?cash.toFixed(1)+'%':'';
+  cashLabel.textContent=cash!=null?'CASH OUT · EXIT CALL':'CASH OUT · WAIT';
+  scalpPrices.dataset.side=active?position.side:'';
+  scalpPrices.dataset.closed=String(cash!=null);
+}
+const researchReadouts=document.createElement('div');
 const officialCallTracker=document.createElement('details');
 officialCallTracker.className='bt-command-research';
 officialCallTracker.style.cssText='margin:14px 0;padding:12px;border:1px solid #36536f;border-radius:12px;background:#081525;color:#f8fafc';
@@ -57,20 +71,6 @@ window.addEventListener('banktrades:scalper-voice',({detail:d})=>{
  saveOfficialCalls();paintOfficialCalls();
 });
 paintOfficialCalls();
-
-const entryPercent=scalpPrices.querySelector('[data-entry-percent]');
-const cashPercent=scalpPrices.querySelector('[data-cash-percent]');
-const cashLabel=scalpPrices.querySelector('[data-cash-label]');
-function paintScalpPrices(position,exit){
-  const active=position&&Number.isFinite(position.entry);
-  entryPercent.textContent=active?position.entry.toFixed(1)+'%':'—%';
-  const cash=exit?position.exitBid:undefined;
-  cashPercent.textContent=active&&Number.isFinite(cash)?cash.toFixed(1)+'%':'';
-  cashLabel.textContent=cash!=null?'CASH OUT · EXIT CALL':'CASH OUT · WAIT';
-  scalpPrices.dataset.side=active?position.side:'';
-  scalpPrices.dataset.closed=String(cash!=null);
-}
-const researchReadouts=document.createElement('div');
 const v8Readouts=document.createElement('div');
 const v8Radar=document.createElement('p');
 v8Radar.className='premium-foot';
@@ -857,6 +857,7 @@ const coins=easyCoinButtons.map(button=>button.dataset.quickAsset);
 const savedCoin=localStorage.getItem('btProCoin')||localStorage.getItem('btEasyAsset');
 let selectedCoin=coins.includes(savedCoin)?savedCoin:'BTC';
 let selectionVersion=0;
+let selectedCommodity=null;
 const picker=document.createElement('div');
 picker.setAttribute('role','group');
 picker.setAttribute('aria-label','Coin for Pro Scalper and Lock & Flip Radar');
@@ -881,6 +882,8 @@ function paintCoin(){
   paintV8();
   paintSuperTracker();
   refreshSuperTracker();
+  selectedCommodity=null;
+  window.dispatchEvent(new CustomEvent('banktrades:chart-market-select',{detail:{kind:'crypto',asset:selectedCoin}}));
   for(const button of buttons){
     const active=button.dataset.coin===selectedCoin;
     button.setAttribute('aria-pressed',String(active));
@@ -890,8 +893,9 @@ function paintCoin(){
   }
 }
 function selectCoin(coin){
-  if(coin===selectedCoin)return;
+  if(coin===selectedCoin&&selectedCommodity===null)return;
   window.dispatchEvent(new CustomEvent('banktrades:scalper-voice-reset'));
+  selectedCommodity=null;
   selectedCoin=coin;
   localStorage.setItem('btProCoin',coin);
   selectionVersion++;
@@ -958,12 +962,37 @@ function mountScalper(){
       });
       marketObserver.observe(document.body,{childList:true,subtree:true});
     }
+    const chartCard=document.getElementById('proScalperOneSecondChart');
+    const commodityPicker=document.createElement('div');
+    commodityPicker.id='btCommodityChartPicker';
+    commodityPicker.style.cssText='display:flex;flex-wrap:wrap;gap:7px;align-items:center;margin:8px 0 12px';
+    const commodityLabel=document.createElement('span');
+    commodityLabel.textContent='COMMODITIES · RESEARCH';
+    commodityLabel.style.cssText='width:100%;font-size:10px;font-weight:900;letter-spacing:.1em;color:#b8c9e2';
+    commodityPicker.append(commodityLabel);
+    const commodityChoices=[['GOLD','🥇 GOLD'],['SILVER','🥈 SILVER'],['PLATINUM','⚪ PLATINUM'],['PALLADIUM','◉ PALLADIUM'],['COPPER','🟠 COPPER'],['OIL','🛢️ OIL'],['NATURAL GAS','🔥 GAS']];
+    for(const [asset,label] of commodityChoices){
+      const button=document.createElement('button');button.type='button';button.textContent=label;
+      button.style.cssText='min-height:40px;padding:6px 10px;border:1px solid #64748b;border-radius:10px;background:#0c1b2e;color:#dbeafe;font-size:11px;font-weight:850';
+      button.setAttribute('aria-pressed','false');
+      button.addEventListener('click',()=>{
+        selectedCommodity=asset;
+        for(const coinButton of buttons){coinButton.setAttribute('aria-pressed','false');coinButton.style.background='transparent';coinButton.style.border='1px solid rgba(255,255,255,.35)';coinButton.style.color='#f8fafc';}
+        for(const other of commodityPicker.querySelectorAll('button')){const on=other===button;other.setAttribute('aria-pressed',String(on));other.style.background=on?'#8a7300':'#0c1b2e';other.style.border=on?'3px solid #ffd400':'1px solid #64748b';other.style.color=on?'#fff7a8':'#dbeafe';}
+        window.dispatchEvent(new CustomEvent('banktrades:chart-market-select',{detail:{kind:'commodity',asset}}));
+        document.querySelector('[data-protab="commodities"]')?.click();
+        document.getElementById('commodityRefresh')?.click();
+        document.getElementById('pro-commodities')?.scrollIntoView({behavior:'smooth',block:'nearest'});
+      });
+      commodityPicker.append(button);
+    }
+    if(chartCard){chartCard.prepend(commodityPicker);chartCard.prepend(picker);}
     const research=document.createElement('details');
     research.id='btLowerResearchTools';
     research.className='bt-lower-research-tools';
     const summary=document.createElement('summary');
     summary.textContent='Additional research tools · Lock & Flip Radar · charts';
-    research.append(summary,picker,box,contract,spot);
+    research.append(summary,box,contract,spot);
     row.after(research);
     const paper=document.getElementById('paperTradeSignalsTitle')?.closest('section');
     if(paper)row.before(paper);
