@@ -893,7 +893,7 @@ function paintCoin(){
   }
 }
 function selectCoin(coin){
-  if(coin===selectedCoin)return;
+  if(coin===selectedCoin&&selectedCommodity===null)return;
   window.dispatchEvent(new CustomEvent('banktrades:scalper-voice-reset'));
   selectedCommodity=null;
   selectedCoin=coin;
