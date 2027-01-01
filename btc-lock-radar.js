@@ -946,6 +946,15 @@ function selectCoin(coin){
   evaluate();
   if(coin==='BTC')refreshBtcEntryInputs();
 }
+window.addEventListener('banktrades:chart-market-select',({detail})=>{
+ const asset=detail?.asset,kind=detail?.kind;
+ if(kind!=='crypto'||!coins.includes(asset))return;
+ const root=document.getElementById('multiMarketChartSelector');
+ if(root)for(const item of root.querySelectorAll('.market-switch')){const active=item.dataset.kind===kind&&item.dataset.asset===asset;item.classList.toggle('active',active);item.setAttribute('aria-pressed',String(active));}
+ if(selectedCoin!==asset||selectedCommodity!==null)selectCoin(asset);
+ window.dispatchEvent(new CustomEvent('banktrades:select',{detail:asset}));
+});
+
 function mountScalper(){
   const feed=document.getElementById('btVerifiedAlertFeed');
   if(!feed)return false;
@@ -995,10 +1004,14 @@ function mountScalper(){
     scalperColumn.insertBefore(picker,scalperColumn.firstChild);
     row.append(column('left',feed),column('middle',terminal),tools);
     const attachMarketContext=()=>{
+      const selector=document.getElementById('multiMarketChartSelector');
+      const chart=document.getElementById('btcFiveSecondCandles');
+
       const desk=document.getElementById('btcMarketDesk');
-      if(!desk||desk.parentElement===marketColumn)return Boolean(desk);
-      marketColumn.append(desk);
-      return true;
+      if(!desk||!selector||!chart)return false;
+      if(chart.parentElement&&selector.parentElement!==chart.parentElement)chart.parentElement.insertBefore(selector,chart);
+      if(desk.parentElement!==marketColumn)marketColumn.append(desk);
+      return selector.nextElementSibling===chart;
     };
     if(!attachMarketContext()){
       const marketObserver=new MutationObserver(()=>{
