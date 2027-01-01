@@ -56,7 +56,7 @@ window.addEventListener('banktrades:scalper-voice',({detail:d})=>{
   const row=officialCalls.find(x=>x.ticker===d.ticker&&x.asset===d.asset&&x.side===d.side&&x.result==='PENDING');
   if(row){
    const bid=Number.isFinite(d.exitBid)?d.exitBid:Number.isFinite(d.bid)?d.bid:null;
-   if(bid!==null){row.exitBid=bid;row.result=bid>row.entry?'WIN':bid<row.entry?'LOSS':'LOSS';row.closedAt=Date.now()}
+   if(bid!==null&&Number.isFinite(row.entry)){row.exitBid=bid;row.result=bid>row.entry?'WIN':bid<row.entry?'LOSS':'BREAK EVEN';row.closedAt=Date.now()}
   }
  }
  saveOfficialCalls();paintOfficialCalls();
