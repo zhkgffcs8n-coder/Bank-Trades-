@@ -91,8 +91,6 @@ window.addEventListener('banktrades:scalper-voice',({detail})=>{if(detail?.stage
 paintOfficialCalls();
 void refreshOfficialCalls();
 setInterval(()=>{if(!document.hidden)void refreshOfficialCalls()},30000);
-});
-paintOfficialCalls();
 const v8Readouts=document.createElement('div');
 const v8Radar=document.createElement('p');
 v8Radar.className='premium-foot';
