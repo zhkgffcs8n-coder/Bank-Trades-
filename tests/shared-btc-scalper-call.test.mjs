@@ -137,3 +137,31 @@ test('BTC UI cannot create a competing browser-local direction', () => {
   assert.match(body,/if\(selectedCoin==='BTC'\)[\s\S]*?Official Pro Scalper is evaluating this round[\s\S]*?Following the official Pro Scalper call[\s\S]*?return;/);
   assert.match(body,/Never create a browser-local BTC entry or exit/);
 });
+
+
+test('a delayed BTC server response displays BUY before its already-recorded exit', () => {
+  const start=source.indexOf('const scalpEntryVisibleUntil=');
+  const end=source.indexOf('function btcScalpVoiceTarget',start);
+  const visibility=source.slice(start,end);
+  let now=500000;
+  const context={
+    Date:class extends Date { static now(){return now;} },
+    performance:{now:()=>now}
+  };
+  const api=runInNewContext(visibility+'\\n({scalpEntryVisibleUntil,showingScalpBuyAlert,visibleScalpExit})',context);
+  const position={ticker:'KXBTC15M-TEST',side:'down',entry:62,entryAt:now-120000,
+    exit:'TAKE PROFIT',exitBid:77,exitAt:now-110000};
+  api.scalpEntryVisibleUntil.set(position,now+3000);
+  assert.equal(api.showingScalpBuyAlert(position),true);
+  assert.equal(api.visibleScalpExit(position),null);
+  now+=3001;
+  assert.equal(api.showingScalpBuyAlert(position),false);
+  assert.equal(api.visibleScalpExit(position),'TAKE PROFIT');
+
+  const btcStart=source.indexOf('function scalp(market');
+  const btcEnd=source.indexOf('// Each coin quote is delivered immediately',btcStart);
+  const btcBranch=source.slice(btcStart,btcEnd);
+  assert.match(btcBranch,/const visibleExit=visibleScalpExit\\(official\\)/);
+  assert.match(btcBranch,/showingScalpBuyAlert\\(official\\)\\?scalpEntryAction\\(official\\)/);
+  assert.match(source,/scalpEntryVisibleUntil\\.set\\(position,now\\+3000\\)/);
+});
