@@ -881,8 +881,37 @@ function mountBtcLiveCharts(desk){
   const priorHigh=Math.max(...priorBars.map(c=>c.high)),priorLow=Math.min(...priorBars.map(c=>c.low));
   const bullBreak=bullish&&p.close>priorHigh&&body/range>=.55;
   const bearBreak=bearish&&p.close<priorLow&&body/range>=.55;
-  const bullFollow=bullish&&prev.close>prev.open&&p.close>prev.close&&p.close>p.open;
-  const bearFollow=bearish&&prev.close<prev.open&&p.close<prev.close&&p.close<p.open;
+  const bullFollow=bullish&&prev.close>prev.open&&p.close>prev.close;
+  const bearFollow=bearish&&prev.close<prev.open&&p.close<prev.close;
+  // Chart structures are confirmed only when a closed real candle breaks
+  // the relevant neckline or converging channel boundary.
+  const structure=real.slice(-42,-1),swings=[];
+  for(let i=2;i<structure.length-2;i++){
+   const q=structure[i],l=structure[i-1],r=structure[i+1];
+   if(q.high>=l.high&&q.high>r.high&&q.high>=structure[i-2].high&&q.high>structure[i+2].high)swings.push({i,type:'H',v:q.high});
+   if(q.low<=l.low&&q.low<r.low&&q.low<=structure[i-2].low&&q.low<structure[i+2].low)swings.push({i,type:'L',v:q.low});
+  }
+  const highs=swings.filter(x=>x.type==='H'),lows=swings.filter(x=>x.type==='L');
+  const near=(a,b)=>Math.abs(a-b)<=Math.max(.30*atr,Math.abs((a+b)/2)*.000025);
+  let bullStructure='',bearStructure='';
+  const h3=highs.slice(-3),l3=lows.slice(-3);
+  if(h3.length>=2&&lows.length){const a=h3.at(-2),b=h3.at(-1),n=lows.filter(x=>x.i>a.i&&x.i<b.i);if(near(a.v,b.v)&&n.length&&p.close<Math.min(...n.map(x=>x.v))&&bearish)bearStructure='DOUBLE TOP';}
+  if(l3.length>=2&&highs.length){const a=l3.at(-2),b=l3.at(-1),n=highs.filter(x=>x.i>a.i&&x.i<b.i);if(near(a.v,b.v)&&n.length&&p.close>Math.max(...n.map(x=>x.v))&&bullish)bullStructure='DOUBLE BOTTOM';}
+  if(h3.length===3){const [a,b,d]=h3,n=lows.filter(x=>x.i>a.i&&x.i<d.i);const neck=n.length?n.reduce((z,x)=>z+x.v,0)/n.length:NaN;if(b.v>a.v+atr*.35&&b.v>d.v+atr*.35&&near(a.v,d.v)&&p.close<neck&&bearish)bearStructure='HEAD & SHOULDERS';}
+  if(l3.length===3){const [a,b,d]=l3,n=highs.filter(x=>x.i>a.i&&x.i<d.i);const neck=n.length?n.reduce((z,x)=>z+x.v,0)/n.length:NaN;if(b.v<a.v-atr*.35&&b.v<d.v-atr*.35&&near(a.v,d.v)&&p.close>neck&&bullish)bullStructure='INVERSE HEAD & SHOULDERS';}
+  const slope=(arr,key)=>{const n=arr.length;if(n<4)return NaN;const mx=(n-1)/2,my=arr.reduce((z,v)=>z+v[key],0)/n;let num=0,den=0;arr.forEach((v,i)=>{num+=(i-mx)*(v[key]-my);den+=(i-mx)**2});return num/den};
+  const band=structure.slice(-8),us=slope(band,'high'),ls=slope(band,'low');
+  const upper=Math.max(...band.map(x=>x.high)),lower=Math.min(...band.map(x=>x.low));
+  const contracting=Number.isFinite(us)&&Number.isFinite(ls)&&us<ls;
+  if(contracting&&us<0&&ls>0&&bullish&&p.close>upper)bullStructure='ASCENDING TRIANGLE';
+  if(contracting&&us<0&&ls>0&&bearish&&p.close<lower)bearStructure='DESCENDING TRIANGLE';
+  if(contracting&&us<0&&ls<0&&bullish&&p.close>upper)bullStructure='FALLING WEDGE';
+  if(contracting&&us>0&&ls>0&&bearish&&p.close<lower)bearStructure='RISING WEDGE';
+  const flag=structure.slice(-8),fh=Math.max(...flag.map(x=>x.high)),fl=Math.min(...flag.map(x=>x.low));
+  const impulseBars=structure.slice(-18,-8),impulse=impulseBars.length?impulseBars.at(-1).close-impulseBars[0].open:0;
+  const compact=fh-fl<=Math.max(atr,0.000001)*5.5,fs=slope(flag,'close');
+  if(compact&&impulse>atr*4&&fs<0&&bullish&&p.close>fh)bullStructure='BULLISH FLAG';
+  if(compact&&impulse<-atr*4&&fs>0&&bearish&&p.close<fl)bearStructure='BEARISH FLAG';
   const recentVol=real.slice(-5).reduce((s,c)=>s+c.volume,0)/5;
   const baseVol=real.slice(-25,-5).reduce((s,c)=>s+c.volume,0)/20;
   const volumeOK=baseVol<=0||recentVol>=baseVol*.65;
@@ -891,18 +920,15 @@ function mountBtcLiveCharts(desk){
   const upMomentum=closes.at(-1)-closes.at(-4)>Math.max(atr*.45,.01);
   const downMomentum=closes.at(-1)-closes.at(-4)<-Math.max(atr*.45,.01);
   const notExtendedUp=p.close-e9<=atr*1.35,notExtendedDown=e9-p.close<=atr*1.35;
-  const upPattern=bullEngulf||bullReject||bullBreak||bullFollow;
-  const downPattern=bearEngulf||bearReject||bearBreak||bearFollow;
+  const upPattern=bullEngulf||bullReject||bullBreak||bullFollow||!!bullStructure;
+  const downPattern=bearEngulf||bearReject||bearBreak||bearFollow||!!bearStructure;
   const upRSI=rsi>=51&&rsi<=76,downRSI=rsi<=49&&rsi>=24;
   const upScore=[upTrend,upMomentum,upPattern,upRSI,volumeOK,notExtendedUp].filter(Boolean).length;
   const downScore=[downTrend,downMomentum,downPattern,downRSI,volumeOK,notExtendedDown].filter(Boolean).length;
-  // Require broad agreement; avoid buying a single candle pattern or a late,
-  // stretched move. RSI extremes are excluded to reduce chase entries.
-  // Require directional structure plus a confirmed candle trigger, but
-  // don't demand every secondary filter simultaneously on a 5-second feed.
-  // This avoids the previous all-filters conjunction suppressing valid calls.
   const upSetup=upScore>=4&&upPattern&&(upTrend||upMomentum)&&upRSI&&volumeOK&&notExtendedUp;
   const downSetup=downScore>=4&&downPattern&&(downTrend||downMomentum)&&downRSI&&volumeOK&&notExtendedDown;
+  const upPatternName=bullStructure||(bullEngulf?'BULLISH ENGULFING':bullReject?'HAMMER / BULLISH REJECTION':bullBreak?'BULLISH BREAKOUT':'BULLISH CONTINUATION');
+  const downPatternName=bearStructure||(bearEngulf?'BEARISH ENGULFING':bearReject?'BEARISH REJECTION':bearBreak?'BEARISH BREAKOUT':'BEARISH CONTINUATION');
   const remaining=close-(p.t+5000);
   const timeOK=remaining>25000;
   const stamp=p.t+4999;
@@ -919,13 +945,13 @@ function mountBtcLiveCharts(desk){
     candleSignalState.position='';candleSignalState.entryPrice=0;candleSignalState.against=0;
     if(next&&next!==old){
      const flipAsk=kalshiEntryPercent(ticker,next,stamp);
-     recordSignal('FLIP → BUY '+next,'flip',stamp,ticker,flipAsk);
+     recordSignal('FLIP → BUY '+next+' · '+(next==='UP'?upPatternName:downPatternName),'flip',stamp,ticker,flipAsk);
      candleSignalState.position=next;candleSignalState.entryPrice=p.close;candleSignalState.lastActionAt=stamp;
     }
    }
   }else if(next&&stamp-candleSignalState.lastActionAt>=10000){
    const entryAsk=kalshiEntryPercent(ticker,next,stamp);
-   recordSignal('BUY '+next,'buy-'+next.toLowerCase(),stamp,ticker,entryAsk);
+   recordSignal('BUY '+next+' · '+(next==='UP'?upPatternName:downPatternName),'buy-'+next.toLowerCase(),stamp,ticker,entryAsk);
    candleSignalState.position=next;candleSignalState.entryPrice=p.close;
    candleSignalState.against=0;candleSignalState.lastActionAt=stamp;
   }
