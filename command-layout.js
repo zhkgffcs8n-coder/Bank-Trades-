@@ -213,6 +213,9 @@ function arrange(){
   const chartStatus=fiveSecond.querySelector('small');
   if(chartStatus)chartStatus.style.cssText='display:block;margin-top:10px;font-size:13px;color:#c4d7f3';
   entryExit.parentElement.insertBefore(fiveSecond,entryExit);
+  const marketSelector=document.getElementById('multiMarketChartSelector');
+  if(marketSelector&&fiveSecond.parentElement){marketSelector.style.cssText='box-sizing:border-box;display:block!important;visibility:visible!important;width:100%!important;max-width:100%!important;min-width:0!important;margin:0 0 8px!important;padding:8px!important;border:1px solid #38d9ff!important;border-radius:10px!important;background:#0b1728!important';fiveSecond.parentElement.insertBefore(marketSelector,fiveSecond);}
+
   entryExit.remove();
  }
  // Keep the detailed exchange exit-history card in its original lower-page location.
