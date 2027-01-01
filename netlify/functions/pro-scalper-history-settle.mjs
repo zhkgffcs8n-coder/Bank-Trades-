@@ -13,11 +13,15 @@ async function readMarket(ticker){
  }finally{clearTimeout(timer)}
 }
 export default async function(){
- const store=db(),now=Date.now(),listed=await store.list({prefix:'pending/',limit:1000});
- const due=listed.blobs.filter(blob=>{
-  const match=blob.key.match(/^pending\/(\d{13})\//);
-  return match&&Number(match[1])<=now-30000;
- }).slice(0,120);
+ const store=db(),now=Date.now(),due=[];
+ for await(const page of store.list({prefix:'pending/',paginate:true})){
+  for(const blob of page.blobs){
+   const match=blob.key.match(/^pending\/(\d{13})\//);
+   if(match&&Number(match[1])<=now-30000)due.push(blob);
+   if(due.length>=120)break;
+  }
+  if(due.length>=120)break;
+ }
  const byTicker=new Map();
  for(const blob of due){
   const item=await store.get(blob.key,{type:'json'});
@@ -29,14 +33,22 @@ export default async function(){
  for(const [ticker,items] of byTicker){
   const market=await readMarket(ticker).catch(()=>null);
   const outcome=verifiedFinalizedBinaryOutcome(market,ticker);
-  if(!outcome)continue;
   for(const {blob,item} of items){
-   const row=await store.get(item.historyKey,{type:'json'});
-   const settled=settleProScalperCall(row,outcome,now);
-   if(settled){
-    await store.setJSON(item.historyKey,{...settled,verification:SETTLEMENT_VERIFICATION});
-    await store.delete(blob.key);
+   if(outcome){
+    const row=await store.get(item.historyKey,{type:'json'});
+    const settled=settleProScalperCall(row,outcome,now);
+    if(settled){
+     await store.setJSON(item.historyKey,{...settled,verification:SETTLEMENT_VERIFICATION});
+     await store.delete(blob.key);
+     continue;
+    }
+    if(row?.result!=='PENDING'){await store.delete(blob.key);continue;}
    }
+   // Rotate not-yet-finalized markets to the back so one delayed market
+   // cannot block later rounds from being checked on subsequent invocations.
+   const nextKey='pending/'+String(now+60000).padStart(13,'0')+'/'+item.historyKey;
+   await store.setJSON(nextKey,{...item,nextCheckAt:now+60000},{onlyIfNew:true});
+   await store.delete(blob.key);
   }
  }
  return new Response(null,{status:204});
