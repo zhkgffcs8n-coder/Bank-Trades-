@@ -109,6 +109,19 @@ pre{white-space:pre-wrap;word-break:break-word;color:#d5e4ff;font-size:12px}
 #crossCoinLiveBooks .cross-live-call.stale{border-color:#64748b;background:#172640;color:#aabbd0}
 /* Keep the single consensus call at the top; hide the repeated per-coin quote/watch strips. */
 #crossCoinLiveBooks,#premiumStrip{display:none!important}
+#crossCommodityCards{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:7px;margin:8px 0;text-align:left}
+#crossCommodityCards .cross-live-card{display:block;min-width:0;padding:9px;border:1px solid #40587b;border-radius:9px;background:#172640}
+#crossCommodityCards .cross-live-card strong{display:block;color:#e2e8f0;font-size:13px;margin-bottom:5px}
+#crossCommodityCards .cross-live-prices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+#crossCommodityCards .cross-live-side{min-width:0;padding:5px 3px;border:1px solid #22d3ee;border-radius:6px;background:#082b38;color:#67e8f9;text-align:center}
+#crossCommodityCards .cross-live-side.down{border-color:#fb7185;background:#350f21;color:#fda4af}
+#crossCommodityCards .cross-live-side span{display:block;font-size:9px;font-weight:800;white-space:nowrap}
+#crossCommodityCards .cross-live-side b{display:block;font-size:clamp(15px,2vw,21px);font-variant-numeric:tabular-nums;white-space:nowrap}
+#crossCommodityCards .cross-live-call{display:block;margin:5px 0;padding:6px;border:1px solid #64748b;border-radius:7px;background:#10223a;color:#dbeafe;font-size:13px;font-weight:900;text-align:center}
+#crossCommodityCards .cross-live-call.up{border-color:#22c55e;background:#092b20;color:#86efac}
+#crossCommodityCards .cross-live-call.down{border-color:#fb7185;background:#350f21;color:#fda4af}
+#crossCommodityCards .cross-live-call.stale{border-color:#64748b;background:#172640;color:#aabbd0}
+#crossCommodityStatus{font-size:11px;color:#cbd5e1}
 </style><link rel="stylesheet" href="/premium.css?v=reference-three-column-2"><link rel="stylesheet" href="/arcade-theme.css?v=neon-polish"><script defer src="/push-client.js"></script><link rel="stylesheet" href="/kaibot-command.css?v=live-state-4"><link rel="stylesheet" href="/polymarket.css"><link rel="stylesheet" href="/btc-market-intel.css?v=1"></head><body class="bt-command-v9"><main>
 <header><div><div class="brand">BANK <span>TRADES</span> PRO</div><div class="tag">KALSHI • 15-MINUTE INTELLIGENCE</div></div><div id="health" class="pill">CHECKING DATA</div></header>
 <nav class="market-venue-nav" aria-label="Market venue"><a href="/dashboard" aria-current="page">Kalshi</a><a href="/dashboard?venue=polymarket">Polymarket</a></nav>
@@ -117,7 +130,32 @@ pre{white-space:pre-wrap;word-break:break-word;color:#d5e4ff;font-size:12px}
 <p style="margin:7px 0;color:#cbd5e1;font-size:12px">Engine strength scores, not proven win probabilities</p>
 <div id="sidebarConfidenceRows" style="font-size:12px;line-height:1.9">Waiting for verified signals…</div>
 <small style="display:block;margin-top:8px">— means no qualified, fresh signal. Scores are experimental and not calibrated accuracy.</small>
-</div><div class="sidebar-note" style="margin-top:18px"><b>RESEARCH MODE</b><p>Live quotes. Experimental signals. Virtual trading only.</p><span class="green">● No API keys required</span></div></aside><div class="terminal-content"><div class="terminal-heading"><div><h1>Market overview <span class="terminal-live">15 MIN</span></h1><p>Kalshi crypto contracts · live quote terminal</p></div><a class="terminal-link" href="#pro" data-open-tab="kaibot">OPEN KAIBOT ↗</a></div><section id="flipWatcher" aria-labelledby="flipWatcherTitle">
+</div><div class="sidebar-note" style="margin-top:18px"><b>RESEARCH MODE</b><p>Live quotes. Experimental signals. Virtual trading only.</p><span class="green">● No API keys required</span></div></aside><div class="terminal-content"><div class="terminal-heading"><div><h1>Market overview <span class="terminal-live">15 MIN</span></h1><p>Kalshi crypto contracts · live quote terminal</p></div>
+<section class="card" id="multiMarketChartSelector" aria-label="Switch chart market" style="margin-bottom:8px;padding:12px">
+ <div class="between" style="margin-bottom:8px"><div><div class="tag">MULTI-MARKET CHART SELECTOR</div><h2 style="margin:2px 0">CHOOSE YOUR MARKET</h2></div><span class="pill" id="selectedChartMarket">BTC · OFFICIAL CHART</span></div>
+ <div style="display:flex;gap:7px;overflow-x:auto;padding:3px 1px 8px" role="group" aria-label="Crypto chart markets">
+  <button type="button" class="market-switch active" data-kind="crypto" data-asset="BTC" aria-pressed="true">₿ BTC</button>
+  <button type="button" class="market-switch" data-kind="crypto" data-asset="ETH" aria-pressed="false">◆ ETH</button>
+  <button type="button" class="market-switch" data-kind="crypto" data-asset="SOL" aria-pressed="false">◎ SOL</button>
+  <button type="button" class="market-switch" data-kind="crypto" data-asset="XRP" aria-pressed="false">✕ XRP</button>
+  <button type="button" class="market-switch" data-kind="crypto" data-asset="DOGE" aria-pressed="false">Ð DOGE</button>
+  <button type="button" class="market-switch" data-kind="crypto" data-asset="BNB" aria-pressed="false">◆ BNB</button>
+  <button type="button" class="market-switch" data-kind="crypto" data-asset="HYPE" aria-pressed="false">⚡ HYPE</button>
+  <button type="button" class="market-switch" data-kind="crypto" data-asset="ZEC" aria-pressed="false">ⓩ ZEC</button>
+ </div>
+ <div class="tag" style="margin:3px 0">COMMODITIES · KALSHI CONTRACT CHARTS</div>
+ <div style="display:flex;gap:7px;overflow-x:auto;padding:3px 1px 2px" role="group" aria-label="Commodity chart markets">
+  <button type="button" class="market-switch" data-kind="commodity" data-asset="GOLD" aria-pressed="false">🥇 GOLD</button>
+  <button type="button" class="market-switch" data-kind="commodity" data-asset="SILVER" aria-pressed="false">🥈 SILVER</button>
+  <button type="button" class="market-switch" data-kind="commodity" data-asset="PLATINUM" aria-pressed="false">◈ PLATINUM</button>
+  <button type="button" class="market-switch" data-kind="commodity" data-asset="PALLADIUM" aria-pressed="false">◇ PALLADIUM</button>
+  <button type="button" class="market-switch" data-kind="commodity" data-asset="COPPER" aria-pressed="false">🟠 COPPER</button>
+  <button type="button" class="market-switch" data-kind="commodity" data-asset="OIL" aria-pressed="false">🛢️ OIL</button>
+  <button type="button" class="market-switch" data-kind="commodity" data-asset="NATURAL GAS" aria-pressed="false">🔥 NAT GAS</button>
+ </div>
+ <p style="font-size:11px;margin:8px 0 0">Selecting a market switches this chart and its research context. Official BTC Pro Scalper calls and execution remain unchanged; non-BTC and commodity charts are independent research views.</p>
+</section>
+<a class="terminal-link" href="#pro" data-open-tab="kaibot">OPEN KAIBOT ↗</a></div><section id="flipWatcher" aria-labelledby="flipWatcherTitle">
 <header><h2 id="flipWatcherTitle">Bank Entry &amp; Exit</h2><div class="flip-market"><p data-flip="round">Waiting for market</p><select data-flip="asset" aria-label="Bank Entry and Exit coin"><option>BTC</option><option>ETH</option><option>SOL</option><option>XRP</option><option>DOGE</option><option>BNB</option><option>HYPE</option><option>ZEC</option></select></div></header>
 <div class="flip-surface" data-flip="surface" data-tone="wait">
 <span class="flip-sweep" data-flip="sweep" aria-hidden="true"></span>
@@ -160,6 +198,9 @@ pre{white-space:pre-wrap;word-break:break-word;color:#d5e4ff;font-size:12px}
 <div id="crossCoinPrices" hidden></div>
 <small id="crossCoinMarkets"></small>
 <div id="crossCoinLiveBooks" aria-label="Live Kalshi UP and DOWN bids for all coins"></div>
+<h3 style="margin:12px 0 6px">COMMODITY CALLS · LIVE KALSHI YES / NO</h3>
+<p id="crossCommodityStatus" role="status">Scanning live Kalshi commodity contracts…</p>
+<div id="crossCommodityCards" aria-label="Live Kalshi commodity calls"></div>
 </section><section class="premium-market-strip" id="premiumStrip"><div class="premium-tile">Connecting to Kalshi…</div></section><script>
 (() => {
   const call = document.getElementById('crossCoinCall');
@@ -528,6 +569,62 @@ pre{white-space:pre-wrap;word-break:break-word;color:#d5e4ff;font-size:12px}
   }
 
 
+  // Independent commodity caller: uses live Kalshi event-market quotes and
+  // deliberately emits YES/NO calls (not UP/DOWN) because commodity contracts
+  // are threshold/event questions whose semantics vary by market.
+  const commodityHost=document.getElementById('crossCommodityCards');
+  const commodityStatus=document.getElementById('crossCommodityStatus');
+  const commodityNames=['GOLD','SILVER','PLATINUM','PALLADIUM','COPPER','OIL','NATURAL GAS'];
+  const commodityCards=new Map();
+  for(const name of commodityNames){
+    const card=document.createElement('div');card.className='cross-live-card';
+    const title=document.createElement('strong');title.textContent=name+' · KALSHI LIVE';
+    const signal=document.createElement('div');signal.className='cross-live-call stale';signal.textContent='SCANNING CONTRACTS';
+    const market=document.createElement('small');market.textContent='Waiting for an active Kalshi contract';
+    const quotes=document.createElement('div');quotes.className='cross-live-prices';
+    const make=(label,kind)=>{const box=document.createElement('div');box.className='cross-live-side '+kind;const cap=document.createElement('span');cap.textContent=label;const value=document.createElement('b');value.textContent='—¢';box.append(cap,value);quotes.append(box);return value;};
+    const yes=make('YES BID','up'),no=make('NO BID','down');
+    card.append(title,signal,quotes,market);commodityHost.append(card);
+    commodityCards.set(name,{signal,market,yes,no});
+  }
+  let commodityPollBusy=false;
+  async function refreshCommodityCalls(){
+    if(commodityPollBusy)return;commodityPollBusy=true;
+    try{
+      const response=await fetch('/api/data?mode=commodities',{cache:'no-store',signal:AbortSignal.timeout(9000)});
+      if(!response.ok)throw Error('Kalshi commodity feed HTTP '+response.status);
+      const data=await response.json(),now=Date.now(),found=new Map();
+      for(const event of data.events||[])for(const m of event.markets||[]){
+        const close=Date.parse(m.close_time||m.expiration_time);
+        if(!Number.isFinite(close)||close<=now)continue;
+        const name=event.commodity;
+        if(!commodityCards.has(name))continue;
+        const price=(key)=>m[key+'_dollars']!=null?Number(m[key+'_dollars'])*100:Number(m[key]);
+        const yesBid=price('yes_bid'),noBid=price('no_bid'),yesAsk=price('yes_ask'),noAsk=price('no_ask');
+        if(![yesBid,noBid,yesAsk,noAsk].every(v=>Number.isFinite(v)&&v>=0&&v<=100)||yesAsk<yesBid||noAsk<noBid)continue;
+        const candidate={ticker:m.ticker,title:m.title||event.title,close,yesBid,noBid,yesAsk,noAsk};
+        if(!found.has(name)||close<found.get(name).close)found.set(name,candidate);
+      }
+      for(const name of commodityNames){
+        const cell=commodityCards.get(name),m=found.get(name);
+        if(!m){cell.signal.textContent='NO ACTIVE CONTRACT FOUND';cell.signal.className='cross-live-call stale';cell.market.textContent='No matching open contract found in the current Kalshi event scan.';cell.yes.textContent='—¢';cell.no.textContent='—¢';continue;}
+        // Use the stronger live bid as the market's current YES/NO consensus.
+        // This is a quote-derived call, not a guaranteed outcome or price forecast.
+        const yesLean=m.yesBid>=m.noBid,side=yesLean?'YES':'NO',bid=yesLean?m.yesBid:m.noBid,ask=yesLean?m.yesAsk:m.noAsk;
+        const valid=ask>0&&ask<100&&bid<=ask&&ask-bid<=12;
+        cell.signal.textContent=valid?'CALL '+side+' · '+ask.toFixed(1)+'¢':'WATCH '+side+' · '+ask.toFixed(1)+'¢';
+        cell.signal.className='cross-live-call '+(valid?(yesLean?'up':'down'):'stale');
+        cell.yes.textContent=m.yesBid.toFixed(1)+'¢';cell.no.textContent=m.noBid.toFixed(1)+'¢';
+        cell.market.textContent=m.title+' · '+Math.max(0,Math.floor((m.close-now)/1000))+'s to close · '+m.ticker;
+      }
+      commodityStatus.textContent='Kalshi commodity scan · '+found.size+'/'+commodityNames.length+' commodities with active contracts · refreshed '+new Date().toLocaleTimeString();
+    }catch(error){commodityStatus.textContent='COMMODITY FEED UNAVAILABLE · '+String(error.message||error).slice(0,120);}
+    finally{commodityPollBusy=false;}
+  }
+  void refreshCommodityCalls();
+  setInterval(()=>void refreshCommodityCalls(),1000);
+
+
   setInterval(() => {
     const now = Date.now();
     for (const [ticker,q] of bookQuotes) if (q.expiresAt <= now) bookQuotes.delete(ticker);
@@ -543,30 +640,7 @@ pre{white-space:pre-wrap;word-break:break-word;color:#d5e4ff;font-size:12px}
 })();
 </script>
 <section class="premium-grid" id="liveTerminal"><div class="premium-panel"><div class="between"><h2>LIVE MARKET SIGNALS <small> / 15 MIN</small></h2><button id="premiumVoice" type="button" aria-pressed="false">🔇 VOICE OFF</button><button id="enablePush" type="button">🔔 ENABLE ALERTS</button><span id="premiumHealth" class="pill">CHECKING QUOTES</span></div><div style="overflow-x:auto"><table class="premium-table"><thead><tr><th>MARKET</th><th>UP ASK</th><th>DOWN ASK</th><th>STATUS</th><th>TIME</th></tr></thead><tbody id="premiumRows"><tr><td colspan="5">Loading verified markets…</td></tr></tbody></table></div><p class="premium-foot">Qualified BUY calls are automatically tracked for UP and DOWN separately as simulated one-contract entries. WAIT means no independently validated directional edge. A tracked position is evaluated separately for HOLD / EXIT / SELL FAST.</p></div><div class="premium-panel"><h2>CONTRACT PRICE <small> / LIVE QUOTES</small></h2><div class="premium-actions"><a href="#pro">OPEN KAIBOT &amp; MARKETS</a><a href="#chart">DETAIL CHART ↓</a></div><p class="premium-foot" id="premiumChartTitle">BTC quote mid-price · browser session</p><canvas id="premiumChart" class="premium-chart"></canvas><p class="premium-foot">One-minute Kalshi YES bid candles. Overlays describe past prices; they do not predict settlement.</p><div class="premium-label">AI / SIGNAL ENGINE</div><p id="premiumAI">Gathering quotes. Predictions are not calibrated.</p></div>
-<section class="card" id="multiMarketChartSelector" aria-label="Switch chart market" style="margin-bottom:8px;padding:12px">
- <div class="between" style="margin-bottom:8px"><div><div class="tag">MULTI-MARKET CHART SELECTOR</div><h2 style="margin:2px 0">CHOOSE YOUR MARKET</h2></div><span class="pill" id="selectedChartMarket">BTC · OFFICIAL CHART</span></div>
- <div style="display:flex;gap:7px;overflow-x:auto;padding:3px 1px 8px" role="group" aria-label="Crypto chart markets">
-  <button type="button" class="market-switch active" data-kind="crypto" data-asset="BTC" aria-pressed="true">₿ BTC</button>
-  <button type="button" class="market-switch" data-kind="crypto" data-asset="ETH" aria-pressed="false">◆ ETH</button>
-  <button type="button" class="market-switch" data-kind="crypto" data-asset="SOL" aria-pressed="false">◎ SOL</button>
-  <button type="button" class="market-switch" data-kind="crypto" data-asset="XRP" aria-pressed="false">✕ XRP</button>
-  <button type="button" class="market-switch" data-kind="crypto" data-asset="DOGE" aria-pressed="false">Ð DOGE</button>
-  <button type="button" class="market-switch" data-kind="crypto" data-asset="BNB" aria-pressed="false">◆ BNB</button>
-  <button type="button" class="market-switch" data-kind="crypto" data-asset="HYPE" aria-pressed="false">⚡ HYPE</button>
-  <button type="button" class="market-switch" data-kind="crypto" data-asset="ZEC" aria-pressed="false">ⓩ ZEC</button>
- </div>
- <div class="tag" style="margin:3px 0">COMMODITIES · KALSHI CONTRACT CHARTS</div>
- <div style="display:flex;gap:7px;overflow-x:auto;padding:3px 1px 2px" role="group" aria-label="Commodity chart markets">
-  <button type="button" class="market-switch" data-kind="commodity" data-asset="GOLD" aria-pressed="false">🥇 GOLD</button>
-  <button type="button" class="market-switch" data-kind="commodity" data-asset="SILVER" aria-pressed="false">🥈 SILVER</button>
-  <button type="button" class="market-switch" data-kind="commodity" data-asset="PLATINUM" aria-pressed="false">◈ PLATINUM</button>
-  <button type="button" class="market-switch" data-kind="commodity" data-asset="PALLADIUM" aria-pressed="false">◇ PALLADIUM</button>
-  <button type="button" class="market-switch" data-kind="commodity" data-asset="COPPER" aria-pressed="false">🟠 COPPER</button>
-  <button type="button" class="market-switch" data-kind="commodity" data-asset="OIL" aria-pressed="false">🛢️ OIL</button>
-  <button type="button" class="market-switch" data-kind="commodity" data-asset="NATURAL GAS" aria-pressed="false">🔥 NAT GAS</button>
- </div>
- <p style="font-size:11px;margin:8px 0 0">Selecting a market switches this chart and its research context. Official BTC Pro Scalper calls and execution remain unchanged; non-BTC and commodity charts are independent research views.</p>
-</section>
+
 <section id="btcMarketDesk" aria-label="BTC and gold market dashboard"></section></section>
 
 <style>

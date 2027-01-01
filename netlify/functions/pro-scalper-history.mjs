@@ -13,15 +13,18 @@ export default async function(req){
   if(!['GET','POST'].includes(req.method))fail(405,'Method not allowed');
   const user=await member(),store=db(),prefix='users/'+user.id+'/';
   if(req.method==='GET'){
-   const records=[];
+   const entries=[];
    for await(const page of store.list({prefix,paginate:true})){
     for(const blob of page.blobs){
      const row=await store.get(blob.key,{type:'json'});
-     if(row)records.push(row);
+     if(row)entries.push({key:blob.key,row});
     }
    }
-   records.sort((a,b)=>Number(b.at)-Number(a.at));
-   return json({records,complete:true});
+   entries.sort((a,b)=>Number(b.row.at)-Number(a.row.at));
+   // User-requested clean restart: retain only the five most recent trades.
+   const stale=entries.slice(5);
+   for(const item of stale)await store.delete(item.key);
+   return json({records:entries.slice(0,5).map(item=>item.row),complete:true,retained:Math.min(entries.length,5),pruned:stale.length});
   }
   sameOrigin(req);
   const raw=await req.text();if(raw.length>4000)fail(413,'Record too large');
@@ -31,6 +34,19 @@ export default async function(req){
   if(!validProScalperCall(row))fail(400,'Invalid Pro Scalper call');
   const key=prefix+row.ticker;
   const existing=await store.get(key,{type:'json'});
+  if(body?.stage==='exit'){
+   const exitBid=Number(body?.exitBid);
+   if(!existing||existing.result!=='PENDING'||existing.asset!==row.asset||
+      existing.side!==row.side||existing.entry!==row.entry||
+      !Number.isFinite(exitBid)||exitBid<0||exitBid>100||
+      !['TAKE PROFIT','SELL FAST','TIME EXIT','EXIT','EXIT · MOMENTUM REVERSED'].includes(body?.action))
+    fail(409,'Exit does not match an open Pro Scalper history record');
+   const result=exitBid>existing.entry?'WIN':exitBid<existing.entry?'LOSS':'LOSS';
+   const settled={...existing,result,exitBid,exitAction:body.action,exitAt:Number.isSafeInteger(body.at)?body.at:Date.now(),
+    exitSource:'PRO_SCALPER_EXECUTABLE_BID',verification:'EXECUTABLE_EXIT_PRICE_V1',recordedAt:Date.now()};
+   await store.setJSON(key,settled);
+   return json({saved:true,result,entry:existing.entry,exitBid});
+  }
   if(body?.legacy===true){
    if(!['WIN','LOSS'].includes(body.result))fail(400,'Invalid legacy result');
    if(!existing)await store.setJSON(key,{...row,result:body.result,source:'LEGACY_BROWSER_HISTORY',

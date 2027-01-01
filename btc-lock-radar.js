@@ -39,7 +39,7 @@ officialCallPanel.style.cssText='padding-top:12px;max-height:320px;overflow-y:au
 function paintOfficialCalls(){
  const settled=officialCalls.filter(x=>x.result==='WIN'||x.result==='LOSS');
  const wins=settled.filter(x=>x.result==='WIN').length,losses=settled.length-wins;
- officialCallSummary.textContent='WINS & LOSSES · '+wins+'W · '+losses+'L';
+ officialCallSummary.textContent='WIN / LOSS';
  officialCallPanel.replaceChildren();
  for(const row of settled){
   const line=document.createElement('div');
@@ -90,18 +90,22 @@ async function refreshOfficialCalls(){
  }finally{officialHistoryBusy=false}
 }
 async function saveOfficialCall(d){
- if(!d||d.stage!=='entry'||!['BTC','ETH','SOL','XRP','DOGE','BNB','HYPE','ZEC'].includes(d.asset)||
+ if(!d||!['entry','exit'].includes(d.stage)||!['BTC','ETH','SOL','XRP','DOGE','BNB','HYPE','ZEC'].includes(d.asset)||
     typeof d.ticker!=='string'||!['up','down'].includes(d.side)||!Number.isFinite(d.entry))return;
+ const body={asset:d.asset,ticker:d.ticker,side:d.side,entry:d.entry,
+  at:d.stage==='exit'?(Number.isSafeInteger(d.exitAt)?d.exitAt:Date.now()):(Number.isSafeInteger(d.entryAt)?d.entryAt:Date.now()),
+  expiresAt:Number.isSafeInteger(d.expiresAt)?d.expiresAt:Date.now()+900000};
+ if(d.stage==='exit'){
+  if(!Number.isFinite(d.exitBid)||!['TAKE PROFIT','SELL FAST','TIME EXIT','EXIT · MOMENTUM REVERSED'].includes(d.exit))return;
+  body.stage='exit';body.action=d.exit;body.exitBid=d.exitBid;
+ }
  try{
   await fetch('/.netlify/functions/pro-scalper-history',{method:'POST',credentials:'same-origin',
-   headers:{'Content-Type':'application/json'},body:JSON.stringify({asset:d.asset,ticker:d.ticker,side:d.side,
-    entry:d.entry,at:Number.isSafeInteger(d.entryAt)?d.entryAt:Date.now(),
-    expiresAt:Number.isSafeInteger(d.expiresAt)?d.expiresAt:Date.now()+900000}),
-   signal:AbortSignal.timeout(8000)});
+   headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(8000)});
  }catch{}
  void refreshOfficialCalls();
 }
-window.addEventListener('banktrades:scalper-voice',({detail})=>{if(detail?.stage==='entry')void saveOfficialCall(detail)});
+window.addEventListener('banktrades:scalper-voice',({detail})=>{if(detail?.stage==='entry'||detail?.stage==='exit')void saveOfficialCall(detail)});
 paintOfficialCalls();
 void migrateLegacyOfficialCalls().then(refreshOfficialCalls);
 setInterval(()=>{if(!document.hidden)void refreshOfficialCalls()},30000);
@@ -893,16 +897,18 @@ let selectedCoin=coins.includes(savedCoin)?savedCoin:'BTC';
 let selectionVersion=0;
 let selectedCommodity=null;
 const picker=document.createElement('div');
+picker.id='btProScalperCoinPicker';
 picker.setAttribute('role','group');
-picker.setAttribute('aria-label','Coin for Pro Scalper and Lock & Flip Radar');
-picker.style.cssText='grid-column:1 / -1;display:grid;grid-template-columns:repeat(auto-fit,minmax(76px,1fr));gap:8px;margin:8px 0 0';
+picker.setAttribute('aria-label','All coin selectors · directly above Pro Scalper');
+picker.style.cssText='display:grid!important;visibility:visible!important;position:relative!important;z-index:5;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:0 0 10px;padding:8px;border:1px solid #22d3ee;border-radius:10px;background:#10243d;width:100%;box-sizing:border-box';
 const buttons=easyCoinButtons.map(source=>{
   const coin=source.dataset.quickAsset;
   const button=document.createElement('button');
   button.type='button';
   button.dataset.coin=coin;
-  button.textContent=source.textContent;
-  button.style.cssText='min-height:44px;white-space:nowrap;padding:4px;font-weight:800';
+  const coinIcons={BTC:'₿',ETH:'◆',SOL:'◎',XRP:'✕',DOGE:'Ð',BNB:'⬡',HYPE:'H',ZEC:'ⓩ'};
+  button.textContent=(coinIcons[coin]||'●')+' '+coin;
+  button.style.cssText='display:block!important;visibility:visible!important;min-width:0;min-height:42px;white-space:nowrap;padding:5px 3px;font-size:12px;font-weight:900;color:#f8fafc;background:#173553;border:1px solid #22d3ee;border-radius:8px;box-shadow:0 0 7px #22d3ee33';
   button.addEventListener('click',()=>selectCoin(coin));
   picker.append(button);
   return button;
@@ -982,7 +988,11 @@ function mountScalper(){
     const marketColumn=column('market');
     marketColumn.id='btCommandMarketContext';
     // Keep the official Pro Scalper panel unchanged; place live BTC context beside it.
-    tools.append(column('right',scalper),marketColumn);
+    const scalperColumn=column('right',scalper);
+    tools.append(scalperColumn,marketColumn);
+    // Hard-mount the full coin selector as the first visible child of the
+    // Pro Scalper column; this does not alter the scalper panel or its logic.
+    scalperColumn.insertBefore(picker,scalperColumn.firstChild);
     row.append(column('left',feed),column('middle',terminal),tools);
     const attachMarketContext=()=>{
       const desk=document.getElementById('btcMarketDesk');
@@ -1020,7 +1030,7 @@ function mountScalper(){
       });
       commodityPicker.append(button);
     }
-    if(chartCard){chartCard.prepend(commodityPicker);chartCard.prepend(picker);}
+    if(chartCard){chartCard.prepend(commodityPicker);}
     const research=document.createElement('details');
     research.id='btLowerResearchTools';
     research.className='bt-lower-research-tools';
