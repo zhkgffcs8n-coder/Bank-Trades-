@@ -1033,31 +1033,8 @@ function mountScalper(){
       });
       marketObserver.observe(document.body,{childList:true,subtree:true});
     }
-    const chartCard=document.getElementById('proScalperOneSecondChart');
-    const commodityPicker=document.createElement('div');
-    commodityPicker.id='btCommodityChartPicker';
-    commodityPicker.style.cssText='display:flex;flex-wrap:wrap;gap:7px;align-items:center;margin:8px 0 12px';
-    const commodityLabel=document.createElement('span');
-    commodityLabel.textContent='COMMODITIES · RESEARCH';
-    commodityLabel.style.cssText='width:100%;font-size:10px;font-weight:900;letter-spacing:.1em;color:#b8c9e2';
-    commodityPicker.append(commodityLabel);
-    const commodityChoices=[['GOLD','🥇 GOLD'],['SILVER','🥈 SILVER'],['PLATINUM','⚪ PLATINUM'],['PALLADIUM','◉ PALLADIUM'],['COPPER','🟠 COPPER'],['OIL','🛢️ OIL'],['NATURAL GAS','🔥 GAS']];
-    for(const [asset,label] of commodityChoices){
-      const button=document.createElement('button');button.type='button';button.textContent=label;
-      button.style.cssText='min-height:40px;padding:6px 10px;border:1px solid #64748b;border-radius:10px;background:#0c1b2e;color:#dbeafe;font-size:11px;font-weight:850';
-      button.setAttribute('aria-pressed','false');
-      button.addEventListener('click',()=>{
-        selectedCommodity=asset;
-        for(const coinButton of buttons){coinButton.setAttribute('aria-pressed','false');coinButton.style.background='transparent';coinButton.style.border='1px solid rgba(255,255,255,.35)';coinButton.style.color='#f8fafc';}
-        for(const other of commodityPicker.querySelectorAll('button')){const on=other===button;other.setAttribute('aria-pressed',String(on));other.style.background=on?'#8a7300':'#0c1b2e';other.style.border=on?'3px solid #ffd400':'1px solid #64748b';other.style.color=on?'#fff7a8':'#dbeafe';}
-        window.dispatchEvent(new CustomEvent('banktrades:chart-market-select',{detail:{kind:'commodity',asset}}));
-        document.querySelector('[data-protab="commodities"]')?.click();
-        document.getElementById('commodityRefresh')?.click();
-        document.getElementById('pro-commodities')?.scrollIntoView({behavior:'smooth',block:'nearest'});
-      });
-      commodityPicker.append(button);
-    }
-    if(chartCard){chartCard.prepend(commodityPicker);chartCard.prepend(picker);}
+    // The unified selector is mounted immediately above the 5-second chart
+    // by command-layout.js. Do not render a second set of market icons here.
     const research=document.createElement('details');
     research.id='btLowerResearchTools';
     research.className='bt-lower-research-tools';
