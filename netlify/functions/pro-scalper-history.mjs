@@ -31,6 +31,19 @@ export default async function(req){
   if(!validProScalperCall(row))fail(400,'Invalid Pro Scalper call');
   const key=prefix+row.ticker;
   const existing=await store.get(key,{type:'json'});
+  if(body?.stage==='exit'){
+   const exitBid=Number(body?.exitBid);
+   if(!existing||existing.result!=='PENDING'||existing.asset!==row.asset||
+      existing.side!==row.side||existing.entry!==row.entry||
+      !Number.isFinite(exitBid)||exitBid<0||exitBid>100||
+      !['TAKE PROFIT','SELL FAST','TIME EXIT','EXIT','EXIT · MOMENTUM REVERSED'].includes(body?.action))
+    fail(409,'Exit does not match an open Pro Scalper history record');
+   const result=exitBid>existing.entry?'WIN':exitBid<existing.entry?'LOSS':'LOSS';
+   const settled={...existing,result,exitBid,exitAction:body.action,exitAt:Number.isSafeInteger(body.at)?body.at:Date.now(),
+    exitSource:'PRO_SCALPER_EXECUTABLE_BID',verification:'EXECUTABLE_EXIT_PRICE_V1',recordedAt:Date.now()};
+   await store.setJSON(key,settled);
+   return json({saved:true,result,entry:existing.entry,exitBid});
+  }
   if(body?.legacy===true){
    if(!['WIN','LOSS'].includes(body.result))fail(400,'Invalid legacy result');
    if(!existing)await store.setJSON(key,{...row,result:body.result,source:'LEGACY_BROWSER_HISTORY',
