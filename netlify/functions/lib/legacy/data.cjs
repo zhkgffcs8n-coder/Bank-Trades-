@@ -198,9 +198,14 @@ exports.handler=async event=>{
       const market=(data.markets||[]).find(row=>row.market_ticker===ticker);
       if(!market)throw Error('Market candles unavailable');
       const candles=(market.candlesticks||[]).map(c=>{
-        const p=c.yes_bid||c.price||{};
-        const value=(obj,key)=>Number(obj[key+'_dollars']??obj[key]);
-        const open=value(p,'open'),high=value(p,'high'),low=value(p,'low'),close=value(p,'close');
+        const value=(obj,key)=>{
+          const raw=obj?.[key+'_dollars']??obj?.[key];
+          const number=Number(raw);
+          return Number.isFinite(number)?number:null;
+        };
+        const bid=c.yes_bid||{},trade=c.price||{};
+        const read=key=>value(bid,key)??value(trade,key);
+        const open=read('open'),high=read('high'),low=read('low'),close=read('close');
         return {end_period_ts:c.end_period_ts,open,high,low,close,volume:Number(c.volume_fp??c.volume??0)};
       }).filter(c=>Number.isFinite(c.end_period_ts)&&[c.open,c.high,c.low,c.close].every(Number.isFinite)&&c.open>0&&c.high>0&&c.low>0&&c.close>0);
       return reply(200,{ticker,source:'Kalshi YES bid contract candles · research chart, not spot or settlement oracle',fetched_at:new Date().toISOString(),candles});
