@@ -214,6 +214,13 @@ function arrange(){
   if(chartStatus)chartStatus.style.cssText='display:block;margin-top:10px;font-size:13px;color:#c4d7f3';
   entryExit.parentElement.insertBefore(fiveSecond,entryExit);
   entryExit.remove();
+  // Put the unified crypto + commodity icon strip directly above the actual
+  // 5-second chart after the chart is moved into the center command column.
+  const marketSelector=document.getElementById('multiMarketChartSelector');
+  if(marketSelector&&fiveSecond.parentElement){
+   marketSelector.style.cssText='box-sizing:border-box;display:block!important;visibility:visible!important;width:100%!important;max-width:100%!important;min-width:0!important;margin:0 0 8px!important;padding:12px!important;border:2px solid #38d9ff!important;border-radius:16px!important;background:#0b1728!important';
+   fiveSecond.parentElement.insertBefore(marketSelector,fiveSecond);
+  }
  }
  // Keep the detailed exchange exit-history card in its original lower-page location.
  const lower=document.getElementById('btLowerCommandRow');
