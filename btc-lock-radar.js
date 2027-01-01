@@ -940,6 +940,39 @@ function selectCoin(coin){
   evaluate();
   if(coin==='BTC')refreshBtcEntryInputs();
 }
+// The top-of-chart market selector is the single source of user selection.
+window.addEventListener('banktrades:chart-market-select',({detail})=>{
+  const asset=detail?.asset,kind=detail?.kind;
+  if(typeof asset!=='string')return;
+  const root=document.getElementById('multiMarketChartSelector');
+  if(root){
+    for(const item of root.querySelectorAll('.market-switch')){
+      const active=item.dataset.kind===kind&&item.dataset.asset===asset;
+      item.classList.toggle('active',active);
+      item.setAttribute('aria-pressed',String(active));
+    }
+    const label=document.getElementById('selectedChartMarket');
+    if(label)label.textContent=asset+' · '+(kind==='crypto'&&asset==='BTC'?'OFFICIAL BTC CHART':kind==='crypto'?'CRYPTO RESEARCH':'COMMODITY RESEARCH');
+  }
+  if(kind==='crypto'&&coins.includes(asset)){
+    if(selectedCoin!==asset||selectedCommodity!==null)selectCoin(asset);
+    window.dispatchEvent(new CustomEvent('banktrades:select',{detail:asset}));
+    return;
+  }
+  if(kind==='commodity'&&['GOLD','SILVER','PLATINUM','PALLADIUM','COPPER','OIL','NATURAL GAS'].includes(asset)){
+    selectedCommodity=asset;
+    window.dispatchEvent(new Event('banktrades:scalper-voice-reset'));
+    for(const button of buttons){
+      button.setAttribute('aria-pressed','false');
+      button.style.background='transparent';
+      button.style.border='1px solid rgba(255,255,255,.35)';
+      button.style.color='#f8fafc';
+    }
+    showScalp('COMMODITY RESEARCH · '+asset+' · Crypto Pro Scalper is not a commodity signal engine');
+    document.querySelector('[data-protab="commodities"]')?.click();
+    document.getElementById('commodityRefresh')?.click();
+  }
+});
 function mountScalper(){
   const feed=document.getElementById('btVerifiedAlertFeed');
   if(!feed)return false;
@@ -985,10 +1018,19 @@ function mountScalper(){
     tools.append(column('right',scalper),marketColumn);
     row.append(column('left',feed),column('middle',terminal),tools);
     const attachMarketContext=()=>{
+      const selector=document.getElementById('multiMarketChartSelector');
+      const chart=document.getElementById('btcFiveSecondCandles');
       const desk=document.getElementById('btcMarketDesk');
-      if(!desk||desk.parentElement===marketColumn)return Boolean(desk);
-      marketColumn.append(desk);
-      return true;
+      if(!selector||!chart||!desk)return false;
+      // The selector must be a sibling immediately before the visible 5-second
+      // chart. Never move it into the separate right-hand market column.
+      if(chart.parentElement&&selector.parentElement!==chart.parentElement){
+        chart.parentElement.insertBefore(selector,chart);
+      }else if(chart.previousElementSibling!==selector){
+        chart.parentElement?.insertBefore(selector,chart);
+      }
+      if(desk.parentElement!==marketColumn)marketColumn.append(desk);
+      return selector.parentElement===chart.parentElement&&selector.nextElementSibling===chart;
     };
     if(!attachMarketContext()){
       const marketObserver=new MutationObserver(()=>{
@@ -996,31 +1038,8 @@ function mountScalper(){
       });
       marketObserver.observe(document.body,{childList:true,subtree:true});
     }
-    const chartCard=document.getElementById('proScalperOneSecondChart');
-    const commodityPicker=document.createElement('div');
-    commodityPicker.id='btCommodityChartPicker';
-    commodityPicker.style.cssText='display:flex;flex-wrap:wrap;gap:7px;align-items:center;margin:8px 0 12px';
-    const commodityLabel=document.createElement('span');
-    commodityLabel.textContent='COMMODITIES · RESEARCH';
-    commodityLabel.style.cssText='width:100%;font-size:10px;font-weight:900;letter-spacing:.1em;color:#b8c9e2';
-    commodityPicker.append(commodityLabel);
-    const commodityChoices=[['GOLD','🥇 GOLD'],['SILVER','🥈 SILVER'],['PLATINUM','⚪ PLATINUM'],['PALLADIUM','◉ PALLADIUM'],['COPPER','🟠 COPPER'],['OIL','🛢️ OIL'],['NATURAL GAS','🔥 GAS']];
-    for(const [asset,label] of commodityChoices){
-      const button=document.createElement('button');button.type='button';button.textContent=label;
-      button.style.cssText='min-height:40px;padding:6px 10px;border:1px solid #64748b;border-radius:10px;background:#0c1b2e;color:#dbeafe;font-size:11px;font-weight:850';
-      button.setAttribute('aria-pressed','false');
-      button.addEventListener('click',()=>{
-        selectedCommodity=asset;
-        for(const coinButton of buttons){coinButton.setAttribute('aria-pressed','false');coinButton.style.background='transparent';coinButton.style.border='1px solid rgba(255,255,255,.35)';coinButton.style.color='#f8fafc';}
-        for(const other of commodityPicker.querySelectorAll('button')){const on=other===button;other.setAttribute('aria-pressed',String(on));other.style.background=on?'#8a7300':'#0c1b2e';other.style.border=on?'3px solid #ffd400':'1px solid #64748b';other.style.color=on?'#fff7a8':'#dbeafe';}
-        window.dispatchEvent(new CustomEvent('banktrades:chart-market-select',{detail:{kind:'commodity',asset}}));
-        document.querySelector('[data-protab="commodities"]')?.click();
-        document.getElementById('commodityRefresh')?.click();
-        document.getElementById('pro-commodities')?.scrollIntoView({behavior:'smooth',block:'nearest'});
-      });
-      commodityPicker.append(button);
-    }
-    if(chartCard){chartCard.prepend(commodityPicker);chartCard.prepend(picker);}
+    // The unified selector is mounted immediately above the 5-second chart
+    // by command-layout.js. Do not render a second set of market icons here.
     const research=document.createElement('details');
     research.id='btLowerResearchTools';
     research.className='bt-lower-research-tools';

@@ -529,6 +529,18 @@ window.addEventListener('banktrades:signals',event=>{const incoming=Array.isArra
 function price(m,k){if(!m)return NaN;return m[k+'_dollars']!=null?Number(m[k+'_dollars'])*100:m[k]!=null?Number(m[k]):NaN}
 function expiry(m){for(const k of ['expires_at','expected_expiration_time','expiration_time','close_time']){const t=Date.parse(m?.[k]||'');if(Number.isFinite(t))return t}return NaN}
 function cell(tr,v){const td=document.createElement('td');td.textContent=v;tr.append(td);return td}
+window.addEventListener('banktrades:select',event=>{
+ const asset=event.detail;
+ if(!assets.includes(asset))return;
+ selected=asset;
+ const title=$('premiumChartTitle');
+ if(title)title.textContent=asset+' contract mid-price · browser session';
+ document.querySelectorAll('#premiumRows tr').forEach(row=>row.classList.toggle('selected-market',row.dataset.asset===asset));
+ const sig=engineSignals.find(row=>row.asset===asset);
+ const ai=$('premiumAI');
+ if(ai)ai.textContent=sig?asset+' · '+(sig.action||'WAIT').replace('BUY YES','BUY UP').replace('BUY NO','BUY DOWN')+' · '+(sig.reason||'No reason provided'):asset+' · Waiting for signal evaluation.';
+ chart();
+});
 function chart(){
  const c=$('premiumChart');if(!c||c.dataset.candles==='true')return;
  const rect=c.getBoundingClientRect(),w=Math.max(200,rect.width),h=Math.max(160,rect.height),dpr=Math.min(devicePixelRatio||1,2);
