@@ -905,7 +905,8 @@ const buttons=easyCoinButtons.map(source=>{
   const button=document.createElement('button');
   button.type='button';
   button.dataset.coin=coin;
-  button.textContent=source.textContent;
+  const coinIcons={BTC:'₿',ETH:'◆',SOL:'◎',XRP:'✕',DOGE:'Ð',BNB:'⬡',HYPE:'H',ZEC:'ⓩ'};
+  button.textContent=(coinIcons[coin]||'●')+' '+coin;
   button.style.cssText='min-height:44px;white-space:nowrap;padding:4px;font-weight:800';
   button.addEventListener('click',()=>selectCoin(coin));
   picker.append(button);
@@ -986,7 +987,8 @@ function mountScalper(){
     const marketColumn=column('market');
     marketColumn.id='btCommandMarketContext';
     // Keep the official Pro Scalper panel unchanged; place live BTC context beside it.
-    const scalperColumn=column('right',picker,scalper);\n    tools.append(scalperColumn,marketColumn);
+    const scalperColumn=column('right',picker,scalper);
+    tools.append(scalperColumn,marketColumn);
     row.append(column('left',feed),column('middle',terminal),tools);
     const attachMarketContext=()=>{
       const desk=document.getElementById('btcMarketDesk');
