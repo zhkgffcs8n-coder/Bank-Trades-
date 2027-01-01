@@ -1019,13 +1019,18 @@ function mountScalper(){
     row.append(column('left',feed),column('middle',terminal),tools);
     const attachMarketContext=()=>{
       const selector=document.getElementById('multiMarketChartSelector');
+      const chart=document.getElementById('btcFiveSecondCandles');
       const desk=document.getElementById('btcMarketDesk');
-      if(!selector||!desk)return false;
-      // Keep the crypto + commodity controls immediately above the live market
-      // context and 5-second chart, even after the command layout relocates it.
-      if(selector.parentElement!==marketColumn)marketColumn.append(selector);
+      if(!selector||!chart||!desk)return false;
+      // The selector must be a sibling immediately before the visible 5-second
+      // chart. Never move it into the separate right-hand market column.
+      if(chart.parentElement&&selector.parentElement!==chart.parentElement){
+        chart.parentElement.insertBefore(selector,chart);
+      }else if(chart.previousElementSibling!==selector){
+        chart.parentElement?.insertBefore(selector,chart);
+      }
       if(desk.parentElement!==marketColumn)marketColumn.append(desk);
-      return true;
+      return selector.parentElement===chart.parentElement&&selector.nextElementSibling===chart;
     };
     if(!attachMarketContext()){
       const marketObserver=new MutationObserver(()=>{
