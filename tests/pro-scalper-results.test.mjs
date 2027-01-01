@@ -18,3 +18,8 @@ test('pending call cannot settle before its round expires or from an unknown out
  assert.equal(settleProScalperCall({...call,expiresAt:now+1000},'yes',now),null);
  assert.equal(settleProScalperCall(call,'unknown',now),null);
 });
+
+test('older saved calls can still settle after a delayed scheduler restart',()=>{
+ const delayed={...call,at:now-3*86400000,expiresAt:now-3*86400000+900000};
+ assert.equal(settleProScalperCall(delayed,'yes',now).result,'WIN');
+});
