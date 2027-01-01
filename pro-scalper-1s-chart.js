@@ -172,6 +172,12 @@ function selectChartMarket(detail){
  if(activeMarket.kind===detail.kind&&activeMarket.asset===asset)return;
  activeMarket={kind:detail.kind,asset};clearTimeout(pollTimer);clearMarketChart();
  const title=document.querySelector('#proScalperOneSecondChart h2');
+ const description=document.querySelector('#proScalperOneSecondChart .premium-foot');
+ if(description)description.textContent=detail.kind==='crypto'&&asset==='BTC'
+  ?'TradingView CRYPTO:BTCUSD one-second OHLC candles. BUY UP/DOWN markers come only from the official BTC Pro Scalper call; chart indicators never create trades.'
+  :detail.kind==='crypto'
+   ?'Coinbase '+asset+'-USD completed one-minute spot candles. Independent chart context only; it does not create or replace official Pro Scalper calls.'
+   :'Kalshi '+asset+' YES-bid contract candles. This is a binary contract price chart, not the underlying commodity spot price and not an official Pro Scalper call.';
  if(title)title.textContent=detail.kind==='crypto'&&asset==='BTC'?'PRO SCALPER · BTCUSD 1-SECOND':detail.kind==='crypto'?asset+' · 1-MIN SPOT CHART':asset+' · KALSHI CONTRACT CHART';
  if(chart)chart.applyOptions({timeScale:{timeVisible:true,secondsVisible:detail.kind==='crypto'&&asset==='BTC'}});
  if(detail.kind==='crypto'&&asset==='BTC'){
