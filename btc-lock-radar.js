@@ -90,18 +90,22 @@ async function refreshOfficialCalls(){
  }finally{officialHistoryBusy=false}
 }
 async function saveOfficialCall(d){
- if(!d||d.stage!=='entry'||!['BTC','ETH','SOL','XRP','DOGE','BNB','HYPE','ZEC'].includes(d.asset)||
+ if(!d||!['entry','exit'].includes(d.stage)||!['BTC','ETH','SOL','XRP','DOGE','BNB','HYPE','ZEC'].includes(d.asset)||
     typeof d.ticker!=='string'||!['up','down'].includes(d.side)||!Number.isFinite(d.entry))return;
+ const body={asset:d.asset,ticker:d.ticker,side:d.side,entry:d.entry,
+  at:Number.isSafeInteger(d.entryAt)?d.entryAt:Number.isSafeInteger(d.exitAt)?d.exitAt:Date.now(),
+  expiresAt:Number.isSafeInteger(d.expiresAt)?d.expiresAt:Date.now()+900000};
+ if(d.stage==='exit'){
+  if(!Number.isFinite(d.exitBid)||!['TAKE PROFIT','SELL FAST','TIME EXIT','EXIT · MOMENTUM REVERSED'].includes(d.exit))return;
+  body.stage='exit';body.action=d.exit;body.exitBid=d.exitBid;
+ }
  try{
   await fetch('/.netlify/functions/pro-scalper-history',{method:'POST',credentials:'same-origin',
-   headers:{'Content-Type':'application/json'},body:JSON.stringify({asset:d.asset,ticker:d.ticker,side:d.side,
-    entry:d.entry,at:Number.isSafeInteger(d.entryAt)?d.entryAt:Date.now(),
-    expiresAt:Number.isSafeInteger(d.expiresAt)?d.expiresAt:Date.now()+900000}),
-   signal:AbortSignal.timeout(8000)});
+   headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(8000)});
  }catch{}
  void refreshOfficialCalls();
 }
-window.addEventListener('banktrades:scalper-voice',({detail})=>{if(detail?.stage==='entry')void saveOfficialCall(detail)});
+window.addEventListener('banktrades:scalper-voice',({detail})=>{if(detail?.stage==='entry'||detail?.stage==='exit')void saveOfficialCall(detail)});
 paintOfficialCalls();
 void migrateLegacyOfficialCalls().then(refreshOfficialCalls);
 setInterval(()=>{if(!document.hidden)void refreshOfficialCalls()},30000);
