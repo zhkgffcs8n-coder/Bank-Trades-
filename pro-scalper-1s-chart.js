@@ -114,8 +114,9 @@ function updateMarkers(){
   const flipped=previousDirection!==null&&direction!==previousDirection;
   const activeSide=position&&['up','down'].includes(String(position.side).toLowerCase())?String(position.side).toLowerCase():null;
   const exitSide=flipped?previousDirection:(activeSide&&activeSide!==direction?activeSide:null);
-  const prefix=exitSide?(exitSide==='up'?'SELL UP → ':'SELL DOWN → '):(flipped?'':'');
-  const action=activeMarket.kind==='crypto'&&activeMarket.asset==='BTC'?(flipped?'FLIP BUY '+direction.toUpperCase():'BUY '+direction.toUpperCase()):'PATTERN '+direction.toUpperCase();
+  const officialBtc=activeMarket.kind==='crypto'&&activeMarket.asset==='BTC';
+  const prefix=officialBtc&&exitSide?(exitSide==='up'?'SELL UP → ':'SELL DOWN → '):'';
+  const action=officialBtc?(flipped?'FLIP BUY '+direction.toUpperCase():'BUY '+direction.toUpperCase()):'PATTERN '+direction.toUpperCase();
   next.push({
    time:signal.time,
    position:direction==='up'?'belowBar':'aboveBar',
