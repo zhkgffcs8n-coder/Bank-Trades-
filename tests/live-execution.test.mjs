@@ -50,6 +50,15 @@ test('Kalshi rate limit retries reads but never order writes',async()=>{
  assert.equal(calls,3);
 });
 
+test('live execution rejects an entry when Kalshi ask has moved materially beyond the Pro Scalper call',()=>{
+ const signal={entryReference:56};
+ assert.equal(entryPriceMatchesSignal(signal,{downAsk:56},'down'),true);
+ assert.equal(entryPriceMatchesSignal(signal,{downAsk:58},'down'),true);
+ assert.equal(entryPriceMatchesSignal(signal,{downAsk:59},'down'),false);
+ assert.equal(entryPriceMatchesSignal(signal,{downAsk:82},'down'),false);
+ assert.equal(entryPriceMatchesSignal({},{downAsk:56},'down'),false);
+});
+
 test('live modes only adjust screening of already qualified entries',()=>{
  const signal={action:'BUY DOWN',score:65,roundAssessment:{entryQualified:true},entryGate:{finalAction:'BUY DOWN'}};
  assert.equal(qualifiesLiveEntry(signal,'easy'),false);
