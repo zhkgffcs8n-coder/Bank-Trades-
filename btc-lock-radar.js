@@ -108,7 +108,7 @@ async function saveOfficialCall(d){
 window.addEventListener('banktrades:scalper-voice',({detail})=>{if(detail?.stage==='entry'||detail?.stage==='exit')void saveOfficialCall(detail)});
 paintOfficialCalls();
 void migrateLegacyOfficialCalls().then(refreshOfficialCalls);
-setInterval(()=>{if(!document.hidden)void refreshOfficialCalls()},30000);
+setInterval(()=>{if(!document.hidden)void refreshOfficialCalls()},5000);
 const v8Readouts=document.createElement('div');
 const v8Radar=document.createElement('p');
 v8Radar.className='premium-foot';
