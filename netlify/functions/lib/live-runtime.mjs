@@ -80,7 +80,7 @@ export async function runtime(userId){
    championMode:true,waitForDependencies:true,signalStatus:()=>intakeStatus,
    signals:async state=>{
     if(state.protectionOnly===true){intakeStatus='POSITION_PROTECTION_ONLY';return [];}
-    const at=Date.now(),events=Object.values(state.scalperEvents??{}).filter(event=>at>=event.at&&at-event.at<=10000);
+    const at=Date.now(),events=Object.values(state.scalperEvents??{}).filter(event=>at>=event.at&&at-event.at<=60000);
     intakeStatus=events.length?'OFFICIAL_SCALPER_EVENT':'WAITING_FOR_FRESH_OFFICIAL_SCALPER_EVENT';
     return events.filter(event=>!event.action.startsWith('BUY ')||!events.some(exit=>
      !exit.action.startsWith('BUY ')&&exit.ticker===event.ticker&&exit.source===event.source));
