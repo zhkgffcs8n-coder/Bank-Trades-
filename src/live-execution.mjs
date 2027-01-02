@@ -174,7 +174,20 @@ export async function submitIntent({state,client,persist,checkStopped,snapshot,s
   throw Error(stopped?'STOPPED_BEFORE_SUBMISSION':'STALE_BEFORE_SUBMISSION');
  }
  try{const result=await client.create(order);intent.orderId=result.order?.order_id||result.order_id;intent.status='AWAITING_RECONCILIATION';await persist(state);return intent;}
- catch{intent.status='UNKNOWN';state.enabled=false;state.stopped=true;await persist(state);throw Error('ORDER_OUTCOME_UNKNOWN_RECONCILE_REQUIRED');}
+ catch(error){
+  // HTTP 429 is an explicit exchange rejection: no order was accepted.
+  // Release this unsubmitted reservation and let the retained official signal
+  // retry on the next worker tick. A timeout/5xx remains ambiguous and must
+  // keep the trader stopped until the exchange outcome is reconciled.
+  if(error?.message==='KALSHI_HTTP_429'){
+   state.intents=state.intents.filter(item=>item.id!==intent.id);
+   state.spent[day]=Math.max(0,(state.spent[day]||0)-reserve);
+   await persist(state);
+   throw error;
+  }
+  intent.status='UNKNOWN';state.enabled=false;state.stopped=true;await persist(state);
+  throw Error('ORDER_OUTCOME_UNKNOWN_RECONCILE_REQUIRED');
+ }
 }
 export async function emergencyStop({state,client,persist}){
  state.enabled=false;state.stopped=true;await persist(state);
