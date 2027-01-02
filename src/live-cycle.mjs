@@ -143,7 +143,15 @@ export async function runLiveCycle({repo,client,signals,quoteFor,canTrade,champi
    return {status:'ENTRY_SUBMITTED',id:intent.id};
   }
   return waitForDependencies?{status:'ARMED_WAITING',reason:waitingReason,risk}:{status:'MONITORING',risk};
- }catch(e){state.enabled=false;state.stopped=true;state.failure=e.message;await repo.stop();await persist(state);throw e;}
+ }catch(e){
+  // Transient Kalshi rate limits/timeouts are degraded-cycle states, not
+  // operator STOP commands. Keep the manual arm and persisted signal queue
+  // intact so the next event/runner tick can recover. Ambiguous POST outcomes
+  // are already marked UNKNOWN and stopped inside submitIntent and remain so.
+  if(waitForDependencies&&temporaryQuoteError(e))
+   return {status:'ARMED_WAITING',reason:e.message,retryRequired:true};
+  state.enabled=false;state.stopped=true;state.failure=e.message;await repo.stop();await persist(state);throw e;
+ }
  finally{
   // STOP arriving during the exchange request is drained before releasing the lock.
   try{if(await repo.stopped()&&state.intents.length){try{reconcile(state,await accountSnapshot());await persist(state);}catch{}await emergencyStop({state,client,persist});}}finally{await session.release();}
