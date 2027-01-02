@@ -10,8 +10,12 @@ export async function runLiveCycle({repo,client,signals,quoteFor,canTrade,champi
  const session=await repo.acquire(),state=session.state,persist=session.persist;
  const accountSnapshot=()=>client.snapshot({includeTickers:[...new Set((state.intents||[]).map(i=>i.ticker).filter(Boolean))]});
  try{
-  // A stop blocks entries immediately, but does not claim cancellation while an order is unknown.
-  if(await repo.stopped()||state.stopped||!(typeof canTrade==='function'?canTrade(state):canTrade)){
+  // An explicit stop fence remains authoritative. A disarmed strategy with a
+  // verified open position may run exit-only protection, but never new entries.
+  const stopRequested=await repo.stopped();
+  const strategyCanTrade=typeof canTrade==='function'?canTrade(state):canTrade;
+  const protectionOnly=state.protectionOnly===true;
+  if(stopRequested||state.stopped||(!strategyCanTrade&&!protectionOnly)){
    state.enabled=false;state.stopped=true;await persist(state);
    if(!state.intents.length)return {status:'STOPPED',cancelled:true};
    try{reconcile(state,await accountSnapshot());await persist(state);}catch{}
@@ -36,7 +40,8 @@ export async function runLiveCycle({repo,client,signals,quoteFor,canTrade,champi
    throw error;
   }
   const risk=accountRisk(state,snap);state.lastReconciledAt=Date.now();state.risk=risk;await persist(state);
-  const decisions=championMode?await signals(state):null;
+  // Exit-only mode is deliberately unable to consume entry signals.
+  const decisions=championMode&&!state.protectionOnly?await signals(state):null;
   for(const p of risk.open){
    const quote=await safeQuote(quoteFor,p.ticker,waitForDependencies);
    // Missing executable exit liquidity is a degraded monitoring state, not an
@@ -92,7 +97,8 @@ export async function runLiveCycle({repo,client,signals,quoteFor,canTrade,champi
     return {status:'EXIT_SUBMITTED',reason:reason||'RISK_OR_EXPIRY',id:intent.id};
    }
   }
-  if(!state.limits.unlimitedBudgets&&risk.dailyLossCents+risk.openCostCents>=Math.min(state.limits.lossCents,championMode?300:Infinity))return {status:'RISK_LIMIT',risk};
+  if(!state.limits.unlimitedBudgets&&risk.dailyLossCents+risk.openCostCents>=Math.min(state.limits.lossCents,championMode?300:Infinity))return {status:state.protectionOnly?'PROTECTION_ONLY_RISK_LIMIT':'RISK_LIMIT',risk};
+  if(state.protectionOnly)return {status:risk.open.length?'PROTECTION_ONLY_MONITORING':'PROTECTION_ONLY_FLAT',risk};
   if(championMode&&risk.open.length)return {status:'MONITORING',risk};
   if(waitForDependencies&&snap.orders.some(order=>order.status==='resting'))return {status:'ARMED_WAITING',reason:'RESTING_ORDERS_PRESENT'};
   let waitingReason=signalStatus();
