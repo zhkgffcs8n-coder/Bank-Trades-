@@ -449,46 +449,45 @@ pre{white-space:pre-wrap;word-break:break-word;color:#d5e4ff;font-size:12px}
     else if(stableGroup?.key!==groupKey||now-stableGroup.lastAt>5000)stableGroup={key:groupKey,since:now,lastAt:now};
     else stableGroup.lastAt=now;
     const confirmedGroup=stableGroup&&now-stableGroup.since>=1000;
-    const liveCandidates=[];
     const entered = new Set();
-    if (hasMajority && remaining >= 720000 && remaining <= 840000) {
-      for (const row of aligned) {
-        if (positions.has(row.ticker)) continue;
-        const bid = direction > 0 ? row.yesBid : row.noBid;
-        const ask = direction > 0 ? row.yesAsk : row.noAsk;
-        if (ask < 40 || ask > 80 || spread(bid, ask) > 4) continue;
-        const prior = recent.get(row.ticker);
-        const previousAsk = direction > 0 ? prior?.yesAsk : prior?.noAsk;
-        const previousBid = direction > 0 ? prior?.yesBid : prior?.noBid;
-        const askMove = ask - previousAsk;
-        const bidMove = bid - previousBid;
-        if (row.lean === direction) {
-          if (askMove <= -3 && bidMove <= -2) continue;
-        } else {
-          const peers = aligned.filter(peer => peer.ticker !== row.ticker);
-          const followingSide = peers.filter(peer => peer.lean === direction).length;
-          if (followingSide < Math.ceil(peers.length * 0.75) ||
-              !(askMove >= 3 && bidMove >= 2)) continue;
-        }
-        positions.set(row.ticker, { ...row, bid, ask, direction, sell: false,openedAt:now });
-        entered.add(row.ticker);
-
-      }
-    }
-    if(confirmedGroup&&remaining>=720000&&remaining<=840000&&lastCrossRound!==aligned[0].close){
+    // Scan every coin, but only consider the strongest same-direction candidates.
+    // Require broad market agreement, an aligned coin, a fresh improving quote,
+    // and a stable group confirmation before opening ONE paper entry per round.
+    if(confirmedGroup&&hasMajority&&agreement>=Math.ceil(aligned.length*.75)&&
+       remaining>=720000&&remaining<=840000&&lastCrossRound!==aligned[0].close){
+      const candidates=[];
       for(const row of aligned){
-        const position=positions.get(row.ticker),prior=recent.get(row.ticker);
-        if(!position||position.direction!==direction||row.lean!==direction||position.sell||
-          now-position.openedAt>5000||!Number.isFinite(prior?.received)||row.received<=prior.received||now-prior.received>5000)continue;
-        const ask=direction>0?row.yesAsk:row.noAsk,bid=direction>0?row.yesBid:row.noBid;
-        const priorAsk=direction>0?prior.yesAsk:prior.noAsk,priorBid=direction>0?prior.yesBid:prior.noBid;
-        if(ask<40||ask>80||ask>position.ask||spread(bid,ask)>4||ask<priorAsk||bid<priorBid)continue;
-        liveCandidates.push(position);
+        if(positions.has(row.ticker)||row.lean!==direction)continue;
+        const bid=direction>0?row.yesBid:row.noBid;
+        const ask=direction>0?row.yesAsk:row.noAsk;
+        if(!Number.isFinite(bid)||!Number.isFinite(ask)||ask<40||ask>80||spread(bid,ask)>3)continue;
+        const prior=recent.get(row.ticker);
+        const priorAsk=direction>0?prior?.yesAsk:prior?.noAsk;
+        const priorBid=direction>0?prior?.yesBid:prior?.noBid;
+        if(!Number.isFinite(priorAsk)||!Number.isFinite(priorBid)||
+           !Number.isFinite(prior?.received)||now-prior.received>5000||
+           row.received<=prior.received||ask<priorAsk||bid<priorBid)continue;
+        const askMove=ask-priorAsk,bidMove=bid-priorBid;
+        if(askMove<0||bidMove<0)continue;
+        const peers=aligned.filter(peer=>peer.ticker!==row.ticker);
+        const peerAgreement=peers.filter(peer=>peer.lean===direction).length;
+        if(peerAgreement<Math.ceil(peers.length*.75))continue;
+        const spreadPoints=ask-bid;
+        const score=(peerAgreement/Math.max(1,peers.length))*100+
+          Math.min(10,Math.max(0,bidMove))*2+Math.min(10,Math.max(0,askMove))-
+          spreadPoints*4+(row.asset==='BTC'?0.25:0);
+        candidates.push({row,bid,ask,score});
+      }
+      candidates.sort((a,b)=>b.score-a.score|| (a.ask-a.bid)-(b.ask-b.bid));
+      const best=candidates[0];
+      if(best){
+        const position={...best.row,bid:best.bid,ask:best.ask,direction,sell:false,openedAt:now,forwarded:true};
+        positions.set(position.ticker,position);
+        entered.add(position.ticker);
+        lastCrossRound=position.close;
+        forwardCrossCoin(position,'entry');
       }
     }
-    liveCandidates.sort((a,b)=>(a.ask-a.bid)-(b.ask-b.bid)||Number(b.asset==='BTC')-Number(a.asset==='BTC')||b.bid-a.bid);
-    const best=liveCandidates[0];
-    if(best){lastCrossRound=best.close;best.forwarded=true;forwardCrossCoin(best,'entry');}
     const entries = [...positions.values()].map(position => {
       validUntil = Math.min(validUntil, position.close);
       const round = rounds.get(position.close) ?? [];
