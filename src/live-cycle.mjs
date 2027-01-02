@@ -131,6 +131,15 @@ export async function runLiveCycle({repo,client,signals,quoteFor,canTrade,champi
      return {status:'ARMED_WAITING',reason:'ENTRY_ORDER_RECONCILIATION_PENDING',ticker:signal.ticker,orderId:intent.orderId||intent.id,retryRequired:true};
     throw error;
    }
+   // Consume the exact persisted Pro Scalper event only after the exchange
+   // order is accepted and account reconciliation succeeds. If Kalshi is
+   // temporarily rate-limiting snapshots, the event remains queued for the
+   // next worker tick (up to the bounded 60-second recovery window).
+   for(const [key,event] of Object.entries(state.scalperEvents??{})){
+    if(event.ticker===signal.ticker&&event.at===signal.at&&event.action===signal.action&&event.source===(signal.source??'pro-scalper'))
+     delete state.scalperEvents[key];
+   }
+   await persist(state);
    return {status:'ENTRY_SUBMITTED',id:intent.id};
   }
   return waitForDependencies?{status:'ARMED_WAITING',reason:waitingReason,risk}:{status:'MONITORING',risk};
