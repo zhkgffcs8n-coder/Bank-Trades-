@@ -103,7 +103,7 @@ export async function runLiveCycle({repo,client,signals,quoteFor,canTrade,champi
    const entrySide=signal.action==='BUY UP'?'up':'down';
    // The accepted Pro Scalper ask is the execution reference, not merely display telemetry.
    // Never chase a market that has moved more than 2¢ before the fresh Kalshi quote arrives.
-   if(!entryPriceMatchesSignal(signal,quote,entrySide,2)){
+   if(!entryPriceMatchesSignal(signal,quote,entrySide,0)){
     waitingReason='PRO_SCALPER_ENTRY_PRICE_MOVED';continue;
    }
    if(signal.source==='cross-coin'){
@@ -123,7 +123,8 @@ export async function runLiveCycle({repo,client,signals,quoteFor,canTrade,champi
     // delay. Stamp execution freshness only after the current quote and complete
     // account snapshot are ready; retain the original signal time for audit.
     const executionSignal={...signal,proScalperAt:signal.proScalperAt??signal.at,at:Date.now()};
-    intent=await submitIntent({state,client,persist,checkStopped:repo.stopped,snapshot:entrySnapshot,signal:executionSignal,quote,trialCaps:championMode});
+    const entryPriceCents=Number(signal.entryReference??signal.entry);
+    intent=await submitIntent({state,client,persist,checkStopped:repo.stopped,snapshot:entrySnapshot,signal:executionSignal,quote,entryPriceCents,trialCaps:championMode});
    }catch(error){
     if(waitForDependencies&&(temporaryQuoteError(error)||/^KALSHI_HTTP_(400|401|403|404|409|422)$/.test(error?.message||'')))
      return {status:'ARMED_WAITING',reason:error.message,ticker:signal.ticker,retryRequired:true,risk};
