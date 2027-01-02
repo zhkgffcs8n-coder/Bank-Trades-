@@ -443,6 +443,17 @@ pre{white-space:pre-wrap;word-break:break-word;color:#d5e4ff;font-size:12px}
     const agreement = Math.max(up, down);
     const side = direction > 0 ? 'UP' : 'DOWN';
     const hasMajority = aligned.length >= 5 && agreement > aligned.length / 2;
+    // Confirm the Kalshi cross-coin direction against fresh one-second Coinbase spot candles.
+    // Contract entry/exit prices continue to come from Kalshi's live order book.
+    const oneSecondSpot=window.__BANK_TRADES_COIN_1S__||{};
+    const spotAligned=aligned.filter(row=>{
+      const tape=oneSecondSpot[row.asset],bars=tape?.candles||[];
+      if(!Number.isFinite(tape?.lastTradeAt)||now-tape.lastTradeAt>2500||bars.length<5)return false;
+      const recent=bars.slice(-5),first=recent[0]?.close,last=recent.at(-1)?.close;
+      return Number.isFinite(first)&&Number.isFinite(last)&&
+        (direction>0?last>first:last<first);
+    });
+    const oneSecondConfirmed=spotAligned.length>=Math.ceil(aligned.length*.625);
     const remaining = aligned.length ? aligned[0].close - now : 0;
     const groupKey=aligned.length>=5&&aligned.every(row=>Number.isFinite(row.received)&&now>=row.received&&now-row.received<=5000)&&agreement>=Math.ceil(aligned.length*.75)?aligned[0].close+'|'+direction:null;
     if(!groupKey)stableGroup=null;
@@ -451,7 +462,7 @@ pre{white-space:pre-wrap;word-break:break-word;color:#d5e4ff;font-size:12px}
     const confirmedGroup=stableGroup&&now-stableGroup.since>=1000;
     const liveCandidates=[];
     const entered = new Set();
-    if (hasMajority && remaining >= 720000 && remaining <= 840000) {
+    if (hasMajority && oneSecondConfirmed && remaining >= 720000 && remaining <= 840000) {
       for (const row of aligned) {
         if (positions.has(row.ticker)) continue;
         const bid = direction > 0 ? row.yesBid : row.noBid;
@@ -475,7 +486,7 @@ pre{white-space:pre-wrap;word-break:break-word;color:#d5e4ff;font-size:12px}
 
       }
     }
-    if(confirmedGroup&&remaining>=720000&&remaining<=840000&&lastCrossRound!==aligned[0].close){
+    if(confirmedGroup&&oneSecondConfirmed&&remaining>=720000&&remaining<=840000&&lastCrossRound!==aligned[0].close){
       for(const row of aligned){
         const position=positions.get(row.ticker),prior=recent.get(row.ticker);
         if(!position||position.direction!==direction||row.lean!==direction||position.sell||
