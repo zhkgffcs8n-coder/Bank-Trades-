@@ -1,4 +1,4 @@
-import {reconcile,submitIntent,emergencyStop,exitAction} from './live-execution.mjs';
+import {reconcile,submitIntent,emergencyStop,exitAction,entryPriceMatchesSignal} from './live-execution.mjs';
 import {accountRisk} from './live-accounting.mjs';
 // Retry temporary quote-service failures without allowing additional exposure.
 // Authentication and data-integrity failures still trip the execution stop.
@@ -100,6 +100,12 @@ export async function runLiveCycle({repo,client,signals,quoteFor,canTrade,champi
   for(const signal of decisions??await signals()){
    if(!['BUY UP','BUY DOWN'].includes(signal.action)||state.intents.some(i=>i.ticker===signal.ticker&&i.action==='buy'))continue;
    const quote=await safeQuote(quoteFor,signal.ticker,waitForDependencies);if(!quote){waitingReason='ENTRY_QUOTE_UNAVAILABLE';continue;}
+   const entrySide=signal.action==='BUY UP'?'up':'down';
+   // The accepted Pro Scalper ask is the execution reference, not merely display telemetry.
+   // Never chase a market that has moved more than 2¢ before the fresh Kalshi quote arrives.
+   if(!entryPriceMatchesSignal(signal,quote,entrySide,2)){
+    waitingReason='PRO_SCALPER_ENTRY_PRICE_MOVED';continue;
+   }
    if(signal.source==='cross-coin'){
     const remaining=quote.expiresAt-Date.now(),side=signal.action==='BUY UP'?'up':'down';
     const ask=quote[side+'Ask'],bid=quote[side+'Bid'];
