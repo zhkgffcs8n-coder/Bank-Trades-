@@ -46,6 +46,14 @@ export function recordScalperEvent(state, signal, now=Date.now()) {
  return {status:'RECORDED',ticker,side};
 }
 
+export function entryPriceMatchesSignal(signal,quote,side,maxSlippageCents=2){
+ const reference=Number(signal?.entryReference??signal?.entry);
+ const ask=quote?.[side+'Ask'];
+ return ['up','down'].includes(side)&&Number.isFinite(reference)&&reference>0&&reference<100&&
+  Number.isFinite(ask)&&ask>0&&ask<100&&Number.isFinite(maxSlippageCents)&&maxSlippageCents>=0&&
+  ask<=reference+maxSlippageCents;
+}
+
 export function qualifiesLiveEntry(signal,mode='balanced'){
  return Object.hasOwn(ENTRY_MODES,mode)&&signal.roundAssessment?.entryQualified===true&&
   ['BUY UP','BUY DOWN'].includes(signal.action)&&signal.entryGate?.finalAction===signal.action&&
@@ -134,14 +142,14 @@ export function exitAction({entryCents,bidCents,peakCents=entryCents,profitPct,s
  return roi<=-stopPct?'STOP_LOSS':roi>=profitPct?'TAKE_PROFIT':peakCents>=entryCents*(1+trailActivationPct/100)&&bidCents<=peakCents*(1-trailPct/100)?'TRAILING_EXIT':null;
 }
 // persist must use a compare-and-swap transaction. Never retry a timed-out POST.
-export async function submitIntent({state,client,persist,checkStopped,snapshot,signal,quote,action='buy',position,trialCaps=false,now=Date.now(),clock=Date.now}){
+export async function submitIntent({state,client,persist,checkStopped,snapshot,signal,quote,action='buy',position,entryPriceCents,trialCaps=false,now=Date.now(),clock=Date.now}){
  validateLimits(state.limits);
- if(!state.enabled||state.stopped||await checkStopped())throw Error('TRADING_STOPPED');
+ if((!state.enabled&&!(action==='sell'&&state.protectionOnly===true))||state.stopped||await checkStopped())throw Error('TRADING_STOPPED');
  reconcile(state,snapshot,now);
  if(state.intents.some(i=>!['RECONCILED','ABORTED'].includes(i.status)))throw Error('PENDING_INTENT');
  if(!fresh(quote?.at,now)||quote.ticker!==signal?.ticker||!fresh(signal?.at,now)||(!Number.isFinite(quote.expiresAt)||quote.expiresAt<=now))throw Error('STALE_OR_WRONG_MARKET');
  const side=action==='sell'?position?.side:signal.action==='BUY UP'?'up':signal.action==='BUY DOWN'?'down':null;
- const price=action==='buy'?quote[side+'Ask']:quote[side+'Bid'];
+ const price=action==='buy'?(Number.isSafeInteger(entryPriceCents)?entryPriceCents:quote[side+'Ask']):quote[side+'Bid'];
  const orderCap=Math.min(state.limits.orderCents,HARD_RISK_CAPS.orderCents,trialCaps?100:Infinity);
  const entryBudget=Math.min(state.limits.entryAmountCents??2000,orderCap,snapshot.balanceCents);
  const qty=action==='sell'?position?.qty:Math.floor(entryBudget/(price+10));
@@ -160,7 +168,7 @@ export async function submitIntent({state,client,persist,checkStopped,snapshot,s
  if(action==='buy'&&risk.openCostCents+reserve>Math.min(state.limits.exposureCents??10000,HARD_RISK_CAPS.exposureCents,trialCaps?500:Infinity))throw Error('EXPOSURE_LIMIT');
  if(action==='buy'&&quote.expiresAt-now<(signal.source==='cross-coin'?60000:75000))throw Error('LATE_ENTRY');
  const ask=quote[side+'Ask'],bid=quote[side+'Bid'];
- if(action==='buy'&&(!Number.isFinite(ask)||!Number.isFinite(bid)||bid<0||ask>100||ask<bid||ask-bid>5))throw Error('INVALID_SPREAD');
+ if(action==='buy'&&(!Number.isFinite(ask)||!Number.isFinite(bid)||bid<0||ask>100||ask<bid||ask-bid>5||price<ask||price>100))throw Error('INVALID_SPREAD');
  if(action==='buy'&&(reserve>orderCap||reserve+(state.spent[day]||0)>dailyLimit||reserve>snapshot.balanceCents))throw Error('SPENDING_LIMIT');
  // Conservative budget includes a 10-cent per-contract fee reserve and is never released on retries.
  const intent={id:order.client_order_id,ticker:quote.ticker,side,action,qty,priceCents:price,reserve,day,source:signal.source,status:'PREPARED',at:now};

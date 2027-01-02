@@ -69,12 +69,37 @@ export async function createNetlifyTrader(userId) {
         }
       }catch{}
     }
-    const armed=state.manualArmVersion===1&&state.enabled===true&&!await repo.stopped();
-    if (!armed && !(state.intents||[]).length) return heartbeat({status:'STOPPED'});
+    let armed=state.manualArmVersion===1&&state.enabled===true&&!await repo.stopped();
+    // If an entry was filled but the strategy arm was lost, independently
+    // verify the live account before restoring exit-only protection. Never
+    // clear an explicit stop fence or infer a position from local browser data.
+    if(!armed&&state.enabled!==true&&!(await repo.stopped())&&
+       (state.intents||[]).some(i=>i.action==='buy'&&!['RECONCILED','ABORTED'].includes(i.status))){
+      try{
+        const verifyClient=await client(false);
+        const verified=await verifyClient.snapshot({includeTickers:[...new Set((state.intents||[]).map(i=>i.ticker).filter(Boolean))]});
+        if(verified?.complete&&Number.isFinite(verified.at)&&Date.now()-verified.at>=0&&Date.now()-verified.at<=10000){
+          const trial=structuredClone(state);reconcile(trial,verified);
+          const open=accountRisk(trial,verified).open;
+          if(open.length){
+            const recovery=await repo.acquire();
+            try{
+              const live=recovery.state;
+              if(live.enabled!==true&&!(await repo.stopped())){
+                const freshRisk=accountRisk(live,verified);
+                if(freshRisk.open.length){live.protectionOnly=true;live.enabled=false;live.stopped=false;live.lastReconciledAt=verified.at;live.risk=freshRisk;await recovery.persist(live);state=live;}
+              }
+            }finally{await recovery.release();}
+          }
+        }
+      }catch{}
+    }
+    const protectionOnly=state.protectionOnly===true&&state.stopped!==true&&!await repo.stopped();
+    if (!armed && !protectionOnly && !(state.intents||[]).length) return heartbeat({status:'STOPPED'});
     let exchange;
     try { exchange=await client(true); }
     catch(error) { return heartbeat({status:armed?'ARMED_WAITING':'STOPPED',reason:clean(error.message),latencyMs:Date.now()-started}); }
-    const result=await runLiveCycle({repo,client:exchange,canTrade:s=>s.manualArmVersion===1&&s.enabled===true,
+    const result=await runLiveCycle({repo,client:exchange,canTrade:s=>s.manualArmVersion===1&&s.enabled===true||s.protectionOnly===true&&s.stopped!==true,
       championMode:true,waitForDependencies:true,signalStatus:()=> 'NETLIFY_PRO_SCALPER_EVENT',
       signals:async s=>{
         const now=Date.now();

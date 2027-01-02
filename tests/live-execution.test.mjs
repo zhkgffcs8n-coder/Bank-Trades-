@@ -50,6 +50,15 @@ test('Kalshi rate limit retries reads but never order writes',async()=>{
  assert.equal(calls,3);
 });
 
+test('live execution rejects an entry when Kalshi ask has moved materially beyond the Pro Scalper call',()=>{
+ const signal={entryReference:56};
+ assert.equal(entryPriceMatchesSignal(signal,{downAsk:56},'down'),true);
+ assert.equal(entryPriceMatchesSignal(signal,{downAsk:57},'down'),false);
+ assert.equal(entryPriceMatchesSignal(signal,{downAsk:58},'down'),false);
+ assert.equal(entryPriceMatchesSignal(signal,{downAsk:82},'down'),false);
+ assert.equal(entryPriceMatchesSignal({},{downAsk:56},'down'),false);
+});
+
 test('live modes only adjust screening of already qualified entries',()=>{
  const signal={action:'BUY DOWN',score:65,roundAssessment:{entryQualified:true},entryGate:{finalAction:'BUY DOWN'}};
  assert.equal(qualifiesLiveEntry(signal,'easy'),false);
@@ -174,6 +183,15 @@ test('live execution enforces five-position cap even with higher persisted limit
  for(let n=0;n<5;n++)x.snapshot.positions.push({ticker:'OLD-ROUND-'+n,position_fp:'1.00'});
  await assert.rejects(submitIntent(x),/POSITION_LIMIT/);
  assert.equal(x.stats().calls,0);
+});
+
+test('Pro Scalper live entry uses the owner-configured amount instead of the $1 trial cap',async()=>{
+ const order=setup();
+ Object.assign(order.state.limits,{orderCents:10000,entryAmountCents:2500,dailyCents:10000,lossCents:10000,exposureCents:10000});
+ order.quote.upAsk=50;order.quote.upBid=49;
+ const placed=await submitIntent(order);
+ assert.equal(placed.qty,41);
+ assert.equal(placed.reserve,2460);
 });
 
 test('trial entry refuses spending above $5 with a legacy higher daily limit',async()=>{

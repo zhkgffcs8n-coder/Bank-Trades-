@@ -1,4 +1,4 @@
-import {reconcile,submitIntent,emergencyStop,exitAction} from './live-execution.mjs';
+import {reconcile,submitIntent,emergencyStop,exitAction,entryPriceMatchesSignal} from './live-execution.mjs';
 import {accountRisk} from './live-accounting.mjs';
 // Retry temporary quote-service failures without allowing additional exposure.
 // Authentication and data-integrity failures still trip the execution stop.
@@ -10,8 +10,12 @@ export async function runLiveCycle({repo,client,signals,quoteFor,canTrade,champi
  const session=await repo.acquire(),state=session.state,persist=session.persist;
  const accountSnapshot=()=>client.snapshot({includeTickers:[...new Set((state.intents||[]).map(i=>i.ticker).filter(Boolean))]});
  try{
-  // A stop blocks entries immediately, but does not claim cancellation while an order is unknown.
-  if(await repo.stopped()||state.stopped||!(typeof canTrade==='function'?canTrade(state):canTrade)){
+  // An explicit stop fence remains authoritative. A disarmed strategy with a
+  // verified open position may run exit-only protection, but never new entries.
+  const stopRequested=await repo.stopped();
+  const strategyCanTrade=typeof canTrade==='function'?canTrade(state):canTrade;
+  const protectionOnly=state.protectionOnly===true;
+  if(stopRequested||state.stopped||(!strategyCanTrade&&!protectionOnly)){
    state.enabled=false;state.stopped=true;await persist(state);
    if(!state.intents.length)return {status:'STOPPED',cancelled:true};
    try{reconcile(state,await accountSnapshot());await persist(state);}catch{}
@@ -36,7 +40,8 @@ export async function runLiveCycle({repo,client,signals,quoteFor,canTrade,champi
    throw error;
   }
   const risk=accountRisk(state,snap);state.lastReconciledAt=Date.now();state.risk=risk;await persist(state);
-  const decisions=championMode?await signals(state):null;
+  // Exit-only mode is deliberately unable to consume entry signals.
+  const decisions=championMode&&!state.protectionOnly?await signals(state):null;
   for(const p of risk.open){
    const quote=await safeQuote(quoteFor,p.ticker,waitForDependencies);
    // Missing executable exit liquidity is a degraded monitoring state, not an
@@ -92,7 +97,12 @@ export async function runLiveCycle({repo,client,signals,quoteFor,canTrade,champi
     return {status:'EXIT_SUBMITTED',reason:reason||'RISK_OR_EXPIRY',id:intent.id};
    }
   }
-  if(!state.limits.unlimitedBudgets&&risk.dailyLossCents+risk.openCostCents>=Math.min(state.limits.lossCents,championMode?300:Infinity))return {status:'RISK_LIMIT',risk};
+  if(!state.limits.unlimitedBudgets&&risk.dailyLossCents+risk.openCostCents>=Math.min(state.limits.lossCents,championMode?300:Infinity))return {status:state.protectionOnly?'PROTECTION_ONLY_RISK_LIMIT':'RISK_LIMIT',risk};
+  if(state.protectionOnly){
+   if(risk.open.length)return {status:'PROTECTION_ONLY_MONITORING',risk};
+   state.protectionOnly=false;state.enabled=false;state.stopped=true;await persist(state);
+   return {status:'PROTECTION_COMPLETE_FLAT',risk};
+  }
   if(championMode&&risk.open.length)return {status:'MONITORING',risk};
   if(waitForDependencies&&snap.orders.some(order=>order.status==='resting'))return {status:'ARMED_WAITING',reason:'RESTING_ORDERS_PRESENT'};
   let waitingReason=signalStatus();
@@ -100,6 +110,12 @@ export async function runLiveCycle({repo,client,signals,quoteFor,canTrade,champi
   for(const signal of decisions??await signals()){
    if(!['BUY UP','BUY DOWN'].includes(signal.action)||state.intents.some(i=>i.ticker===signal.ticker&&i.action==='buy'))continue;
    const quote=await safeQuote(quoteFor,signal.ticker,waitForDependencies);if(!quote){waitingReason='ENTRY_QUOTE_UNAVAILABLE';continue;}
+   const entrySide=signal.action==='BUY UP'?'up':'down';
+   // The accepted Pro Scalper ask is the execution reference, not merely display telemetry.
+   // Never chase a market that has moved more than 2¢ before the fresh Kalshi quote arrives.
+   if(!entryPriceMatchesSignal(signal,quote,entrySide,0)){
+    waitingReason='PRO_SCALPER_ENTRY_PRICE_MOVED';continue;
+   }
    if(signal.source==='cross-coin'){
     const remaining=quote.expiresAt-Date.now(),side=signal.action==='BUY UP'?'up':'down';
     const ask=quote[side+'Ask'],bid=quote[side+'Bid'];
@@ -117,7 +133,8 @@ export async function runLiveCycle({repo,client,signals,quoteFor,canTrade,champi
     // delay. Stamp execution freshness only after the current quote and complete
     // account snapshot are ready; retain the original signal time for audit.
     const executionSignal={...signal,proScalperAt:signal.proScalperAt??signal.at,at:Date.now()};
-    intent=await submitIntent({state,client,persist,checkStopped:repo.stopped,snapshot:entrySnapshot,signal:executionSignal,quote,trialCaps:championMode});
+    const entryPriceCents=Number(signal.entryReference??signal.entry);
+    intent=await submitIntent({state,client,persist,checkStopped:repo.stopped,snapshot:entrySnapshot,signal:executionSignal,quote,entryPriceCents});
    }catch(error){
     if(waitForDependencies&&(temporaryQuoteError(error)||/^KALSHI_HTTP_(400|401|403|404|409|422)$/.test(error?.message||'')))
      return {status:'ARMED_WAITING',reason:error.message,ticker:signal.ticker,retryRequired:true,risk};
@@ -148,8 +165,15 @@ export async function runLiveCycle({repo,client,signals,quoteFor,canTrade,champi
   // operator STOP commands. Keep the manual arm and persisted signal queue
   // intact so the next event/runner tick can recover. Ambiguous POST outcomes
   // are already marked UNKNOWN and stopped inside submitIntent and remain so.
-  if(waitForDependencies&&temporaryQuoteError(e))
-   return {status:'ARMED_WAITING',reason:e.message,retryRequired:true};
+  // A failed worker cycle is not an operator STOP. Keep the manual arm intact
+  // for recoverable exchange, authentication, quote and reconciliation failures.
+  // submitIntent already sets state.stopped for an ambiguous order POST; that
+  // explicit state remains a hard stop and must be reconciled before restarting.
+  if(waitForDependencies&&state.enabled&&!state.stopped&&!await repo.stopped()){
+   state.lastError=e?.message||'LIVE_CYCLE_FAILED';state.lastErrorAt=Date.now();
+   await persist(state);
+   return {status:'ARMED_WAITING',reason:state.lastError,retryRequired:true};
+  }
   state.enabled=false;state.stopped=true;state.failure=e.message;await repo.stop();await persist(state);throw e;
  }
  finally{

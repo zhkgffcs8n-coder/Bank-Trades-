@@ -1276,12 +1276,19 @@ function mountManualPositionPanel(){
   const stop=document.createElement('button');stop.type='button';stop.id='btPositionProtectionStop';stop.textContent='■ STOP PROTECTION';stop.style.cssText='flex:1;min-width:0;padding:10px 6px;border:2px solid #fb7185;border-radius:12px;background:#4c0519;color:#ffe4e6;font-weight:1000;font-size:13px';
   controls.style.flexWrap='wrap';
   controls.append(authenticate,forceStart,start,stop);
+  const amountRow=document.createElement('div');amountRow.id='btLiveEntryAmountRow';amountRow.style.cssText='display:flex;align-items:end;gap:8px;flex-wrap:wrap;margin:8px 0 10px;padding:10px;border:1px solid #22d3ee;border-radius:10px;background:#082f49';
+  const amountLabel=document.createElement('label');amountLabel.textContent='ENTRY AMOUNT PER TRADE ($)';amountLabel.style.cssText='display:flex;flex-direction:column;gap:5px;flex:1;min-width:140px;color:#bae6fd;font-size:12px;font-weight:1000';
+  const amountInput=document.createElement('input');amountInput.id='btLiveEntryAmount';amountInput.type='number';amountInput.inputMode='decimal';amountInput.min='0.01';amountInput.max='100';amountInput.step='0.01';amountInput.value='20.00';amountInput.style.cssText='width:100%;box-sizing:border-box;padding:10px;border:2px solid #22d3ee;border-radius:8px;background:#0c1b2e;color:#fff;font-size:20px;font-weight:1000';
+  amountLabel.append(amountInput);
+  const saveAmount=document.createElement('button');saveAmount.type='button';saveAmount.id='btSaveLiveEntryAmount';saveAmount.textContent='SAVE AMOUNT';saveAmount.style.cssText='padding:11px 14px;border:2px solid #38bdf8;border-radius:9px;background:#075985;color:#fff;font-weight:1000';
+  const amountStatus=document.createElement('small');amountStatus.id='btLiveEntryAmountStatus';amountStatus.style.cssText='display:block;flex-basis:100%;color:#cbd5e1;font-size:11px';amountStatus.textContent='Amount per Pro Scalper trade · daily spend, loss and exposure limits still apply.';
+  amountRow.append(amountLabel,saveAmount,amountStatus);
   const actionStatus=document.createElement('small');actionStatus.id='btPositionProtectionActionStatus';actionStatus.style.cssText='display:block;margin:5px 0 10px;font-size:11px;color:#cbd5e1';
   const accountHeading=document.createElement('strong');accountHeading.textContent='KALSHI ACCOUNT POSITIONS';accountHeading.style.cssText='display:block;margin:12px 0 6px;font-size:12px;color:#a7f3d0';
   const botPositions=document.createElement('div');botPositions.id='btNetlifyTradePositions';
   const accountList=document.createElement('div');accountList.id='btKalshiAccountPositions';
   const list=document.createElement('div');list.id='btManualPositionRows';
-  panel.append(heading,subtitle,status,liveState,controls,actionStatus,accountHeading,botPositions,accountList,list);
+  panel.append(heading,subtitle,status,liveState,controls,amountRow,actionStatus,accountHeading,botPositions,accountList,list);
   host.prepend(panel);manualPositionPanel=panel;
 
   repaintNetlifyBotTradeView=()=>{
@@ -1332,7 +1339,11 @@ function mountManualPositionPanel(){
         if(response.ok)d=data;else d.manualPositionsError=data.error||'Position-only protection status unavailable';
       }catch(error){d.manualPositionsError=error.message||'Position-only protection status unavailable';}
       netlifyBotTradeView=live.tradeView||null;repaintNetlifyBotTradeView();
-      const fullLive=live.enabled===true,protectionOnly=d.enabled===true&&d.protectionOnly===true;
+      const savedCents=Number(live.limits?.entryAmountCents);
+      const amountInput=$('btLiveEntryAmount'),amountStatus=$('btLiveEntryAmountStatus');
+      if(amountInput&&Number.isFinite(savedCents)&&savedCents>0&&!amountInput.matches(':focus'))amountInput.value=(savedCents/100).toFixed(2);
+      if(amountStatus&&Number.isFinite(savedCents)&&savedCents>0)amountStatus.textContent='Saved per-trade amount: $'+(savedCents/100).toFixed(2)+' · daily spend, loss and exposure limits still apply.';
+      const fullLive=live.enabled===true,protectionOnly=live.protectionOnly===true||d.enabled===true&&d.protectionOnly===true;
       liveTraderEnabled=fullLive;
       forceStart.disabled=false;start.disabled=false;stop.disabled=!fullLive&&!protectionOnly&&!d.busy;
       liveState.textContent=fullLive?'● LIVE · AUTO TRADING ARMED':protectionOnly?'● EXIT-ONLY PROTECTION ARMED':'● AUTO TRADING NOT ARMED';
@@ -1417,9 +1428,27 @@ function mountManualPositionPanel(){
       actionStatus.style.color='#fda4af';
     }finally{authenticate.disabled=false;}
   }
+  async function saveLiveEntryAmount(){
+    const input=$('btLiveEntryAmount'),note=$('btLiveEntryAmountStatus'),button=$('btSaveLiveEntryAmount');
+    const amount=Number(input?.value);
+    if(!Number.isFinite(amount)||amount<0.01||amount>100){if(note)note.textContent='Enter an amount between $0.01 and $100.00.';return false;}
+    const cents=Math.round(amount*100);
+    if(Math.abs(amount*100-cents)>1e-7){if(note)note.textContent='Use an amount with no more than two decimal places.';return false;}
+    button.disabled=true;if(note)note.textContent='Saving $'+(cents/100).toFixed(2)+' per trade…';
+    try{
+      const response=await fetch('/.netlify/functions/netlify-auto-trader-control',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'set-entry-amount',amountCents:cents})});
+      const data=await response.json();if(!response.ok)throw Error(data.error||'HTTP_'+response.status);
+      if(note)note.textContent='SAVED · $'+(data.limits.entryAmountCents/100).toFixed(2)+' per trade. Existing daily and exposure limits remain active.';
+      return true;
+    }catch(error){if(note)note.textContent='SAVE FAILED · '+error.message;return false;}
+    finally{button.disabled=false;}
+  }
   async function forceStartAutoTrading(){
     if(liveTraderEnabled){actionStatus.textContent='LIVE AUTO TRADING IS ALREADY ARMED · waiting for Pro Scalper signals.';actionStatus.style.color='#4ade80';return;}
-    if(!window.confirm('FORCE START LIVE AUTO TRADING? It follows qualified Pro Scalper signals until STOP PROTECTION. Limits remain $1/order, $5 daily spend, $3 daily loss, one open position, $5 maximum exposure.'))return;
+    const amount=Number($('btLiveEntryAmount')?.value);
+    if(!Number.isFinite(amount)||amount<0.01||amount>100){actionStatus.textContent='ENTER A VALID PER-TRADE AMOUNT ($0.01–$100) AND SAVE IT FIRST.';actionStatus.style.color='#fbbf24';return;}
+    if(!window.confirm('START LIVE AUTO TRADING? It follows qualified Pro Scalper signals. Per-trade amount: $'+amount.toFixed(2)+'. Daily spend, loss, exposure and exchange checks remain active.'))return;
+    if(!await saveLiveEntryAmount())return;
     forceStart.disabled=true;start.disabled=true;stop.disabled=true;
     actionStatus.textContent='VERIFYING KALSHI ACCOUNT · checking positions, risk limits and execution lock…';
     const postControl=async(action,extra={})=>{
@@ -1447,6 +1476,7 @@ function mountManualPositionPanel(){
     await refreshProtectionButtons();
   }
   authenticate.addEventListener('click',authenticateKalshi);
+  saveAmount.addEventListener('click',saveLiveEntryAmount);
   forceStart.addEventListener('click',forceStartAutoTrading);
   start.addEventListener('click',()=>protectionAction('protect-start'));
   stop.addEventListener('click',()=>protectionAction('protect-stop'));
