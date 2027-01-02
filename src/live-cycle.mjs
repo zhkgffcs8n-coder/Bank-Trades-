@@ -51,7 +51,7 @@ export async function runLiveCycle({repo,client,signals,quoteFor,canTrade,champi
       ['INCOMPLETE_ACCOUNT_SNAPSHOT','UNRESOLVED_ORDER','FILL_COUNT_MISMATCH','ORDER_NOT_TERMINAL',
        'UNMANAGED_RESTING_ORDER','SETTLEMENT_REVENUE_MISMATCH'].some(code=>(error.message||'').startsWith(code))))
     return {status:'ARMED_WAITING',reason:'ACCOUNT_RECONCILIATION_REQUIRED'};
-   else if(!settlementMismatch||!freshFlat)throw error;
+   else throw error;
   }
   const risk=accountRisk(state,snap);state.lastReconciledAt=Date.now();state.risk=risk;await persist(state);
   const decisions=championMode?await signals(state):null;
