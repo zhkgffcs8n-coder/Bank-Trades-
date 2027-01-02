@@ -121,7 +121,7 @@ export async function createNetlifyTrader(userId) {
     // with bounded backoff while retaining the same idempotent event. Never
     // retry an ambiguous order POST or a post-submit reconciliation result.
     let result=await tick();
-    for(const delay of [750,1500,3000]){
+    // One immediate second cycle is allowed only after a definitive Kalshi 429 rejection / preflight rate limit.\n    // A 429 response confirms the POST was rejected; ambiguous network/5xx outcomes are never replayed.\n    for(const delay of [0,750,1500]){
       if(result?.status!=='ARMED_WAITING'||result?.reason!=='KALSHI_HTTP_429')break;
       await new Promise(resolve=>setTimeout(resolve,delay));
       result=await tick();
