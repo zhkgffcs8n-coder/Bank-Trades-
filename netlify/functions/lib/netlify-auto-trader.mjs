@@ -116,17 +116,11 @@ export async function createNetlifyTrader(userId) {
         return recorded;
       if(recorded.status==='RECORDED')await session.persist(state);
     } finally { await session.release(); }
-    // A just-delivered Pro Scalper BUY gets an immediate execution attempt.
-    // If Kalshi explicitly rate-limits the pre-order account snapshot, retry
-    // with bounded backoff while retaining the same idempotent event. Never
-    // retry an ambiguous order POST or a post-submit reconciliation result.
-    let result=await tick();
-    for(const delay of [750,1500,3000]){
-      if(result?.status!=='ARMED_WAITING'||result?.reason!=='KALSHI_HTTP_429')break;
-      await new Promise(resolve=>setTimeout(resolve,delay));
-      result=await tick();
-    }
-    return result;
+    // A just-delivered Pro Scalper BUY gets one immediate execution cycle.
+    // The Kalshi client itself handles read-only 429 backoff using Retry-After.
+    // Do not replay an entire account snapshot here: doing so creates request
+    // bursts and can amplify the exchange rate limit. Never replay an order POST.
+    return await tick();
   }
   return {db,repo,client,tick,accept,heartbeat};
 }

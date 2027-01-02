@@ -19,7 +19,7 @@ export function kalshiClient(credentials,{fetchImpl=fetch,environment='productio
   for(let attempt=0;;attempt++){
    const response=await fetchImpl(base+path,{method,headers:signedHeaders(credentials,method,path),redirect:'error',signal,...(body?{body:JSON.stringify(body)}:{})});
    if(response.ok)return response.json();
-   if(method!=='GET'||response.status!==429||attempt>=2){
+   if(method!=='GET'||response.status!==429||attempt>=5){
     const error=Error('KALSHI_HTTP_'+response.status);
     const data=typeof response.clone==='function'?await response.clone().json().catch(()=>null):null;
     const code=data?.error?.code,details=data?.error?.details;
@@ -31,7 +31,7 @@ export function kalshiClient(credentials,{fetchImpl=fetch,environment='productio
    }
    const retryAfter=response.headers?.get('retry-after');
    const delay=retryAfter==null?500*2**attempt:/^\d+$/.test(retryAfter)?Number(retryAfter)*1000:Date.parse(retryAfter)-Date.now();
-   if(!Number.isFinite(delay)||delay>2000)throw Error('KALSHI_HTTP_429');
+   if(!Number.isFinite(delay)||delay>15000)throw Error('KALSHI_HTTP_429');
    await response.body?.cancel();
    await new Promise(resolve=>setTimeout(resolve,Math.max(100,delay)));
   }
