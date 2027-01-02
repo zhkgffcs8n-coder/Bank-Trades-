@@ -128,8 +128,8 @@ pre{white-space:pre-wrap;word-break:break-word;color:#d5e4ff;font-size:12px}
 <header><div><div class="brand">BANK <span>TRADES</span> PRO</div><div class="tag">KALSHI • 15-MINUTE INTELLIGENCE</div></div><div id="health" class="pill">CHECKING DATA</div></header>
 <nav class="market-venue-nav" aria-label="Market venue"><a href="/dashboard" aria-current="page">Kalshi</a><a href="/dashboard?venue=polymarket">Polymarket</a></nav>
 <aside class="terminal-sidebar"><div class="sidebar-caption">WORKSPACE</div><nav class="terminal-nav" aria-label="Main navigation"><a href="/">♙ Account &amp; access codes</a><a href="#liveTerminal">◈ Live signals</a><a href="#premiumChart">▥ Charts</a><a href="#pro" data-open-tab="kaibot">♧ KaiBot</a><a href="#pro" data-open-tab="paper">▣ Paper trade</a><a href="#pro" data-open-tab="commodities">◉ Markets</a><a href="#voice">♬ Voice alerts</a><a href="#diagnostics">⚙ Diagnostics</a></nav><div id="sidebarConfidence" class="sidebar-note" style="margin-bottom:16px;border-color:#64748b">
-<b>LIVE COIN CONFIDENCE</b>
-<div style="display:flex;justify-content:space-between;align-items:center;margin:10px 0 4px"><strong id="confidenceAsset" style="font-size:15px">BTC</strong><strong id="confidenceDirection" style="font-size:14px;color:#94a3b8">WAIT</strong></div>
+<b>LIVE UP / DOWN CONFIDENCE</b>
+<div style="display:flex;justify-content:space-between;align-items:center;margin:10px 0 4px"><strong id="confidenceAsset" style="font-size:15px">BTC</strong><strong id="confidenceDirection" style="font-size:14px;color:#94a3b8">WAITING FOR SIGNAL</strong></div>
 <div id="confidencePercent" style="font-size:34px;font-weight:900;line-height:1.2;color:#94a3b8">—</div>
 <div style="height:12px;border-radius:99px;background:#334155;overflow:hidden;margin:10px 0"><div id="confidenceBar" style="height:100%;width:0%;background:#64748b;border-radius:99px;transition:width .25s ease,background .25s ease"></div></div>
 <div id="confidenceStatus" style="font-size:12px;color:#cbd5e1">Waiting for a fresh signal…</div>
@@ -1074,10 +1074,11 @@ function updateSidebarConfidence(){
  const assetEl=document.getElementById('confidenceAsset'),dirEl=document.getElementById('confidenceDirection');
  const pctEl=document.getElementById('confidencePercent'),barEl=document.getElementById('confidenceBar'),statusEl=document.getElementById('confidenceStatus');
  if(!assetEl||!dirEl||!pctEl||!barEl||!statusEl)return;
- assetEl.textContent=asset;dirEl.textContent=valid?direction:'WAIT';dirEl.style.color=color;
- pctEl.textContent=valid?Math.round(score)+'%':'—';pctEl.style.color=color;
+ assetEl.textContent=asset;
+ dirEl.textContent=valid?(direction+' CONFIDENCE'):'WAITING FOR SIGNAL';dirEl.style.color=color;
+ pctEl.textContent=valid?Math.round(score)+'% '+direction:'—';pctEl.style.color=color;
  barEl.style.width=valid?Math.round(score)+'%':'0%';barEl.style.background=color;
- statusEl.textContent=!fresh?'Signal feed stale — waiting for fresh data':!tickerMatches?'Waiting for a signal matching '+asset+' contract':valid?asset+' '+direction+' · signal strength · '+new Date(sharedFetched).toLocaleTimeString():'No qualified '+asset+' UP/DOWN signal right now';
+ statusEl.textContent=!fresh?'Signal feed stale — waiting for fresh data':!tickerMatches?'Waiting for a signal matching '+asset+' contract':valid?asset+' · '+direction+' signal strength · updated '+new Date(sharedFetched).toLocaleTimeString():'No qualified '+asset+' UP/DOWN signal right now';
 }
 window.addEventListener('banktrades:shared-signals',updateSidebarConfidence);
 window.addEventListener('banktrades:select',updateSidebarConfidence);
