@@ -26,7 +26,35 @@ for(const [key,label] of tools){
  button.addEventListener('click',()=>{toggles[key]=!toggles[key];button.style.opacity=toggles[key]?'1':'.42';applyVisibility();});
  controls.append(button);
 }
-root.before(controls);root.after(alerts);alerts.after(indicatorRoot);
+const flipAlert=document.createElement('section');
+flipAlert.setAttribute('aria-live','assertive');
+flipAlert.style.cssText='display:none;width:100%;box-sizing:border-box;margin:10px 0;padding:16px 18px;border:3px solid #facc15;border-radius:14px;background:#241b12;color:#fff;font-size:18px;font-weight:950;letter-spacing:.4px;text-align:center;box-shadow:0 0 22px #facc1570';
+const flipStyle=document.createElement('style');
+flipStyle.textContent='@keyframes btFlipFlash{0%,100%{filter:brightness(1);transform:scale(1)}50%{filter:brightness(1.8);transform:scale(1.012)}}@media(prefers-reduced-motion:no-preference){.bt-flip-flashing{animation:btFlipFlash .65s steps(2,end) infinite}}';
+document.head.append(flipStyle);
+root.before(controls);controls.after(flipAlert);root.after(alerts);alerts.after(indicatorRoot);
+let lastTvDirection=null,lastTvCandleAt=0,flipNotice=null;
+function updateTradingViewFlip(latest){
+ if(!latest||!Number.isFinite(latest.candleCloseAt)||latest.candleCloseAt<=lastTvCandleAt)return;
+ lastTvCandleAt=latest.candleCloseAt;
+ const direction=['UP','DOWN'].includes(latest.direction)?latest.direction:null;
+ if(direction&&lastTvDirection&&direction!==lastTvDirection){
+  const score=direction==='UP'?latest.bullScore:latest.bearScore;
+  flipNotice={direction,score,at:Date.now(),until:Date.now()+12000};
+ }
+ if(direction)lastTvDirection=direction;
+}
+function renderTradingViewFlip(){
+ if(activeMarket.kind!=='crypto'||activeMarket.asset!=='BTC'||!flipNotice||Date.now()>flipNotice.until){
+  flipAlert.style.display='none';flipAlert.classList.remove('bt-flip-flashing');return;
+ }
+ const direction=flipNotice.direction,up=direction==='UP',color=up?'#22c55e':'#ef4444';
+ const positionSide=String(position?.side||'').toUpperCase();
+ const exitWatch=positionSide&&positionSide!==direction;
+ flipAlert.style.display='block';flipAlert.style.borderColor=color;flipAlert.style.background=up?'#052e1b':'#3b0b13';flipAlert.style.boxShadow='0 0 26px '+color+'99';
+ flipAlert.classList.add('bt-flip-flashing');
+ flipAlert.textContent='⚡ TRADINGVIEW EARLY FLIP · '+direction+' · '+(exitWatch?'EXIT WATCH':'ENTRY WATCH')+' · SCORE '+flipNotice.score+'/13 · CHECK KALSHI BID NOW';
+}
 function setStatus(value,good=false){if(status){status.textContent=value;status.style.color=good?'#50e6b4':'#ffd477';}}
 function pill(text,color='#cfe0f5'){
  const p=document.createElement('span');p.textContent=text;p.style.cssText='padding:5px 8px;border:1px solid #30415c;border-radius:8px;color:'+color+';background:#0c192a';alerts.append(p);
@@ -163,7 +191,7 @@ function clearMarketChart(){
  candles?.setData([]);ema9Series?.setData([]);ema21Series?.setData([]);ema50Series?.setData([]);ema200Series?.setData([]);
  vwapSeries?.setData([]);volumeSeries?.setData([]);rsiSeries?.setData([]);macdSeries?.setData([]);
  for(const key of Object.keys(lines)){if(lines[key])candles?.removePriceLine(lines[key]);lines[key]=null;}
- candles?.setMarkers([]);
+ candles?.setMarkers([]);flipNotice=null;lastTvDirection=null;lastTvCandleAt=0;renderTradingViewFlip();
 }
 function selectChartMarket(detail){
  if(!detail||!['crypto','commodity'].includes(detail.kind))return;
@@ -203,6 +231,7 @@ async function poll(){
    const response=await fetch(url,{cache:'no-store',credentials:'same-origin',headers:{'Accept':'application/json'}});
    if(!response.ok)throw Error('TradingView feed HTTP '+response.status);
    const data=await response.json(),latest=data.latest;
+   updateTradingViewFlip(latest);renderTradingViewFlip();
    const added=mergeCandles(data.candles||[]);
    if(candlesData.length)lastCandleAt=candlesData.at(-1).time*1000;
    if(latest&&Number.isFinite(latest.candleCloseAt)){
