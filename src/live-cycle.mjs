@@ -98,7 +98,11 @@ export async function runLiveCycle({repo,client,signals,quoteFor,canTrade,champi
    }
   }
   if(!state.limits.unlimitedBudgets&&risk.dailyLossCents+risk.openCostCents>=Math.min(state.limits.lossCents,championMode?300:Infinity))return {status:state.protectionOnly?'PROTECTION_ONLY_RISK_LIMIT':'RISK_LIMIT',risk};
-  if(state.protectionOnly)return {status:risk.open.length?'PROTECTION_ONLY_MONITORING':'PROTECTION_ONLY_FLAT',risk};
+  if(state.protectionOnly){
+   if(risk.open.length)return {status:'PROTECTION_ONLY_MONITORING',risk};
+   state.protectionOnly=false;state.enabled=false;state.stopped=true;await persist(state);
+   return {status:'PROTECTION_COMPLETE_FLAT',risk};
+  }
   if(championMode&&risk.open.length)return {status:'MONITORING',risk};
   if(waitForDependencies&&snap.orders.some(order=>order.status==='resting'))return {status:'ARMED_WAITING',reason:'RESTING_ORDERS_PRESENT'};
   let waitingReason=signalStatus();
