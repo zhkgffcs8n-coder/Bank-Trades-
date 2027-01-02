@@ -35,11 +35,11 @@ officialCallTracker.append(officialCallSummary,officialCallPanel);
 scalpPrices.after(officialCallTracker);
 let officialCalls=[];
 let officialHistoryReady=false,officialHistoryBusy=false;
-officialCallPanel.style.cssText='padding-top:12px;max-height:320px;overflow-y:auto';
+officialCallPanel.style.cssText='padding-top:12px;height:320px;max-height:320px;overflow-y:scroll;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;scrollbar-width:thin'
 function paintOfficialCalls(){
  const settled=officialCalls.filter(x=>x.result==='WIN'||x.result==='LOSS');
  const wins=settled.filter(x=>x.result==='WIN').length,losses=settled.length-wins;
- officialCallSummary.textContent='WIN / LOSS';
+ officialCallSummary.textContent='WIN / LOSS · '+wins+' W / '+losses+' L · '+settled.length+' TOTAL';
  officialCallPanel.replaceChildren();
  for(const row of settled){
   const line=document.createElement('div');
