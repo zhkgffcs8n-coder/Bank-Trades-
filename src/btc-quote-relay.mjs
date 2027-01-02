@@ -26,7 +26,8 @@ export function createBtcQuoteRelay({origins=['https://neon-gecko-046bff.netlify
   const quote={ticker:update.ticker,yesBid:Math.round(update.yes.price*10000)/100,
    noBid:Math.round(update.no.price*10000)/100,receivedAt:update.receivedAt,eventAt:update.eventAt,expiresAt};
   const old=crossQuotes.get(quote.ticker);
-  if(old&&old.yesBid===quote.yesBid&&old.noBid===quote.noBid&&quote.receivedAt-old.receivedAt<800)return;
+  // Forward every fresh Kalshi order-book update; do not time-throttle unchanged cent-level bids.
+  // receivedAt/eventAt are preserved so consumers can reject stale or out-of-order data.
   crossQuotes.set(quote.ticker,quote);
   for(const response of crossClients)send(response,'quote',quote);
  }
