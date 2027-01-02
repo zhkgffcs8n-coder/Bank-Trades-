@@ -73,7 +73,7 @@ export async function createNetlifyTrader(userId) {
     // If an entry was filled but the strategy arm was lost, independently
     // verify the live account before restoring exit-only protection. Never
     // clear an explicit stop fence or infer a position from local browser data.
-    if(!armed&&state.enabled!==true&&state.stopped!==true&&!(await repo.stopped())&&
+    if(!armed&&state.enabled!==true&&!(await repo.stopped())&&
        (state.intents||[]).some(i=>i.action==='buy'&&!['RECONCILED','ABORTED'].includes(i.status))){
       try{
         const verifyClient=await client(false);
@@ -85,7 +85,7 @@ export async function createNetlifyTrader(userId) {
             const recovery=await repo.acquire();
             try{
               const live=recovery.state;
-              if(live.enabled!==true&&live.stopped!==true&&!(await repo.stopped())){
+              if(live.enabled!==true&&!(await repo.stopped())){
                 const freshRisk=accountRisk(live,verified);
                 if(freshRisk.open.length){live.protectionOnly=true;live.enabled=false;live.stopped=false;live.lastReconciledAt=verified.at;live.risk=freshRisk;await recovery.persist(live);state=live;}
               }
