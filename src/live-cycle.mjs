@@ -103,7 +103,7 @@ export async function runLiveCycle({repo,client,signals,quoteFor,canTrade,champi
    if(signal.source==='cross-coin'){
     const remaining=quote.expiresAt-Date.now(),side=signal.action==='BUY UP'?'up':'down';
     const ask=quote[side+'Ask'],bid=quote[side+'Bid'];
-    if(remaining<60000||remaining>360000||ask<40||ask>80||ask-bid>4){waitingReason='CROSS_COIN_QUOTE_OUTSIDE_LIMITS';continue;}
+    if(remaining<720000||remaining>840000||ask<40||ask>80||ask-bid>4){waitingReason='CROSS_COIN_QUOTE_OUTSIDE_LIMITS';continue;}
    }
    // Pro Scalper is the sole entry authority. Its accepted BUY call triggers an
    // attempt at the current executable Kalshi ask; entryReference is retained

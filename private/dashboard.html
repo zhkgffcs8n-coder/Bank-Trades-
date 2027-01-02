@@ -451,7 +451,7 @@ pre{white-space:pre-wrap;word-break:break-word;color:#d5e4ff;font-size:12px}
     const confirmedGroup=stableGroup&&now-stableGroup.since>=1000;
     const liveCandidates=[];
     const entered = new Set();
-    if (hasMajority && remaining >= 60000 && remaining <= 360000) {
+    if (hasMajority && remaining >= 720000 && remaining <= 840000) {
       for (const row of aligned) {
         if (positions.has(row.ticker)) continue;
         const bid = direction > 0 ? row.yesBid : row.noBid;
@@ -475,7 +475,7 @@ pre{white-space:pre-wrap;word-break:break-word;color:#d5e4ff;font-size:12px}
 
       }
     }
-    if(confirmedGroup&&remaining>=60000&&remaining<=360000&&lastCrossRound!==aligned[0].close){
+    if(confirmedGroup&&remaining>=720000&&remaining<=840000&&lastCrossRound!==aligned[0].close){
       for(const row of aligned){
         const position=positions.get(row.ticker),prior=recent.get(row.ticker);
         if(!position||position.direction!==direction||row.lean!==direction||position.sell||
@@ -521,8 +521,8 @@ pre{white-space:pre-wrap;word-break:break-word;color:#d5e4ff;font-size:12px}
         up + ' favor UP · ' + down + ' favor DOWN');
       return;
     }
-    const wait = remaining > 360000 ? 'Entry window opens at 6 minutes left' :
-      remaining < 60000 ? 'Entry window closed for this round' :
+    const wait = remaining > 840000 ? 'Entry window opens at 14 minutes left' :
+      remaining < 720000 ? 'Opening entry window closed · next round' :
       'Waiting for a 40%–80% buy ask aligned with the group';
     show('WATCH ' + side, agreement + '/' + aligned.length + ' contracts favor ' + side + ' · ' + wait,
       direction > 0 ? 'green' : 'red');
