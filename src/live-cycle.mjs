@@ -124,7 +124,7 @@ export async function runLiveCycle({repo,client,signals,quoteFor,canTrade,champi
     // account snapshot are ready; retain the original signal time for audit.
     const executionSignal={...signal,proScalperAt:signal.proScalperAt??signal.at,at:Date.now()};
     const entryPriceCents=Number(signal.entryReference??signal.entry);
-    intent=await submitIntent({state,client,persist,checkStopped:repo.stopped,snapshot:entrySnapshot,signal:executionSignal,quote,entryPriceCents,trialCaps:championMode});
+    intent=await submitIntent({state,client,persist,checkStopped:repo.stopped,snapshot:entrySnapshot,signal:executionSignal,quote,entryPriceCents});
    }catch(error){
     if(waitForDependencies&&(temporaryQuoteError(error)||/^KALSHI_HTTP_(400|401|403|404|409|422)$/.test(error?.message||'')))
      return {status:'ARMED_WAITING',reason:error.message,ticker:signal.ticker,retryRequired:true,risk};
