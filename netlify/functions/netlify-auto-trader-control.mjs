@@ -4,7 +4,7 @@ import {reconcile,validateLimits,emergencyStop} from '../../src/live-execution.m
 import {accountRisk,confirmedTradeHistory} from '../../src/live-accounting.mjs';
 import {parseLiveQuote} from './lib/live-runtime.mjs';
 
-const CAPS={orderCents:10000,entryAmountCents:2000,dailyCents:10000,lossCents:10000,maxPositions:5,exposureCents:10000};
+const CAPS={orderCents:10000,entryAmountCents:10000,dailyCents:10000,lossCents:10000,maxPositions:5,exposureCents:10000};
 function resetSettlementBlockerWhenFlat(state,snapshot){
  if(!snapshot?.complete||!Number.isFinite(snapshot.at)||Date.now()-snapshot.at<0||Date.now()-snapshot.at>10000||
   !Array.isArray(snapshot.positions)||!Array.isArray(snapshot.orders)||!Array.isArray(snapshot.fills)||!Array.isArray(snapshot.settlements))return false;
@@ -71,7 +71,7 @@ export default async req=>{try{
  if(body.action==='tick')return json(await trader.tick());
  const action=body.action==='force-start'?'start':body.action;
  if(action==='force-flat-check')await repo.stop();
- if(!['start','stop','emergency-stop','configure','reconcile','force-flat-check'].includes(action))fail(400,'Invalid action');
+ if(!['start','stop','emergency-stop','configure','set-entry-amount','reconcile','force-flat-check'].includes(action))fail(400,'Invalid action');
  if(action==='start'&&!['START_REAL_MONEY_WITH_LIMITS','FORCE_START_REAL_MONEY_WITH_LIMITS'].includes(body.confirmation))
   return json({enabled:false,error:'EXPLICIT_LIVE_CONFIRMATION_REQUIRED'},409);
  if(action==='stop'||action==='emergency-stop')await repo.stop();
@@ -107,6 +107,16 @@ export default async req=>{try{
  if(!session)fail(409,'EXECUTION_BUSY');
  try{
   const state=session.state;
+  if(action==='set-entry-amount'){
+   const amountCents=body.amountCents;
+   if(!Number.isSafeInteger(amountCents)||amountCents<1||amountCents>10000)fail(400,'ENTRY_AMOUNT_OUT_OF_RANGE');
+   const limits=capped({...state.limits,entryAmountCents:amountCents});
+   validateLimits(limits);
+   state.limits=limits;
+   await session.persist(state);
+   return json({ok:true,enabled:state.enabled===true&&state.manualArmVersion===1&&!await repo.stopped(),
+    limits:state.limits,amountCents:state.limits.entryAmountCents});
+  }
   if(action==='configure'){
    if(state.enabled||!await repo.stopped())fail(409,'Stop before changing limits');
    const requested=body.limits||{};const limits=capped({...state.limits,...requested});
