@@ -1288,7 +1288,7 @@ function mountManualPositionPanel(){
   const botPositions=document.createElement('div');botPositions.id='btNetlifyTradePositions';
   const accountList=document.createElement('div');accountList.id='btKalshiAccountPositions';
   const list=document.createElement('div');list.id='btManualPositionRows';
-  panel.append(heading,subtitle,status,liveState,controls,actionStatus,accountHeading,botPositions,accountList,list);
+  panel.append(heading,subtitle,status,liveState,controls,amountRow,actionStatus,accountHeading,botPositions,accountList,list);
   host.prepend(panel);manualPositionPanel=panel;
 
   repaintNetlifyBotTradeView=()=>{
