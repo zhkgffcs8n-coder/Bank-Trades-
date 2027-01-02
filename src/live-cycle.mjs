@@ -24,16 +24,34 @@ export async function runLiveCycle({repo,client,signals,quoteFor,canTrade,champi
   }
   if(waitForDependencies&&!snap.complete)return {status:'ARMED_WAITING',reason:'KALSHI_SNAPSHOT_INCOMPLETE'};
   try{reconcile(state,snap);}catch(error){
-   // Manual owner START may arm the strategy while a historical account
-   // mismatch is being reviewed. Never submit entries against unreconciled
-   // positions or settlements: keep the worker armed but waiting for the
-   // explicit owner VERIFY ACCOUNT & FILLS action to resolve the discrepancy.
-   if(waitForDependencies&&(error.settlementMismatch||error.settlementRevenueMismatch||error.positionMismatch||
+   // A stale settlement ledger must not strand an already-armed trader when
+   // Kalshi's fresh, complete snapshot independently proves the account is
+   // flat and has no resting orders. Archive the old bot intents and preserve
+   // their raw evidence; do not clear the live Pro Scalper signal queue or
+   // change the existing manual arm/stop fence.
+   const settlementMismatch=error?.message==='SETTLEMENT_MISMATCH'||
+    error?.message==='SETTLEMENT_REVENUE_MISMATCH';
+   const freshFlat= snap?.complete===true&&Number.isFinite(snap.at)&&Date.now()-snap.at>=0&&Date.now()-snap.at<=10000&&
+    Array.isArray(snap.positions)&&Array.isArray(snap.orders)&&Array.isArray(snap.fills)&&Array.isArray(snap.settlements)&&
+    snap.positions.every(p=>Math.abs(Number(p.position_fp??p.position))<=1e-7)&&
+    snap.orders.every(o=>o.status!=='resting');
+   if(waitForDependencies&&settlementMismatch&&freshFlat){
+    const prior=Array.isArray(state.intents)?state.intents:[];
+    state.archivedIntents=[...(state.archivedIntents||[]),...prior];
+    state.evidence=structuredClone({orders:snap.orders.filter(o=>['executed','canceled'].includes(o.status)),
+     fills:snap.fills,settlements:snap.settlements});
+    state.intents=[];
+    state.risk={day:new Date().toISOString().slice(0,10),
+     dailyLossCents:state.risk?.dailyLossCents??0,openCostCents:0,open:[]};
+    state.lastReconciledAt=snap.at;
+    state.riskArchiveCutoffAt=snap.at;
+    await persist(state);
+   }else if(waitForDependencies&&(error.settlementMismatch||error.settlementRevenueMismatch||error.positionMismatch||
       /^POSITION_(?:MISMATCH|MISSING)_/.test(error.message||'')||
       ['INCOMPLETE_ACCOUNT_SNAPSHOT','UNRESOLVED_ORDER','FILL_COUNT_MISMATCH','ORDER_NOT_TERMINAL',
        'UNMANAGED_RESTING_ORDER','SETTLEMENT_REVENUE_MISMATCH'].some(code=>(error.message||'').startsWith(code))))
     return {status:'ARMED_WAITING',reason:'ACCOUNT_RECONCILIATION_REQUIRED'};
-   throw error;
+   else if(!settlementMismatch||!freshFlat)throw error;
   }
   const risk=accountRisk(state,snap);state.lastReconciledAt=Date.now();state.risk=risk;await persist(state);
   const decisions=championMode?await signals(state):null;
