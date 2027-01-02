@@ -49,11 +49,9 @@ function renderTradingViewFlip(){
   flipAlert.style.display='none';flipAlert.classList.remove('bt-flip-flashing');return;
  }
  const direction=flipNotice.direction,up=direction==='UP',color=up?'#22c55e':'#ef4444';
- const positionSide=String(position?.side||'').toUpperCase();
- const exitWatch=positionSide&&positionSide!==direction;
  flipAlert.style.display='block';flipAlert.style.borderColor=color;flipAlert.style.background=up?'#052e1b':'#3b0b13';flipAlert.style.boxShadow='0 0 26px '+color+'99';
  flipAlert.classList.add('bt-flip-flashing');
- flipAlert.textContent='⚡ TRADINGVIEW EARLY FLIP · '+direction+' · '+(exitWatch?'EXIT WATCH':'ENTRY WATCH')+' · SCORE '+flipNotice.score+'/13 · CHECK KALSHI BID NOW';
+ flipAlert.textContent='⚡ TRADINGVIEW FLIPPED '+direction+' · '+(up?'GREEN UP SIGNAL':'RED DOWN SIGNAL')+' · SCORE '+(Number.isFinite(Number(flipNotice.score))?Math.round(Number(flipNotice.score))+'/13':'N/A')+' · CHECK KALSHI BID / OPEN POSITION';
 }
 function setStatus(value,good=false){if(status){status.textContent=value;status.style.color=good?'#50e6b4':'#ffd477';}}
 function pill(text,color='#cfe0f5'){
