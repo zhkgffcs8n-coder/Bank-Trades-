@@ -21,10 +21,8 @@ export default async function(req){
     }
    }
    entries.sort((a,b)=>Number(b.row.at)-Number(a.row.at));
-   // User-requested clean restart: retain only the five most recent trades.
-   const stale=entries.slice(5);
-   for(const item of stale)await store.delete(item.key);
-   return json({records:entries.slice(0,5).map(item=>item.row),complete:true,retained:Math.min(entries.length,5),pruned:stale.length});
+   // Preserve the complete per-user ledger. Never prune settled or pending Pro Scalper records.
+   return json({records:entries.map(item=>item.row),complete:true,retained:entries.length,pruned:0});
   }
   sameOrigin(req);
   const raw=await req.text();if(raw.length>4000)fail(413,'Record too large');
