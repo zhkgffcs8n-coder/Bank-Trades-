@@ -1766,10 +1766,15 @@ if(amountInput&&ownerAmount){amountInput.value=ownerAmount.value||amountInput.va
 if(saveAmount&&amountInput&&ownerAmount&&saveLimits){
  saveAmount.addEventListener('click',()=>{
   const amount=Number(amountInput.value);
-  if(!Number.isFinite(amount)||amount<0.01||amount>100){$('proScalperEntryAmountNote').textContent='Enter an amount from $0.01 to $100.';return;}
+  const note=$('proScalperEntryAmountNote');
+  if(!Number.isFinite(amount)||amount<0.01||amount>100){if(note)note.textContent='Enter an amount from $0.01 to $100.';return;}
   ownerAmount.value=amount.toFixed(2);
   saveAmount.disabled=true;
-  $('proScalperEntryAmountNote').textContent='Saving 
+  if(note)note.textContent='Saving $'+amount.toFixed(2)+' per trade…';
+  saveLimits.click();
+  setTimeout(()=>{saveAmount.disabled=false;if(note)note.textContent='Amount submitted to live execution settings. Confirm the saved value in Owner live execution status.';},1200);
+ });
+}
 let busy=false,apiConnected=null,apiCheckBusy=false,apiReason='';
 const apiStatus=$('exchangeExitApiStatus'),apiConnect=$('exchangeExitApiConnect');
 const money=c=>Number.isFinite(Number(c))?(Number(c)/100).toLocaleString(undefined,{style:'currency',currency:'USD'}):'—';
