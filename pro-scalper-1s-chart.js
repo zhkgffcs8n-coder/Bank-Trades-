@@ -279,7 +279,111 @@ async function poll(){
    mergeCandles(rows);lastCandleAt=(candlesData.at(-1)?.time||0)*1000;updateMarkers();
    setStatus(activeMarket.asset+' · 1S SPOT LIVE · '+age+'ms',true);
    note.textContent='Coinbase Advanced Trade live trades · 1-second '+activeMarket.asset+'-USD candles · '+candlesData.length+' bars · secondary spot confirmation; Kalshi contract bids remain the executable prices.';
-   alerts.replaceChildren();const last=candlesData.at(-1);if(last)pill(activeMarket.asset+'   }else{
+   alerts.replaceChildren();const last=candlesData.at(-1);if(last)pill(activeMarket.asset+' 
+   nextDelay=15000;
+   if(!commodityTicker||Date.now()-commodityDiscoveryAt>60000){commodityTicker=await fetchCommodityTicker(activeMarket.asset);commodityDiscoveryAt=Date.now();}
+   const response=await fetch('/api/data?mode=market-candles&ticker='+encodeURIComponent(commodityTicker),{cache:'no-store'});
+   if(!response.ok)throw Error(activeMarket.asset+' contract candle HTTP '+response.status);
+   const data=await response.json();
+   const rows=(data.candles||[]).map(x=>({candleCloseAt:Number(x.end_period_ts)*1000,open:Number(x.open),high:Number(x.high),low:Number(x.low),close:Number(x.close),volume:Number(x.volume)}));
+   mergeCandles(rows);lastCandleAt=(candlesData.at(-1)?.time||0)*1000;updateMarkers();
+   const age=Date.now()-Date.parse(data.fetched_at||'');
+   setStatus(Number.isFinite(age)&&age<30000?activeMarket.asset+' · KALSHI CONTRACT LIVE':'CONTRACT FEED STALE',Number.isFinite(age)&&age<30000);
+   note.textContent=activeMarket.asset+' · '+commodityTicker+' · YES-bid contract candles, not underlying commodity spot price and not an official Pro Scalper call.';
+   alerts.replaceChildren();const last=candlesData.at(-1);if(last)pill(activeMarket.asset+' YES BID '+(last.close*100).toFixed(1)+'¢');
+   pill('KALSHI CONTRACT · RESEARCH ONLY','#ffd477');
+  }
+ }catch(error){
+  setStatus('MARKET FEED ERROR · RETRYING');
+  note.textContent=String(error?.message||error);
+ }finally{pollBusy=false;pollTimer=setTimeout(poll,nextDelay);}
+}
+function mount(){
+ try{
+  chart=LightweightCharts.createChart(root,{width:Math.max(320,root.clientWidth||320),height:380,layout:{background:{color:'#071426'},textColor:'#b9cbe3'},grid:{vertLines:{color:'#1c2b40'},horzLines:{color:'#1c2b40'}},rightPriceScale:{borderColor:'#30415c'},timeScale:{timeVisible:true,secondsVisible:true,borderColor:'#30415c'},crosshair:{mode:0}});
+  candles=chart.addCandlestickSeries({upColor:'#35dda0',downColor:'#ff6b7f',borderUpColor:'#35dda0',borderDownColor:'#ff6b7f',wickUpColor:'#35dda0',wickDownColor:'#ff6b7f'});
+  ema9Series=chart.addLineSeries({color:'#ffd166',lineWidth:1,title:'EMA 9'});ema21Series=chart.addLineSeries({color:'#ff8a65',lineWidth:2,title:'EMA 21'});
+  ema50Series=chart.addLineSeries({color:'#8b9cff',lineWidth:1,title:'EMA 50'});ema200Series=chart.addLineSeries({color:'#d58cff',lineWidth:2,title:'EMA 200'});
+  vwapSeries=chart.addLineSeries({color:'#65d8ff',lineWidth:2,lineStyle:2,title:'VWAP'});
+  volumeSeries=chart.addHistogramSeries({priceFormat:{type:'volume'},priceScaleId:'volume',lastValueVisible:false,priceLineVisible:false});
+  chart.priceScale('volume').applyOptions({scaleMargins:{top:0.86,bottom:0},visible:false});
+  rsiChart=LightweightCharts.createChart(indicatorRoot,{width:Math.max(320,indicatorRoot.clientWidth||320),height:145,layout:{background:{color:'#071426'},textColor:'#9fb5d4'},grid:{vertLines:{color:'#1c2b40'},horzLines:{color:'#1c2b40'}},rightPriceScale:{borderColor:'#30415c'},timeScale:{timeVisible:true,secondsVisible:true,borderColor:'#30415c'}});
+  rsiSeries=rsiChart.addLineSeries({color:'#c084fc',lineWidth:2,title:'RSI 14',priceScaleId:'right'});
+  rsiSeries.createPriceLine({price:70,color:'#ff8091',lineStyle:2,lineWidth:1,axisLabelVisible:true,title:'70'});
+  rsiSeries.createPriceLine({price:30,color:'#50e6b4',lineStyle:2,lineWidth:1,axisLabelVisible:true,title:'30'});
+  macdSeries=rsiChart.addLineSeries({color:'#65d8ff',lineWidth:1,title:'MACD histogram',priceScaleId:'macd'});
+  rsiChart.priceScale('macd').applyOptions({visible:false,scaleMargins:{top:.15,bottom:.15}});
+  if(typeof ResizeObserver!=='undefined'){
+   new ResizeObserver(()=>{const w=root.clientWidth;if(w>0)chart.applyOptions({width:w});const iw=indicatorRoot.clientWidth;if(iw>0)rsiChart.applyOptions({width:iw});}).observe(root);
+  }
+  setStatus('CHART READY · AUTHENTICATING TRADINGVIEW FEED',true);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden){clearTimeout(pollTimer);poll();}else clearTimeout(pollTimer);});
+  poll();
+ }catch(error){setStatus('CHART ERROR · '+(error?.message||String(error)));note.textContent='Chart initialization failed: '+String(error?.message||error);}
+}
+function loadLibrary(){
+ if(window.LightweightCharts){mount();return;}
+ setStatus('LOADING ADVANCED CHART');
+ const next=()=>{if(libraryIndex>=libraries.length){setStatus('CHART LIBRARY BLOCKED');note.textContent='Allow the chart library CDN and refresh.';return;}
+  const script=document.createElement('script');script.src=libraries[libraryIndex++];script.onload=()=>window.LightweightCharts?mount():next();script.onerror=next;document.head.append(script);
+ };next();
+}
+loadLibrary();
+})();+last.close.toLocaleString('en-US',{maximumFractionDigits:6}));
+   pill('1-SECOND SPOT · COINBASE','#ffd477');
+  }else{
+   nextDelay=15000;
+   if(!commodityTicker||Date.now()-commodityDiscoveryAt>60000){commodityTicker=await fetchCommodityTicker(activeMarket.asset);commodityDiscoveryAt=Date.now();}
+   const response=await fetch('/api/data?mode=market-candles&ticker='+encodeURIComponent(commodityTicker),{cache:'no-store'});
+   if(!response.ok)throw Error(activeMarket.asset+' contract candle HTTP '+response.status);
+   const data=await response.json();
+   const rows=(data.candles||[]).map(x=>({candleCloseAt:Number(x.end_period_ts)*1000,open:Number(x.open),high:Number(x.high),low:Number(x.low),close:Number(x.close),volume:Number(x.volume)}));
+   mergeCandles(rows);lastCandleAt=(candlesData.at(-1)?.time||0)*1000;updateMarkers();
+   const age=Date.now()-Date.parse(data.fetched_at||'');
+   setStatus(Number.isFinite(age)&&age<30000?activeMarket.asset+' · KALSHI CONTRACT LIVE':'CONTRACT FEED STALE',Number.isFinite(age)&&age<30000);
+   note.textContent=activeMarket.asset+' · '+commodityTicker+' · YES-bid contract candles, not underlying commodity spot price and not an official Pro Scalper call.';
+   alerts.replaceChildren();const last=candlesData.at(-1);if(last)pill(activeMarket.asset+' YES BID '+(last.close*100).toFixed(1)+'¢');
+   pill('KALSHI CONTRACT · RESEARCH ONLY','#ffd477');
+  }
+ }catch(error){
+  setStatus('MARKET FEED ERROR · RETRYING');
+  note.textContent=String(error?.message||error);
+ }finally{pollBusy=false;pollTimer=setTimeout(poll,nextDelay);}
+}
+function mount(){
+ try{
+  chart=LightweightCharts.createChart(root,{width:Math.max(320,root.clientWidth||320),height:380,layout:{background:{color:'#071426'},textColor:'#b9cbe3'},grid:{vertLines:{color:'#1c2b40'},horzLines:{color:'#1c2b40'}},rightPriceScale:{borderColor:'#30415c'},timeScale:{timeVisible:true,secondsVisible:true,borderColor:'#30415c'},crosshair:{mode:0}});
+  candles=chart.addCandlestickSeries({upColor:'#35dda0',downColor:'#ff6b7f',borderUpColor:'#35dda0',borderDownColor:'#ff6b7f',wickUpColor:'#35dda0',wickDownColor:'#ff6b7f'});
+  ema9Series=chart.addLineSeries({color:'#ffd166',lineWidth:1,title:'EMA 9'});ema21Series=chart.addLineSeries({color:'#ff8a65',lineWidth:2,title:'EMA 21'});
+  ema50Series=chart.addLineSeries({color:'#8b9cff',lineWidth:1,title:'EMA 50'});ema200Series=chart.addLineSeries({color:'#d58cff',lineWidth:2,title:'EMA 200'});
+  vwapSeries=chart.addLineSeries({color:'#65d8ff',lineWidth:2,lineStyle:2,title:'VWAP'});
+  volumeSeries=chart.addHistogramSeries({priceFormat:{type:'volume'},priceScaleId:'volume',lastValueVisible:false,priceLineVisible:false});
+  chart.priceScale('volume').applyOptions({scaleMargins:{top:0.86,bottom:0},visible:false});
+  rsiChart=LightweightCharts.createChart(indicatorRoot,{width:Math.max(320,indicatorRoot.clientWidth||320),height:145,layout:{background:{color:'#071426'},textColor:'#9fb5d4'},grid:{vertLines:{color:'#1c2b40'},horzLines:{color:'#1c2b40'}},rightPriceScale:{borderColor:'#30415c'},timeScale:{timeVisible:true,secondsVisible:true,borderColor:'#30415c'}});
+  rsiSeries=rsiChart.addLineSeries({color:'#c084fc',lineWidth:2,title:'RSI 14',priceScaleId:'right'});
+  rsiSeries.createPriceLine({price:70,color:'#ff8091',lineStyle:2,lineWidth:1,axisLabelVisible:true,title:'70'});
+  rsiSeries.createPriceLine({price:30,color:'#50e6b4',lineStyle:2,lineWidth:1,axisLabelVisible:true,title:'30'});
+  macdSeries=rsiChart.addLineSeries({color:'#65d8ff',lineWidth:1,title:'MACD histogram',priceScaleId:'macd'});
+  rsiChart.priceScale('macd').applyOptions({visible:false,scaleMargins:{top:.15,bottom:.15}});
+  if(typeof ResizeObserver!=='undefined'){
+   new ResizeObserver(()=>{const w=root.clientWidth;if(w>0)chart.applyOptions({width:w});const iw=indicatorRoot.clientWidth;if(iw>0)rsiChart.applyOptions({width:iw});}).observe(root);
+  }
+  setStatus('CHART READY · AUTHENTICATING TRADINGVIEW FEED',true);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden){clearTimeout(pollTimer);poll();}else clearTimeout(pollTimer);});
+  poll();
+ }catch(error){setStatus('CHART ERROR · '+(error?.message||String(error)));note.textContent='Chart initialization failed: '+String(error?.message||error);}
+}
+function loadLibrary(){
+ if(window.LightweightCharts){mount();return;}
+ setStatus('LOADING ADVANCED CHART');
+ const next=()=>{if(libraryIndex>=libraries.length){setStatus('CHART LIBRARY BLOCKED');note.textContent='Allow the chart library CDN and refresh.';return;}
+  const script=document.createElement('script');script.src=libraries[libraryIndex++];script.onload=()=>window.LightweightCharts?mount():next();script.onerror=next;document.head.append(script);
+ };next();
+}
+loadLibrary();
+})();+last.close.toLocaleString('en-US',{maximumFractionDigits:6}));
+   pill('1-SECOND SPOT · COINBASE','#ffd477');
+  }else{
    nextDelay=15000;
    if(!commodityTicker||Date.now()-commodityDiscoveryAt>60000){commodityTicker=await fetchCommodityTicker(activeMarket.asset);commodityDiscoveryAt=Date.now();}
    const response=await fetch('/api/data?mode=market-candles&ticker='+encodeURIComponent(commodityTicker),{cache:'no-store'});
