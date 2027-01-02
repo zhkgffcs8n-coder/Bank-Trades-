@@ -119,7 +119,7 @@ export async function runLiveCycle({repo,client,signals,quoteFor,canTrade,champi
     const executionSignal={...signal,proScalperAt:signal.proScalperAt??signal.at,at:Date.now()};
     intent=await submitIntent({state,client,persist,checkStopped:repo.stopped,snapshot:entrySnapshot,signal:executionSignal,quote,trialCaps:championMode});
    }catch(error){
-    if(waitForDependencies&&temporaryQuoteError(error))
+    if(waitForDependencies&&(temporaryQuoteError(error)||/^KALSHI_HTTP_(400|401|403|404|409|422)$/.test(error?.message||'')))
      return {status:'ARMED_WAITING',reason:error.message,ticker:signal.ticker,retryRequired:true,risk};
     if(!waitForDependencies||!['POSITION_LIMIT','DAILY_LOSS_LIMIT','EXPOSURE_LIMIT','SPENDING_LIMIT',
      'LATE_ENTRY','INVALID_SPREAD','STALE_OR_WRONG_MARKET','STALE_BEFORE_SUBMISSION'].includes(error.message))throw error;
