@@ -1154,10 +1154,6 @@ function scalpVoiceFlip(position,quote){
 }
 const lastKaibotSignalAt=new Map();
 function forwardOfficialScalperSignal(position,stage,action,bid){
-  // BTC's server-side shared-call endpoint is the sole canonical author and
-  // delivery path for this ticker. Do not race it with a browser-local signal
-  // calculated from a separate quote/candle snapshot.
-  if(position?.ticker?.startsWith('KXBTC15M-'))return;
   if(typeof fetch!=='function'||typeof window==='undefined'||!window.location?.origin)return;
   if(!position||!Number.isFinite(position.entry)||
      (stage==='exit'&&(!Number.isFinite(bid)||bid<=0||bid>100)))return;
@@ -1341,24 +1337,6 @@ async function publishSharedBtcCall(proposal){
 }
 function scalp(market,left,side,strong,quotes,feed,evidence){
   const ticker=market.ticker;
-  // BTC display and execution must follow only the server-authored Pro Scalper call.
-  // Never create a browser-local BTC entry or exit from a separate quote snapshot.
-  if(selectedCoin==='BTC'){
-    const official=positions.get('BTC');
-    if(!official||official.ticker!==ticker||official.expiresAt<=scalpNow('BTC')){
-      showScalp(feed?.enabled
-        ?'WAITING · Awaiting fresh TradingView BTC 1s server-authored Pro Scalper call'
-        :'WAITING · Official Pro Scalper is evaluating this round');
-      return;
-    }
-    // Keep the original official entry ask visible during HOLD and exit calls.
-    // The BTC-only rendering branch previously updated the call label but skipped
-    // the shared BUY IN · ASK / CASH OUT panel, leaving the entry price blank.
-    paintScalpPrices(official,official.exit);
-    showScalp((official.exit||('HOLD '+official.side.toUpperCase()))+' · Following the official Pro Scalper call',
-      official.exit?official.side:null,official.ticker);
-    return;
-  }
   let entered=false;
   let tracked=positions.get(selectedCoin);
   if(tracked?.ticker!==ticker)tracked=null;
