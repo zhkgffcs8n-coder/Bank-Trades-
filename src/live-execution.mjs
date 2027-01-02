@@ -144,7 +144,7 @@ export function exitAction({entryCents,bidCents,peakCents=entryCents,profitPct,s
 // persist must use a compare-and-swap transaction. Never retry a timed-out POST.
 export async function submitIntent({state,client,persist,checkStopped,snapshot,signal,quote,action='buy',position,entryPriceCents,trialCaps=false,now=Date.now(),clock=Date.now}){
  validateLimits(state.limits);
- if(!state.enabled||state.stopped||await checkStopped())throw Error('TRADING_STOPPED');
+ if((!state.enabled&&!(action==='sell'&&state.protectionOnly===true))||state.stopped||await checkStopped())throw Error('TRADING_STOPPED');
  reconcile(state,snapshot,now);
  if(state.intents.some(i=>!['RECONCILED','ABORTED'].includes(i.status)))throw Error('PENDING_INTENT');
  if(!fresh(quote?.at,now)||quote.ticker!==signal?.ticker||!fresh(signal?.at,now)||(!Number.isFinite(quote.expiresAt)||quote.expiresAt<=now))throw Error('STALE_OR_WRONG_MARKET');
