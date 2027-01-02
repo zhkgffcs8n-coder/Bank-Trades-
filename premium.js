@@ -1342,7 +1342,8 @@ function mountManualPositionPanel(){
       const savedCents=Number(live.limits?.entryAmountCents);
       const amountInput=$('btLiveEntryAmount'),amountStatus=$('btLiveEntryAmountStatus');
       if(amountInput&&Number.isFinite(savedCents)&&savedCents>0&&!amountInput.matches(':focus'))amountInput.value=(savedCents/100).toFixed(2);
-      if(amountStatus&&Number.isFinite(savedCents)&&savedCents>0)amountStatus.textContent='Saved per-trade amount: 
+      if(amountStatus&&Number.isFinite(savedCents)&&savedCents>0)amountStatus.textContent='Saved per-trade amount: $'+(savedCents/100).toFixed(2)+' · daily spend, loss and exposure limits still apply.';
+      const fullLive=live.enabled===true,protectionOnly=d.enabled===true&&d.protectionOnly===true;
       liveTraderEnabled=fullLive;
       forceStart.disabled=false;start.disabled=false;stop.disabled=!fullLive&&!protectionOnly&&!d.busy;
       liveState.textContent=fullLive?'● LIVE · AUTO TRADING ARMED':protectionOnly?'● EXIT-ONLY PROTECTION ARMED':'● AUTO TRADING NOT ARMED';
