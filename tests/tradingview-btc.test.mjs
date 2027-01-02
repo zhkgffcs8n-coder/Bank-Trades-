@@ -165,3 +165,13 @@ test('accepted Pro Scalper entries remain retryable until round expiry, not only
   assert.match(trader, /Number\.isFinite\(e\.expiresAt\)&&now<e\.expiresAt/);
   assert.doesNotMatch(trader, /now-e\.receivedAt<=30000/);
 });
+
+
+test('BTC Pro Scalper strategy entries are forwarded instead of being suppressed by the shared-call adapter', () => {
+  const radar = readFileSync(new URL('../btc-lock-radar.js', import.meta.url), 'utf8');
+  const forward = radar.slice(radar.indexOf('function forwardOfficialScalperSignal'), radar.indexOf('function showScalp'));
+  assert.doesNotMatch(forward, /if\s*\(position\?\.ticker\?\.startsWith\(['"]KXBTC15M-/);
+  const strategy = radar.slice(radar.indexOf('function scalp(market'), radar.indexOf('const refresh'));
+  assert.doesNotMatch(strategy, /Awaiting fresh TradingView BTC 1s server-authored Pro Scalper call/);
+  assert.match(strategy, /forwardOfficialScalperSignal\(tracked,'entry','BUY'\)/);
+});
