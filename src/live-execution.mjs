@@ -179,7 +179,13 @@ export async function submitIntent({state,client,persist,checkStopped,snapshot,s
   // Release this unsubmitted reservation and let the retained official signal
   // retry on the next worker tick. A timeout/5xx remains ambiguous and must
   // keep the trader stopped until the exchange outcome is reconciled.
-  if(error?.message==='KALSHI_HTTP_429'){
+  const rejected=/^KALSHI_HTTP_(\d{3})$/.exec(error?.message||'');
+  const status=rejected?Number(rejected[1]):null;
+  // A received 4xx response (except timeout/early-data) is a definite
+  // exchange rejection, not an ambiguous order. Release the reservation and
+  // let the armed worker report/wait for the specific fix. Never retry a POST
+  // whose outcome is unknown (network failure, timeout, or 5xx).
+  if(status>=400&&status<500&&![408,425].includes(status)){
    state.intents=state.intents.filter(item=>item.id!==intent.id);
    state.spent[day]=Math.max(0,(state.spent[day]||0)-reserve);
    await persist(state);
