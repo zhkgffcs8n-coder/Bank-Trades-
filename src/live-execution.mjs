@@ -46,6 +46,14 @@ export function recordScalperEvent(state, signal, now=Date.now()) {
  return {status:'RECORDED',ticker,side};
 }
 
+export function entryPriceMatchesSignal(signal,quote,side,maxSlippageCents=2){
+ const reference=Number(signal?.entryReference??signal?.entry);
+ const ask=quote?.[side+'Ask'];
+ return ['up','down'].includes(side)&&Number.isFinite(reference)&&reference>0&&reference<100&&
+  Number.isFinite(ask)&&ask>0&&ask<100&&Number.isFinite(maxSlippageCents)&&maxSlippageCents>=0&&
+  ask<=reference+maxSlippageCents;
+}
+
 export function qualifiesLiveEntry(signal,mode='balanced'){
  return Object.hasOwn(ENTRY_MODES,mode)&&signal.roundAssessment?.entryQualified===true&&
   ['BUY UP','BUY DOWN'].includes(signal.action)&&signal.entryGate?.finalAction===signal.action&&
