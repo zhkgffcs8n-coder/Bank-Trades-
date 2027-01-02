@@ -112,7 +112,7 @@ export async function runLiveCycle({repo,client,signals,quoteFor,canTrade,champi
    try{
     // Reuse the reconciled account read when it is still fresh after quote retrieval.
     const snapshotAge=Date.now()-snap.at;
-    const entrySnapshot=snap.complete===true&&snapshotAge>=0&&snapshotAge<=1500?snap:await accountSnapshot();
+    const entrySnapshot=snap.complete===true&&snapshotAge>=0&&snapshotAge<=10000?snap:await accountSnapshot();
     // A Pro Scalper call remains eligible for a short delivery/reconciliation
     // delay. Stamp execution freshness only after the current quote and complete
     // account snapshot are ready; retain the original signal time for audit.
