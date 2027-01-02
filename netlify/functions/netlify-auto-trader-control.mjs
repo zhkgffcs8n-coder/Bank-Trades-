@@ -59,7 +59,7 @@ export default async req=>{try{
     heartbeatStatus:heartbeat?.status||null};
   }catch(error){tradeView={status:'UNAVAILABLE',reason:/^[A-Z0-9_:.-]{2,80}$/.test(error.message||'')?error.message:'ACCOUNT_SNAPSHOT_UNAVAILABLE',positions:[],history:[]};}
   return json({platform:'NETLIFY',enabled:state.enabled===true&&state.manualArmVersion===1&&!await repo.stopped(),
-   stopped:await repo.stopped(),busy:!!lock,limits:capped(state.limits||CAPS),risk:state.risk||null,
+   protectionOnly:state.protectionOnly===true&&!await repo.stopped(),stopped:await repo.stopped(),busy:!!lock,limits:capped(state.limits||CAPS),risk:state.risk||null,
    lastReconciledAt:state.lastReconciledAt||null,heartbeat:heartbeat?{...heartbeat,result:heartbeat}:null,schedulerHeartbeat,engine:'NETLIFY_NATIVE_V1',
    canArm:true,failures:[],entryMode:state.entryMode||'balanced',manualStartAvailable:true,liveOrdersRequireAuthenticatedKalshi:true,tradeView});
  }
