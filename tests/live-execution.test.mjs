@@ -185,6 +185,15 @@ test('live execution enforces five-position cap even with higher persisted limit
  assert.equal(x.stats().calls,0);
 });
 
+test('Pro Scalper live entry uses the owner-configured amount instead of the $1 trial cap',async()=>{
+ const order=setup();
+ Object.assign(order.state.limits,{orderCents:10000,entryAmountCents:2500,dailyCents:10000,lossCents:10000,exposureCents:10000});
+ order.quote.upAsk=50;order.quote.upBid=49;
+ const placed=await submitIntent(order);
+ assert.equal(placed.qty,41);
+ assert.equal(placed.reserve,2460);
+});
+
 test('trial entry refuses spending above $5 with a legacy higher daily limit',async()=>{
  const state=initialState();
  state.enabled=true;
