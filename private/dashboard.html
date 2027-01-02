@@ -127,11 +127,13 @@ pre{white-space:pre-wrap;word-break:break-word;color:#d5e4ff;font-size:12px}
 </style><link rel="stylesheet" href="/premium.css?v=reference-three-column-2"><link rel="stylesheet" href="/arcade-theme.css?v=neon-polish"><script defer src="/push-client.js"></script><link rel="stylesheet" href="/kaibot-command.css?v=live-state-4"><link rel="stylesheet" href="/polymarket.css"><link rel="stylesheet" href="/btc-market-intel.css?v=1"></head><body class="bt-command-v9"><main>
 <header><div><div class="brand">BANK <span>TRADES</span> PRO</div><div class="tag">KALSHI • 15-MINUTE INTELLIGENCE</div></div><div id="health" class="pill">CHECKING DATA</div></header>
 <nav class="market-venue-nav" aria-label="Market venue"><a href="/dashboard" aria-current="page">Kalshi</a><a href="/dashboard?venue=polymarket">Polymarket</a></nav>
-<aside class="terminal-sidebar"><div class="sidebar-caption">WORKSPACE</div><nav class="terminal-nav" aria-label="Main navigation"><a href="/">♙ Account &amp; access codes</a><a href="#liveTerminal">◈ Live signals</a><a href="#premiumChart">▥ Charts</a><a href="#pro" data-open-tab="kaibot">♧ KaiBot</a><a href="#pro" data-open-tab="paper">▣ Paper trade</a><a href="#pro" data-open-tab="commodities">◉ Markets</a><a href="#voice">♬ Voice alerts</a><a href="#diagnostics">⚙ Diagnostics</a></nav><div id="sidebarConfidence" class="sidebar-note" style="margin-bottom:16px;border-color:#facc15">
-<b>LIVE SIGNAL CONFIDENCE</b>
-<p style="margin:7px 0;color:#cbd5e1;font-size:12px">Engine strength scores, not proven win probabilities</p>
-<div id="sidebarConfidenceRows" style="font-size:12px;line-height:1.9">Waiting for verified signals…</div>
-<small style="display:block;margin-top:8px">— means no qualified, fresh signal. Scores are experimental and not calibrated accuracy.</small>
+<aside class="terminal-sidebar"><div class="sidebar-caption">WORKSPACE</div><nav class="terminal-nav" aria-label="Main navigation"><a href="/">♙ Account &amp; access codes</a><a href="#liveTerminal">◈ Live signals</a><a href="#premiumChart">▥ Charts</a><a href="#pro" data-open-tab="kaibot">♧ KaiBot</a><a href="#pro" data-open-tab="paper">▣ Paper trade</a><a href="#pro" data-open-tab="commodities">◉ Markets</a><a href="#voice">♬ Voice alerts</a><a href="#diagnostics">⚙ Diagnostics</a></nav><div id="sidebarConfidence" class="sidebar-note" style="margin-bottom:16px;border-color:#64748b">
+<b>LIVE COIN CONFIDENCE</b>
+<div style="display:flex;justify-content:space-between;align-items:center;margin:10px 0 4px"><strong id="confidenceAsset" style="font-size:15px">BTC</strong><strong id="confidenceDirection" style="font-size:14px;color:#94a3b8">WAIT</strong></div>
+<div id="confidencePercent" style="font-size:34px;font-weight:900;line-height:1.2;color:#94a3b8">—</div>
+<div style="height:12px;border-radius:99px;background:#334155;overflow:hidden;margin:10px 0"><div id="confidenceBar" style="height:100%;width:0%;background:#64748b;border-radius:99px;transition:width .25s ease,background .25s ease"></div></div>
+<div id="confidenceStatus" style="font-size:12px;color:#cbd5e1">Waiting for a fresh signal…</div>
+<small style="display:block;margin-top:8px;color:#94a3b8">Engine strength, not a calibrated probability of winning. Updates from the latest verified signal.</small>
 </div><div class="sidebar-note" style="margin-top:18px"><b>RESEARCH MODE</b><p>Live quotes. Experimental signals. Virtual trading only.</p><span class="green">● No API keys required</span></div></aside><div class="terminal-content"><div class="terminal-heading"><div><h1>Market overview <span class="terminal-live">15 MIN</span></h1><p>Kalshi crypto contracts · live quote terminal</p></div>
 <section class="card" id="multiMarketChartSelector" aria-label="Switch chart market" style="margin-bottom:8px;padding:12px">
  <div class="between" style="margin-bottom:8px"><div><div class="tag">MULTI-MARKET CHART SELECTOR</div><h2 style="margin:2px 0">CHOOSE YOUR MARKET</h2></div><span class="pill" id="selectedChartMarket">BTC · OFFICIAL CHART</span></div>
@@ -1063,23 +1065,23 @@ async function loadSharedSignals(){
  }catch(e){sharedSignals.clear();sharedFetched=0;window.__BANK_TRADES_SHARED_ERROR__=String(e.message||e);window.dispatchEvent(new CustomEvent('banktrades:shared-signals',{detail:['BTC','ETH','SOL','XRP','DOGE','BNB','HYPE','ZEC'].map(asset=>({asset,action:'WAIT',reason:'Shared signal endpoint failed: '+String(e.message||e)}))}));}
 }
 function updateSidebarConfidence(){
- const el=document.getElementById('sidebarConfidenceRows');if(!el)return;
- const now=Date.now(),fresh=now-sharedFetched<=45000;
- el.replaceChildren();
- for(const asset of assets){
-  const signal=sharedSignals.get(asset),market=rows.find(x=>x.asset===asset)?.market;
-  const qualified=fresh&&signal&&market&&signal.ticker===market.ticker&&['BUY UP','BUY DOWN'].includes(signal.action);
-  const score=qualified?Number(signal.score):NaN;
-  const valid=qualified&&Number.isFinite(score)&&score>0&&score<=100;
-  const line=document.createElement('div');line.style.cssText='display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid #ffffff20';
-  const name=document.createElement('span');name.textContent=asset;
-  const value=document.createElement('strong');value.style.color=valid?'#facc15':'#9bb0ce';
-  value.textContent=valid?Math.round(score)+'% strength':'—';
-  line.append(name,value);el.append(line);
- }
+ const asset=selected,signal=sharedSignals.get(asset),market=rows.find(x=>x.asset===asset)?.market;
+ const fresh=sharedFetched>0&&Date.now()-sharedFetched<=45000;
+ const tickerMatches=!!signal&&!!market&&signal.ticker===market.ticker;
+ const direction=signal?.action==='BUY UP'?'UP':signal?.action==='BUY DOWN'?'DOWN':'WAIT';
+ const score=Number(signal?.score),valid=fresh&&tickerMatches&&direction!=='WAIT'&&Number.isFinite(score)&&score>0&&score<=100;
+ const color=valid?(direction==='UP'?'#22c55e':'#ef4444'):'#94a3b8';
+ const assetEl=document.getElementById('confidenceAsset'),dirEl=document.getElementById('confidenceDirection');
+ const pctEl=document.getElementById('confidencePercent'),barEl=document.getElementById('confidenceBar'),statusEl=document.getElementById('confidenceStatus');
+ if(!assetEl||!dirEl||!pctEl||!barEl||!statusEl)return;
+ assetEl.textContent=asset;dirEl.textContent=valid?direction:'WAIT';dirEl.style.color=color;
+ pctEl.textContent=valid?Math.round(score)+'%':'—';pctEl.style.color=color;
+ barEl.style.width=valid?Math.round(score)+'%':'0%';barEl.style.background=color;
+ statusEl.textContent=!fresh?'Signal feed stale — waiting for fresh data':!tickerMatches?'Waiting for a signal matching '+asset+' contract':valid?asset+' '+direction+' · signal strength · '+new Date(sharedFetched).toLocaleTimeString():'No qualified '+asset+' UP/DOWN signal right now';
 }
 window.addEventListener('banktrades:shared-signals',updateSidebarConfidence);
-setInterval(updateSidebarConfidence,10000);
+window.addEventListener('banktrades:select',updateSidebarConfidence);
+setInterval(updateSidebarConfidence,1000);
 // Late-round research visibility: inspect the live feed through contract expiry.
 // This diagnostic does not open a position or override entry qualification.
 function lateRoundResearchStatus(asset,market){
