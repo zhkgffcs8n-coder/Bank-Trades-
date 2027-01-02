@@ -155,8 +155,15 @@ export async function runLiveCycle({repo,client,signals,quoteFor,canTrade,champi
   // operator STOP commands. Keep the manual arm and persisted signal queue
   // intact so the next event/runner tick can recover. Ambiguous POST outcomes
   // are already marked UNKNOWN and stopped inside submitIntent and remain so.
-  if(waitForDependencies&&temporaryQuoteError(e))
-   return {status:'ARMED_WAITING',reason:e.message,retryRequired:true};
+  // A failed worker cycle is not an operator STOP. Keep the manual arm intact
+  // for recoverable exchange, authentication, quote and reconciliation failures.
+  // submitIntent already sets state.stopped for an ambiguous order POST; that
+  // explicit state remains a hard stop and must be reconciled before restarting.
+  if(waitForDependencies&&state.enabled&&!state.stopped&&!await repo.stopped()){
+   state.lastError=e?.message||'LIVE_CYCLE_FAILED';state.lastErrorAt=Date.now();
+   await persist(state);
+   return {status:'ARMED_WAITING',reason:state.lastError,retryRequired:true};
+  }
   state.enabled=false;state.stopped=true;state.failure=e.message;await repo.stop();await persist(state);throw e;
  }
  finally{
